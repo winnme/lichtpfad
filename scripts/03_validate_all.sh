@@ -10,7 +10,7 @@ ESPHOME_BIN="$(find_esphome)"
 
 cd "$ROOT_DIR/esphome"
 "$ESPHOME_BIN" config lichtpfad-c3.yaml
-echo 'Steinel Mesh ESPHome configuration passed validation.'
+echo 'Lichtpfad ESPHome configuration passed validation.'
 
 # Compatibility entry points must still resolve to their original board.
 for legacy in steinel-c3.yaml nightmatiq-c3.yaml steinel-wroom-32.yaml; do

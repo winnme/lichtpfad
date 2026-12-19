@@ -8,7 +8,7 @@ if [[ -z "${PYTHON:-}" ]]; then
   interpreter="$(python3 -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve().with_name("python3"))' "$esphome_path")"
   if [[ -x "$interpreter" ]]; then PYTHON="$interpreter"; fi
 fi
-TEST_DIR="$(mktemp -d -t steinel-mesh-tests.XXXXXXXX)"
+TEST_DIR="$(mktemp -d -t lichtpfad-tests.XXXXXXXX)"
 trap 'rm -f "$TEST_DIR/protocol"; rmdir "$TEST_DIR"' EXIT
 "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined \
   -I "$ROOT_DIR/esphome/components/steinel_mesh" \

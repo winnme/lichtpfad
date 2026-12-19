@@ -1,4 +1,4 @@
-"""Offline recovery of a quiescent Steinel ESP32 gateway. Never resets into the app."""
+"""Offline recovery of a quiescent Lichtpfad Gateway. Never resets into the app."""
 
 import argparse
 import getpass

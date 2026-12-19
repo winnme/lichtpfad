@@ -1,7 +1,7 @@
 name: Lichtpfad Manager
 slug: lichtpfad_manager
 version: 1.3.0-rc.1
-description: Local Bluetooth Mesh inventory and diagnostics for Steinel gateways
+description: Local inventory and diagnostics for Lichtpfad gateways and Steinel Mesh devices
 arch: [amd64, aarch64]
 startup: application
 boot: auto
