@@ -7,6 +7,14 @@ namespace esphome::steinel_mesh {
 using namespace groups;
 namespace {
 int element(const protocol::Node& n, const Member& m, Step step) {
+  if (step >= TIME_BIND && step <= SCHEDULER_SETUP_BIND) {
+    constexpr uint16_t caps[]{protocol::TIME_SERVER, protocol::TIME_SETUP, protocol::SCHEDULER,
+                              protocol::SCHEDULER_SETUP};
+    if (m.identity)
+      for (int i = 0; i < n.element_count; ++i)
+        if (m.caps[i] & caps[step - TIME_BIND]) return i;
+    return -1;
+  }
   switch (step) {
     case IDENTITY:
       return 0;
@@ -28,6 +36,10 @@ int element(const protocol::Node& n, const Member& m, Step step) {
   }
 }
 uint16_t model(Step s) {
+  if (s >= TIME_BIND && s <= SCHEDULER_SETUP_BIND) {
+    constexpr uint16_t ids[]{0x1200, 0x1201, 0x1206, 0x1207};
+    return ids[s - TIME_BIND];
+  }
   switch (s) {
     case PUB:
       return 0x1100;
@@ -60,40 +72,83 @@ bool SteinelMesh::record_(uint32_t key, T& value, bool save) {
   snprintf(name, sizeof(name), "%08lx", (unsigned long)key);
   Record rec{Identity(catalog_, config_.app_key_index), value};
   size_t size = sizeof(rec);
+  if constexpr (std::is_same_v<T, Backup>) {
+    // The four node bits in legacy keys are storage slots. Reuse a slot only
+    // for the original UUID, even when two nodes trade catalog positions.
+    int node = (key >> 4) & 15;
+    int empty = -1;
+    auto select = [&](int slot) {
+      auto candidate = (key & ~0xf0u) | (slot << 4);
+      snprintf(name, sizeof(name), "%08lx", (unsigned long)candidate);
+    };
+    for (int offset = 0; offset < 16; ++offset) {
+      int slot = (node + offset) % 16;
+      select(slot);
+      Record stored{};
+      size = sizeof(stored);
+      auto error = nvs_get_blob(handle, name, &stored, &size);
+      if (error == ESP_ERR_NVS_NOT_FOUND && empty < 0) empty = slot;
+      if (error != ESP_OK || size != sizeof(stored)) continue;
+      if (stored.id == rec.id ? slot != node : mapped(stored.id, rec.id, slot) != node) continue;
+      if (!save) {
+        value = stored.data;
+        nvs_close(handle);
+        return true;
+      }
+      // Preserve the original index mapping when updating a moved slot.
+      rec.id = stored.id;
+      empty = slot;
+      break;
+    }
+    if (!save || empty < 0) {
+      nvs_close(handle);
+      return false;
+    }
+    select(empty);
+    if (empty != node && rec.id == Identity(catalog_, config_.app_key_index)) {
+      std::swap(rec.id.ids[node], rec.id.ids[empty]);
+      std::swap(rec.id.addresses[node], rec.id.addresses[empty]);
+      rec.id.count = std::max<uint16_t>(rec.id.count, empty + 1);
+    }
+    size = sizeof(rec);
+  }
   bool ok = save ? (nvs_set_blob(handle, name, &rec, size) == ESP_OK && nvs_commit(handle) == ESP_OK)
                  : nvs_get_blob(handle, name, &rec, &size) == ESP_OK && size == sizeof(rec);
   nvs_close(handle);
   if (!ok || save) return ok;
   Identity current(catalog_, config_.app_key_index);
   if (!(rec.id == current)) {
-    if (rec.id.version != current.version || rec.id.network != current.network ||
-        rec.id.app != current.app) return false;
+    if (rec.id.version != current.version || rec.id.network != current.network || rec.id.app != current.app)
+      return false;
     if constexpr (std::is_same_v<T, Group>) {
       Group next = rec.data;
       memset(next.roles, 0, sizeof(next.roles));
-      for (int i = 0; i < 16; ++i) if (rec.data.roles[i]) {
-        int k = mapped(rec.id, current, i);
-        if (k < 0) return false;
-        next.roles[k] = rec.data.roles[i];
-      }
+      for (int i = 0; i < 16; ++i)
+        if (rec.data.roles[i]) {
+          int k = mapped(rec.id, current, i);
+          if (k < 0) return false;
+          next.roles[k] = rec.data.roles[i];
+        }
       rec.data = next;
     } else if constexpr (std::is_same_v<T, Scene>) {
       Scene next = rec.data;
       next.targets = next.owned = 0;
-      for (int i = 0; i < 16; ++i) if (rec.data.targets & (1u << i)) {
-        int k = mapped(rec.id, current, i);
-        if (k < 0) return false;
-        next.targets |= 1u << k;
-        if (rec.data.writable(i)) next.owned |= 1u << k;
-      }
+      for (int i = 0; i < 16; ++i)
+        if (rec.data.targets & (1u << i)) {
+          int k = mapped(rec.id, current, i);
+          if (k < 0) return false;
+          next.targets |= 1u << k;
+          if (rec.data.writable(i)) next.owned |= 1u << k;
+        }
       rec.data = next;
     } else if constexpr (std::is_same_v<T, Schedule>) {
       if (!rec.data.kind && rec.data.name[0]) {
-        int node = mapped(rec.id,current,rec.data.slot);
+        int node = mapped(rec.id, current, rec.data.slot);
         if (node < 0) return false;
         rec.data.slot = node;
       }
-    } else return false;
+    } else
+      return false;
   }
   value = rec.data;
   return true;
@@ -174,8 +229,7 @@ void SteinelMesh::group_done_(bool ok, bool timeout) {
   auto& m = j.members[j.side];
   if (j.waiting || j.completed) {
     j.links[m.node].observe(timeout, millis() - j.sent, millis());
-    j.history[j.events++ % j.history.size()] =
-        {millis(), m.node, uint8_t(j.step), uint8_t(timeout ? 2 : ok)};
+    j.history[j.events++ % j.history.size()] = {millis(), m.node, uint8_t(j.step), uint8_t(timeout ? 2 : ok)};
   }
   j.waiting = false;
   j.next = millis() + 220;
@@ -367,6 +421,14 @@ bool SteinelMesh::advance_group_(uint32_t now) {
     if (access_operation_.load() == AccessOperation::NONE) group_done_(false, true);
     return true;
   }
+  // Reserve the next access window for confirmations of interactive writes.
+  if (j.action == NONE && j.change == END && !j.verify && node_priority_burst_ < 8)
+    for (int i = 0; i < catalog_.count; ++i) {
+      auto& state = node_states_[i];
+      if (catalog_.nodes[i].selected && state.verify_fields && !state.mode.writing &&
+          protocol::composition_allows(state.composition_checked, state.composition_matches))
+        return false;
+    }
   if (node_queue_count_ || node_write_pending_ || node_completion_pending_.load() ||
       access_operation_.load() != AccessOperation::NONE)
     return false;
@@ -443,7 +505,7 @@ bool SteinelMesh::advance_group_(uint32_t now) {
         write.scene_store.scene_number = j.value;
       }
     }
-  } else if (s == IDENTITY || (s >= PUB && s <= SETUP)) {
+  } else if (s == IDENTITY || (s >= PUB && s <= SCHEDULER_SETUP_BIND)) {
     p.model = node_model_(0);
     p.ctx.addr = n.address;
     p.ctx.app_idx = ESP_BLE_MESH_KEY_DEV;
@@ -451,8 +513,11 @@ bool SteinelMesh::advance_group_(uint32_t now) {
     if (s == IDENTITY) {
       p.opcode = ESP_BLE_MESH_MODEL_OP_COMPOSITION_DATA_GET;
       j.status = ESP_BLE_MESH_MODEL_OP_COMPOSITION_DATA_STATUS;
-    } else if (s == SETUP) {
-      m.setup = -1;
+    } else if (s >= SETUP) {
+      if (s == SETUP)
+        m.setup = -1;
+      else
+        m.bindings[s - TIME_BIND] = -1;
       p.opcode = ESP_BLE_MESH_MODEL_OP_SIG_MODEL_APP_GET;
       j.status = ESP_BLE_MESH_MODEL_OP_SIG_MODEL_APP_LIST;
       get.sig_model_app_get = {j.destination, j.model};
@@ -603,11 +668,16 @@ bool SteinelMesh::group_reply_(esp_ble_mesh_client_common_param_t* p, int family
             std::snprintf(state.firmware, sizeof(state.firmware), "%u.%u.%u", major, minor, patch);
           state.dirty = true;
         }
-      } else if (j.step == SETUP) {
+      } else if (j.step >= SETUP && j.step <= SCHEDULER_SETUP_BIND) {
         auto& v = c.model_app_list;
         if (v.element_addr != j.destination || v.model_id != j.model) return true;
-        if ((ok = !v.status))
-          m.setup = v.app_idx && app_bound(v.app_idx->data, v.app_idx->len, config_.app_key_index);
+        if ((ok = !v.status)) {
+          bool bound = v.app_idx && app_bound(v.app_idx->data, v.app_idx->len, config_.app_key_index);
+          if (j.step == SETUP)
+            m.setup = bound;
+          else
+            m.bindings[j.step - TIME_BIND] = bound;
+        }
       } else if (j.step == PUB || (j.step == CHANGE && j.change == PUB)) {
         auto& v = c.model_pub_status;
         if (v.element_addr != j.destination || v.model_id != j.model) return true;
@@ -889,7 +959,8 @@ void SteinelMesh::handle_groups_(AsyncWebServerRequest* request, bool scenes) {
             if (&other != &s && other.number == value && (other.targets & targets)) return false;
           for (auto& m : j.members)
             if ((targets & (1u << m.node)) && !(s.targets & (1u << m.node)) &&
-                !allowed(index < 16 ? CREATE : RECALL, next, m)) return false;
+                !allowed(index < 16 ? CREATE : RECALL, next, m))
+              return false;
           return commit(s, next, SCENE_KEY + index);
         }
         if (action == "rename" || action == "create") {
@@ -902,6 +973,7 @@ void SteinelMesh::handle_groups_(AsyncWebServerRequest* request, bool scenes) {
           Scene next = s;
           next.number = value;
           next.targets = targets;
+          memset(next.name, 0, sizeof(next.name));
           strcpy(next.name, name.c_str());
           for (auto& m : j.members)
             if (targets & (1u << m.node)) {
@@ -1130,6 +1202,10 @@ void SteinelMesh::handle_groups_(AsyncWebServerRequest* request, bool scenes) {
     field("publication", m.pub_known ? m.pub.address : -1);
     field("id", m.node);
     field("setup", m.setup);
+    field("timeBound", m.bindings[0]);
+    field("timeSetupBound", m.bindings[1]);
+    field("schedulerBound", m.bindings[2]);
+    field("schedulerSetupBound", m.bindings[3]);
     field("full", m.full);
     field("brightness", m.level);
     field("result", m.result);

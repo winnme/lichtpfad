@@ -480,6 +480,13 @@ bool SteinelMesh::send_node_request_(const NodeRequest &request) {
   params.ctx.send_ttl = 7;
   params.msg_timeout = request.kind == COMPOSITION ? 4000 :
       is_write(request.kind) ? 3000 : STATE_READ_TIMEOUT;
+  if (request.kind == ON || request.kind == LEVEL) {
+    std::lock_guard<std::mutex> lock(node_mutex_);
+    const auto& state = node_states_[request.node];
+    // Bound a slow lamp's airtime so other nodes keep their polling slots.
+    params.msg_timeout = std::min<uint32_t>(2400, std::max<uint32_t>(STATE_READ_TIMEOUT,
+        300 + 2 * state.output_rtt_ms) + std::min<unsigned>(state.output_failures, 3) * 200);
+  }
   params.model = node_model_(request.kind);
   uint32_t status = 0;
   uint16_t property = 0;

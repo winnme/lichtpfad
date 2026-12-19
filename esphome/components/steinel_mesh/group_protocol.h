@@ -14,6 +14,10 @@ enum Step : uint8_t {
   DIM_SUB,
   SCENE_SUB,
   SETUP,
+  TIME_BIND,
+  TIME_SETUP_BIND,
+  SCHEDULER_BIND,
+  SCHEDULER_SETUP_BIND,
   REGISTER,
   SCENE,
   LC,
@@ -68,6 +72,7 @@ struct Member {
   std::array<uint16_t, protocol::MAX_ELEMENTS> caps{};
   Publication pub{};
   List lc_sub, on_sub, dim_sub, scene_sub, scenes;
+  int8_t bindings[4]{-1, -1, -1, -1};
   int setup{-1}, level{-1}, result{-1};
   List& subscriptions(Step s) {
     return s == LC_SUB ? lc_sub : s == DIM_SUB ? dim_sub : s == SCENE_SUB ? scene_sub : on_sub;
@@ -87,6 +92,7 @@ struct Member {
     return true;
   }
   bool known(Step step) const {
+    if (step >= TIME_BIND && step <= SCHEDULER_SETUP_BIND) return bindings[step - TIME_BIND] >= 0;
     switch (step) {
       case IDENTITY:
         return identity;
@@ -168,7 +174,8 @@ struct Identity {
 // Reject ambiguous UUIDs. Missing members must never silently shrink a command target.
 inline int mapped(const Identity& old, const Identity& current, int i) {
   if (old.version != current.version || old.network != current.network || old.app != current.app ||
-      old.count > 16 || i >= old.count || old.ids[i] == std::array<uint8_t,16>{}) return -1;
+      old.count > 16 || i >= old.count || old.ids[i] == std::array<uint8_t, 16>{})
+    return -1;
   int result = -1;
   for (int k = 0; k < old.count; ++k)
     if (k != i && old.ids[k] == old.ids[i]) return -1;
@@ -261,8 +268,8 @@ struct Operation {
   }
 };
 struct Job : Operation {
-  std::array<Link,16> links{};
-  std::array<Event,32> history{};
+  std::array<Link, 16> links{};
+  std::array<Event, 32> history{};
   uint32_t events{};
   Journal journal{};
 };

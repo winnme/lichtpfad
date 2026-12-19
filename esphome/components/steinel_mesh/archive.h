@@ -45,6 +45,7 @@ struct Archive {
   void name(char* text) {
     bool end = false;
     for (int i = 0; i < 32; ++i) {
+      if (!reading && end) text[i] = 0;
       field(text[i]);
       unsigned char c = text[i];
       if (!c)

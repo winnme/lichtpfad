@@ -60,7 +60,7 @@ class SteinelMesh {
   void record_diagnostic_(uint16_t,protocol::DeviceDiagnostics::Event,uint32_t,uint16_t=0,const uint8_t * =nullptr,size_t=0,int32_t=0){}
   struct NodeRequest { uint8_t node, element, kind, attempts, tid; uint32_t value; uint8_t step{0}; bool diagnostic{false}; };
   bool diagnostic_request_allowed_(const NodeRequest &request) { return request.diagnostic && !(request.kind>=7&&request.kind<=11)&&request.kind!=14; }
-  struct State { bool composition_checked{true},composition_matches{true}; uint32_t last_seen{1000},stale_after{180000}; uint16_t supported{255}; int8_t on{-1},automatic{-1}; std::array<uint32_t,7> value_poll_at{}; };
+  struct State { uint16_t output_rtt_ms{}; uint8_t output_failures{}; bool composition_checked{true},composition_matches{true}; uint32_t last_seen{1000},stale_after{180000}; uint16_t supported{255}; int8_t on{-1},automatic{-1}; std::array<uint32_t,7> value_poll_at{}; };
   struct Config { uint16_t net_key_index{2}, app_key_index{3}; } config_;
   enum class AccessOperation { NONE, NODE };
   std::atomic<AccessOperation> access_operation_{AccessOperation::NONE};
@@ -108,6 +108,10 @@ int main() {
     assert(g.send_node_request_({0,element,kind,0,37,v,step}));
     assert(captured.ctx.net_idx==2 && captured.ctx.send_ttl==7);
   };
+  g.node_states_[0].output_rtt_ms=800;
+  g.node_states_[0].output_failures=2;
+  send(ON,3);assert(captured.msg_timeout==2300);
+  g.node_states_[0].output_failures=0;g.node_states_[0].output_rtt_ms=0;
   send(COMPOSITION,0); assert(captured.ctx.app_idx==ESP_BLE_MESH_KEY_DEV && captured.model->keys[0]==ESP_BLE_MESH_KEY_DEV && captured.msg_timeout==4000);
   send(ON,3);assert(captured.msg_timeout==1200);
   send(AUTO,1);assert(captured.msg_timeout==1200);

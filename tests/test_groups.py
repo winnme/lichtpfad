@@ -6,6 +6,8 @@ import tempfile
 
 component = Path(__file__).resolve().parents[1] / "esphome/components/steinel_mesh"
 source = (component / "steinel_groups.cpp").read_text()
+backup = (component / "steinel_backup.cpp").read_text()
+schedules = (component / "steinel_schedules.cpp").read_text()
 yaml = (component.parents[1] / "steinel-c3.yaml").read_text()
 for i in range(16):
     assert f"recall_scene({i});" in yaml
@@ -14,7 +16,8 @@ for entity in ("garage_light", "garage_mode", "garage_sync", "garage_motion", "g
     assert entity in yaml
 code = r'''
 #include "group_protocol.h"
-#include "schedule.h"
+#include "archive.h"
+#include <memory>
 #include <cassert>
 #include <map>
 #include <string>
@@ -31,7 +34,7 @@ struct Storage {
   bool load(Binding* b){*b=legacy;return key==0x53475231;}
 } storage,*global_preferences=&storage;
 using nvs_handle_t=int;
-enum {ESP_OK,NVS_READWRITE,NVS_READONLY,HTTP_POST};
+enum {ESP_OK,ESP_ERR_NVS_NOT_FOUND,NVS_READWRITE,NVS_READONLY,HTTP_POST};
 std::map<std::string,std::vector<char>> flash;
 int nvs_open(const char*,int,int* h){*h=1;return 0;}
 int nvs_commit(int){return 0;}
@@ -51,6 +54,18 @@ struct SteinelMesh {
   protocol::Catalog catalog_;
   struct {uint16_t app_key_index=1;} config_;
   Job editor_;
+  std::atomic<bool> synced_{false},cloud_busy_{false};
+  bool waiting_schedule_{};
+  uint32_t tick_{},last_minute_{},reboot_at_{},sent{};
+  std::array<Schedule,32> schedules_{};
+  std::array<uint32_t,32> due_{};
+  enum class NodeCommand {AUTO,BRIGHTNESS,ONOFF};
+  bool queue_node_command(uint16_t,NodeCommand,uint32_t){++sent;return true;}
+  void handle_backup_(AsyncWebServerRequest*);
+  void handle_schedules_(AsyncWebServerRequest*);
+  void schedules_tick_(uint32_t);
+  std::string schedule_status();
+  bool group_control(uint8_t,int,uint16_t);
   std::array<Group,16> groups_{};
   std::array<Scene,33> scenes_{};
   bool catalog_valid_=true,keys_bound_pending_{};
@@ -75,9 +90,16 @@ struct SteinelMesh {
 };
 ''' + source[source.index("namespace {"):source.index("bool SteinelMesh::advance_group_")] + source[
     source.index("bool SteinelMesh::group_mode_"):source.index("bool SteinelMesh::recall_scene")] + source[
-    source.index("void SteinelMesh::handle_groups_"):source.rindex("}  // namespace")] + r'''
+    source.index("void SteinelMesh::handle_groups_"):source.rindex("}  // namespace")] + backup[
+    backup.index("void SteinelMesh::handle_backup_"):backup.rindex("}  // namespace")] + r'''
+time_t fake_epoch=1792886400;
+bool local_clock(time_t t,tm& wall){return localtime_r(&t,&wall);}
+''' + schedules[schedules.index("constexpr uint32_t KEY"):schedules.rindex("}  // namespace")].replace(
+    "}  // namespace", "").replace("::time(nullptr)", "fake_epoch") + r'''
 int main(){
   assert(model(SETUP)==0x1204 && model(SCENE_SUB)==0x1203);
+  assert(model(TIME_BIND)==0x1200 && model(TIME_SETUP_BIND)==0x1201);
+  assert(model(SCHEDULER_BIND)==0x1206 && model(SCHEDULER_SETUP_BIND)==0x1207);
   Link l;
   l.observe(false,900,10);
   assert(l.deadline()==2200);
@@ -199,6 +221,52 @@ int main(){
   assert(g.scan_group_());auto finished=now;
   j.members.resize(1);j.step=OUTPUT;g.group_done_(true);assert(j.finished==finished);
   now+=300001;assert(!post(true,true));
+  // Restore metadata into a fresh slot. Imported ownership is never trusted.
+  c.nodes[0].uuid[0]=42;
+  Backup original{{0xc003,1,true,7,0,0},0,1};
+  assert(g.backup_(0xc005,1,PUB,original,true));
+  std::swap(c.nodes[1],c.nodes[4]);
+  Backup moved;
+  assert(g.backup_(0xc005,4,PUB,moved,false)&&moved.original.same(original.original));
+  assert(!g.backup_(0xc005,1,PUB,moved,false));
+  Backup other{};assert(g.backup_(0xc005,1,PUB,other,true));
+  assert(g.backup_(0xc005,4,PUB,moved,false)&&moved.direction==1);
+  std::swap(c.nodes[1],c.nodes[4]);
+  Archive ar;
+  ar.header(Identity(c,1),20);
+  Scene imported{"Lamp",55,1,1};
+  ar.scene(imported);
+  r.args={{"page","20"},{"preview","1"},{"data",ar.bytes},{"crc","0"}};
+  g.handle_backup_(&r);assert(g.status==400);
+  r.args["crc"]=std::to_string(Archive::checksum(ar.bytes));
+  g.handle_backup_(&r);assert(g.status==200&&!g.scenes_[4].number);
+  r.args["preview"]="0";r.args["confirm"]=std::to_string(g.token_);
+  g.handle_backup_(&r);assert(g.status==200&&!g.scenes_[4].owned&&g.scenes_[4].number==55);
+  g.handle_backup_(&r);assert(g.status==409);
+  c.mesh_uuid[0]++;
+  r.args["preview"]="1";g.handle_backup_(&r);assert(g.status==409);
+  c.mesh_uuid[0]--;
+  setenv("TZ","Europe/Berlin",1);tzset();
+  r.args={{"index","31"},{"preview","1"},{"name","Morning"},{"enabled","1"},{"days","127"},
+    {"kind","0"},{"slot","1"},{"action","1"},{"minute","150"},{"solar","0"},
+    {"lat","90000"},{"lon","180000"},{"offset","360"},{"brightness","100"}};
+  g.handle_schedules_(&r);assert(g.status==200&&!g.schedules_[31].enabled);
+  r.args["preview"]="0";r.args["confirm"]=std::to_string(g.token_);
+  r.args["slot"]="2";g.handle_schedules_(&r);assert(g.status==409);
+  r.args["preview"]="1";g.handle_schedules_(&r);
+  r.args["preview"]="0";r.args["confirm"]=std::to_string(g.token_);
+  g.handle_schedules_(&r);assert(g.status==200&&g.schedules_[31].enabled);
+  g.schedules_tick_(1000);assert(!g.sent&&!g.due_[31]);
+  g.synced_=true;g.schedules_tick_(2000);assert(g.due_[31]==fake_epoch+1800);
+  fake_epoch+=1800;g.schedules_tick_(3000);assert(g.sent==1);
+  SteinelMesh restarted;restarted.catalog_=c;restarted.synced_=true;
+  assert(restarted.record_(0x5423001f,restarted.schedules_[31],false));
+  restarted.schedules_tick_(1000);fake_epoch+=3600;restarted.schedules_tick_(2000);
+  assert(!restarted.sent && restarted.schedules_[31].last==fake_epoch-3600);
+  auto copy=g.schedules_[31];
+  Archive encoded;encoded.header(Identity(c,1),79);encoded.schedule(copy);
+  Archive decoded{encoded.bytes,true};decoded.header(Identity(c,1),79);decoded.schedule(copy);
+  assert(decoded.complete()&&!copy.enabled&&copy.slot==2);
 }
 '''
 with tempfile.TemporaryDirectory() as directory:
