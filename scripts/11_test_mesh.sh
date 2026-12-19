@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-TEST_DIR="$(mktemp -d -t steinel-mesh-tests)"
+TEST_DIR="$(mktemp -d -t steinel-mesh-tests.XXXXXXXX)"
 trap 'rm -f "$TEST_DIR/protocol"; rmdir "$TEST_DIR"' EXIT
 "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined \
   -I "$ROOT_DIR/esphome/components/steinel_mesh" \
