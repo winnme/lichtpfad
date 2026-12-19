@@ -3,7 +3,7 @@ substitutions:
   friendly_name: "Steinel Mesh Gateway"
   device_description: "Standalone multi-device Steinel Bluetooth Mesh gateway for ESP32-C3"
   project_name: "envpl.steinel_mesh_gateway"
-  project_version: "2.2.0"
+  project_version: "2.3.0"
   factory_username: "admin"
   factory_password: "12345678"
 
@@ -352,6 +352,11 @@ select:
       - lambda: 'id(steinel_gateway).set_mode(x);'
 
 text_sensor:
+  - platform: template
+    name: "Mesh Radio"
+    entity_category: diagnostic
+    update_interval: 30s
+    lambda: return id(steinel_gateway).radio_status();
   - platform: template
     name: "Mesh Schedules"
     update_interval: 30s

@@ -61,7 +61,7 @@ void SteinelMesh::schedules_tick_(uint32_t now) {
   last_minute_ = minute;
   for (int i = 0; i < 32; ++i) {
     auto& s = schedules_[i];
-    if (!s.enabled) continue;
+    if (!s.enabled || !s.valid() || (!s.kind && s.slot>=catalog_.count)) continue;
     if (armed && due_[i] / 60 == minute && due_[i] > s.last) {
       auto entry = s;
       entry.last = due_[i];

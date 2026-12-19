@@ -1,0 +1,169 @@
+#include "esp_heap_caps.h"
+#include "esphome/core/application.h"
+#include "esphome/core/device.h"
+#include "esphome/core/helpers.h"
+#include "steinel_mesh.h"
+
+namespace esphome::steinel_mesh {
+namespace {
+template <class T>
+struct Attached : T {
+  void attach(Device* device) { this->set_device_(device); }
+};
+struct ModeControl : Attached<select::Select> {
+  SteinelMesh* gateway{};
+  uint8_t slot{};
+  void control(const std::string& value) override {
+    if (value == "Auto" || value == "Always On" || value == "Always Off")
+      gateway->group_control(slot, value == "Auto" ? 0 : value == "Always On" ? 1 : 2, 0);
+  }
+};
+struct LevelControl : Attached<number::Number> {
+  SteinelMesh* gateway{};
+  uint8_t slot{};
+  void control(float percent) override {
+    if (percent >= 1 && percent <= 100) gateway->group_control(slot, 3, uint16_t(percent * 655.35f + 0.5f));
+  }
+};
+using Flag = Attached<binary_sensor::BinarySensor>;
+}  // namespace
+struct SteinelMesh::GroupEntities {
+  Device device;
+  ModeControl* mode{};
+  LevelControl* level{};
+  Flag reachable, valid;
+  Flag* motion{};
+  Attached<text_sensor::TextSensor> sync;
+};
+
+void SteinelMesh::setup_group_entities_() {
+  for (int slot = 0; slot < 16; ++slot) {
+    auto& g = groups_[slot];
+    if (!g.address) continue;
+    auto* e = group_entities_[slot] = new GroupEntities{};
+    uint32_t id = 0x47230000u + slot;
+    for (auto byte : catalog_.mesh_uuid) id = (id ^ byte) * 16777619u;
+    e->device.set_device_id(id ? id : 1);
+    e->device.set_name(g.name);
+    App.register_device(&e->device);
+    auto flag = [&](Flag& f, const char* name, uint32_t fields = 0) {
+      f.attach(&e->device);
+      App.register_binary_sensor(&f, name, fnv1_hash(name), fields);
+    };
+    flag(e->reachable, "Reachable");
+    flag(e->valid, "Configuration");
+    e->sync.attach(&e->device);
+    App.register_text_sensor(&e->sync, "Synchronization", fnv1_hash("Synchronization"), 0);
+    bool motion = false, level = g.lights() != 0, mode = level;
+    for (int i = 0; i < catalog_.count; ++i) {
+      auto& n = catalog_.nodes[i];
+      motion |= g.roles[i] & 1;
+      if (!(g.roles[i] & 4)) continue;
+      level &= protocol::element_with(n, protocol::LIGHTNESS) >= 0;
+      mode &= protocol::output_element(n) >= 0 && protocol::element_with(n, protocol::LC) >= 0;
+    }
+    if (motion) {
+      e->motion = new Flag{};
+      flag(*e->motion, "Motion", STEINEL_MOTION_FIELDS);
+    }
+    if (mode) {
+      auto* m = e->mode = new ModeControl{};
+      m->gateway = this;
+      m->slot = slot;
+      m->attach(&e->device);
+      m->traits.set_options({"Auto", "Always On", "Always Off"});
+      App.register_select(m, "Mode", fnv1_hash("Mode"), 0);
+    }
+    if (level) {
+      auto* l = e->level = new LevelControl{};
+      l->gateway = this;
+      l->slot = slot;
+      l->attach(&e->device);
+      l->traits.set_min_value(1);
+      l->traits.set_max_value(100);
+      l->traits.set_step(1);
+      App.register_number(l, "Brightness", fnv1_hash("Brightness"), STEINEL_PERCENT_FIELDS);
+    }
+  }
+}
+
+std::string SteinelMesh::radio_status() {
+  std::lock_guard<std::mutex> lock(node_mutex_);
+  return "Q " + std::to_string(node_queue_count_) + "/16 · T " + std::to_string(mesh_timeouts_.load()) +
+         " · RAM " + std::to_string(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+}
+
+void SteinelMesh::publish_groups_(uint32_t now) {
+  if (now - last_group_publish_ < 3000) return;
+  last_group_publish_ = now;
+  std::lock_guard<std::mutex> lock(node_mutex_);
+  auto& j = editor_;
+  for (int slot = 0; slot < 16; ++slot) {
+    auto* e = group_entities_[slot];
+    if (!e) continue;
+    auto& g = groups_[slot];
+    bool available = g.address != 0, valid = available, motion = false, unknown = false;
+    int mode = -2, level = -2;
+    for (int i = 0; i < catalog_.count; ++i) {
+      auto role = g.roles[i];
+      if (!role) continue;
+      auto& s = node_states_[i];
+      available &= s.was_available;
+      auto it = std::find_if(j.members.begin(), j.members.end(), [i](auto& m) { return m.node == i; });
+      if (it == j.members.end() || !it->identity) {
+        valid = false;
+        continue;
+      }
+      auto& m = *it;
+      if (role & 1) {
+        valid &= m.pub_known && m.pub.address == g.address && m.pub.index == config_.app_key_index;
+        motion |= s.motion == 1;
+        unknown |= s.motion < 0;
+      }
+      if (role & 2) valid &= m.lc_sub.has(g.address);
+      if (role & 8) valid &= m.scene_sub.has(g.address);
+      if (role & 4) {
+        valid &=
+            m.on_sub.has(g.address) &&
+            (protocol::element_with(catalog_.nodes[i], protocol::LIGHTNESS) < 0 || m.dim_sub.has(g.address));
+        int v = s.automatic == 1 && m.om == 1 ? 0 : s.automatic == 0 && s.on >= 0 ? s.on ? 1 : 2 : -1;
+        mode = mode == -2 || mode == v ? v : -1;
+        int b = s.brightness_known ? s.brightness : -1;
+        level = level == -2 || level == b ? b : -1;
+      }
+    }
+    e->reachable.publish_state(available);
+    e->valid.publish_state(valid);
+    if (e->motion) {
+      if (!motion && (unknown || !available))
+        e->motion->invalidate_state();
+      else
+        e->motion->publish_state(motion);
+    }
+    if (e->mode) {
+      if (available && mode >= 0)
+        e->mode->publish_state(mode == 0 ? "Auto" : mode == 1 ? "Always On" : "Always Off");
+      else
+        e->mode->set_has_state(false);
+    }
+    if (e->level) e->level->publish_state(available && level >= 0 ? level / 655.35f : NAN);
+    const char* status = !available                                           ? "Offline"
+                         : !valid                                             ? "Configuration"
+                         : j.busy()                                           ? "Pending"
+                         : ((e->mode && mode < 0) || (e->level && level < 0)) ? "Mismatch"
+                                                                              : "OK";
+    if (e->sync.state != status) e->sync.publish_state(status);
+  }
+  if (!j.busy() && !node_queue_count_ && !j.members.empty() && now - last_scene_poll_ >= 30000) {
+    last_scene_poll_ = now;
+    auto i = scene_cursor_++ % j.members.size();
+    auto& m = j.members[i];
+    if (m.identity && node_states_[m.node].was_available &&
+        protocol::element_with(catalog_.nodes[m.node], protocol::SCENE) >= 0) {
+      j.side = i;
+      j.polling = true;
+      j.step = groups::SCENE;
+    }
+  }
+}
+}  // namespace esphome::steinel_mesh

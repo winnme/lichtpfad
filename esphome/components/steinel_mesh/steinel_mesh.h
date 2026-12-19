@@ -81,6 +81,7 @@ class SteinelMesh final : public PollingComponent, public AsyncWebHandler {
   struct GarageState { int output{-1},motion{-1},mode{-1}; bool valid{}; const char *sync{"Unknown"}; };
   void clock_synced() { synced_.store(true); }
   std::string schedule_status();
+  std::string radio_status();
   bool group_control(uint8_t slot, int action, uint16_t level);
   GarageState garage_state();
   bool garage_mode(int mode);
@@ -333,6 +334,12 @@ class SteinelMesh final : public PollingComponent, public AsyncWebHandler {
   void schedules_tick_(uint32_t now);
   void handle_backup_(AsyncWebServerRequest *request);
   void handle_schedules_(AsyncWebServerRequest *request);
+  struct GroupEntities;
+  std::array<GroupEntities*,16> group_entities_{};
+  uint32_t last_group_publish_{}, last_scene_poll_{};
+  uint8_t scene_cursor_{};
+  void setup_group_entities_();
+  void publish_groups_(uint32_t now);
   groups::Job editor_;
   std::string preview_;
   uint32_t token_{};

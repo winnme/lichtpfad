@@ -66,6 +66,8 @@ bool SteinelMesh::record_(uint32_t key, T& value, bool save) {
   if (!ok || save) return ok;
   Identity current(catalog_, config_.app_key_index);
   if (!(rec.id == current)) {
+    if (rec.id.version != current.version || rec.id.network != current.network ||
+        rec.id.app != current.app) return false;
     if constexpr (std::is_same_v<T, Group>) {
       Group next = rec.data;
       memset(next.roles, 0, sizeof(next.roles));
@@ -85,6 +87,12 @@ bool SteinelMesh::record_(uint32_t key, T& value, bool save) {
         if (rec.data.writable(i)) next.owned |= 1u << k;
       }
       rec.data = next;
+    } else if constexpr (std::is_same_v<T, Schedule>) {
+      if (!rec.data.kind && rec.data.name[0]) {
+        int node = mapped(rec.id,current,rec.data.slot);
+        if (node < 0) return false;
+        rec.data.slot = node;
+      }
     } else return false;
   }
   value = rec.data;
@@ -132,15 +140,7 @@ void SteinelMesh::load_group_() {
 bool SteinelMesh::scan_group_() {
   if (!catalog_valid_ || editor_.busy()) return false;
   auto& j = editor_;
-  auto journal = j.journal;
-  auto links = j.links;
-  auto history = j.history;
-  auto count = j.events;
-  j = Job{};
-  j.journal = journal;
-  j.links = links;
-  j.history = history;
-  j.events = count;
+  static_cast<Operation&>(j) = Operation{};
   j.members.clear();
   for (uint8_t i = 0; i < catalog_.count; i++)
     if (catalog_.nodes[i].selected) j.members.emplace_back().node = i;
@@ -184,6 +184,12 @@ void SteinelMesh::group_done_(bool ok, bool timeout) {
       m.timeouts++;
     else
       m.errors++;
+  }
+  if (j.polling) {
+    if (!ok) m.current = m.target = -1;
+    j.step = END;
+    j.polling = false;
+    return;
   }
   if (timeout && j.step < CHANGE && j.retries < 2) {
     j.next += 350u << j.retries;

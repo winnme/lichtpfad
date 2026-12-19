@@ -71,10 +71,10 @@ CONFIG_SCHEMA = cv.Schema(
 async def to_code(config):
     # Reserve native API entity capacity before discovery.
     cg.add_define("USE_DEVICES")
-    cg.add_define("ESPHOME_DEVICE_COUNT", 16)
+    cg.add_define("ESPHOME_DEVICE_COUNT", 32)
     install_build_hook()
-    for platform, count in {"number": 48, "sensor": 16, "binary_sensor": 48,
-                            "text_sensor": 112, "select": 32}.items():
+    for platform, count in {"number": 64, "sensor": 16, "binary_sensor": 96,
+                            "text_sensor": 128, "select": 48}.items():
         CORE.platform_counts[platform] += count
     cg.add_define("STEINEL_LUX_FIELDS", register_device_class("illuminance") |
                   (register_unit_of_measurement("lx") << 8))

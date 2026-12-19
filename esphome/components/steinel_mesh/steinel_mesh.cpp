@@ -965,6 +965,7 @@ void SteinelMesh::setup() {
     this->mesh_mode_enabled_ =
         (this->config_.flags & (FLAG_ENABLED | FLAG_REMOVE_PENDING)) != 0;
     this->setup_node_entities_();
+    if (catalog_valid_) setup_group_entities_();
   }
   if (auto_update_pending) {
     this->set_status_("Firmware update pending; waiting for network");
@@ -2297,6 +2298,7 @@ void SteinelMesh::loop() {
   this->expire_access_operation_(now);
   this->expire_diagnostic_groups_(now);
   schedules_tick_(now);
+  publish_groups_(now);
   if (!this->advance_group_(now)) this->advance_nodes_(now);
   this->update_radio_coexistence_();
   this->advance_address_recovery_(now);

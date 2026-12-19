@@ -42,6 +42,9 @@ class SteinelMesh {
   bool load_config_() { return has_config; }
   bool load_catalog_() { return catalog_valid_; }
   void load_group_() {}
+  int schedules_[32]{};
+  bool record_(unsigned,int&,bool) { return false; }
+  void setup_group_entities_() { assert(catalog_valid_); }
   void load_advertised_identity_() {}
   void load_retired_address_() {}
   void load_address_policy_() {}

@@ -240,16 +240,13 @@ struct Event {
   uint32_t at{};
   uint8_t node{}, step{}, result{};
 };
-struct Job {
-  std::array<Link,16> links{};
-  std::array<Event,32> history{};
-  uint32_t events{};
-  Journal journal{};
+struct Operation {
   std::vector<Member> members{2};
   Step step{END}, change{END};
   Action action{NONE};
   uint8_t side{}, element{}, slot{}, probe{}, retries{};
   int requested{-1};
+  bool polling{};
   bool completed{}, reply_ok{}, timed_out{};
   bool resume{}, waiting{}, remove{}, preflight{}, failed{}, verify{}, ack{}, restore{};
 
@@ -262,5 +259,11 @@ struct Job {
     return !members.empty() && std::all_of(members.begin(), members.end(),
                                            [&](const auto& m) { return m.controllable(address); });
   }
+};
+struct Job : Operation {
+  std::array<Link,16> links{};
+  std::array<Event,32> history{};
+  uint32_t events{};
+  Journal journal{};
 };
 }  // namespace esphome::steinel_mesh::groups
