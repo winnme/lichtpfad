@@ -222,7 +222,7 @@ async function overview(){
     for(const m of data.members)item(box,'div',hexGroup(m.address)+' · '+t('Scene')+' '+(m.current>=0?'#'+m.current:'?')+' · '+m.ms+' ms · '+t('Timeouts')+' '+m.loss);
     item(box,'p','RAM '+health.heap+' B · '+t('Fragmentation')+' '+health.fragmentationPct+'% · '+t('Queue')+' '+health.queue+'/'+health.capacity);
     const history=item(box,'details');item(history,'summary',t('Events'));
-    const steps=['Device','Motion sensor','Sensor publication','LC','OnOff','Lightness','Scene','Scene Setup','Scenes','Scene','LC','Occupancy','Brightness','Output','Apply','Scene','Mode','Output'];
+    const steps=['Device','Motion sensor','Sensor publication','LC','OnOff','Lightness','Scene','Scene Setup','Time Server','Time Setup','Scheduler','Scheduler Setup','Scenes','Scene','LC','Occupancy','Brightness','Output','Apply','Scene','Mode','Output'];
     for(const [ms,node,step,result] of events.reverse()){
       const addr=data.members.find(m=>m.id===node)?.address;
       item(history,'div',Math.floor(((health.uptimeMs-ms)>>>0)/1000)+' s · '+hexGroup(addr)+' · '+t(steps[step])+' · '+['✗','✓',t('Timeouts')][result]);
@@ -356,7 +356,7 @@ async function loadSchedules(){
   }catch(e){item(target,'p',e.message);}
 }
 q('#schedules').ontoggle=()=>{if(q('#schedules').open)loadSchedules();};
-async function garageRequest(action,fields={},path='/api/groups',summary='',warn=false){
+async function garageRequest(action,fields={},path='/api/groups',summary='',warn=false,copy=null){
   clearTimeout(garageTimer);
   const info=q('#garageResult'),table=q('#garageTable'),changes=q('#garageChanges'),scan=q('#garageScan');
   const dialog=q('#meshProgress'),progress=q('#meshProgressText'),t=editorText;
@@ -382,7 +382,7 @@ async function garageRequest(action,fields={},path='/api/groups',summary='',warn
       bar.max=members.length||1;bar.value=data.side;
       if(!dialog.open)dialog.showModal?.();
       info.textContent=progress.textContent;
-      garageTimer=setTimeout(()=>garageRequest('',{},path),1200);return;
+      garageTimer=setTimeout(()=>garageRequest('',{},path,'',false,copy),1200);return;
     }
     dialog.close?.();
     info.textContent=(data.failed?t('Verification failed. Check the readback and restore if needed.'):t('Preview'))+' '+results;
@@ -538,6 +538,11 @@ async function garageRequest(action,fields={},path='/api/groups',summary='',warn
       if(index>=16){info.textContent=t('No free slot');return;}
       send('create',{index,targets,value,name},selected.filter(b=>b.checked).map(b=>b.parentNode.textContent).join('\n')+'\n→ '+name+' #'+value,false,true);
     };
+    if(copy&&!data.failed&&members.filter(m=>copy.targets&bit(m)).every(m=>m.result===1&&m.current===copy.value)){
+      selected.forEach((box,i)=>box.checked=!!(copy.targets&bit(members[i])));
+      suggest();sceneName.value=copy.name;sceneName.focus();
+      info.textContent=t('Review the recalled state before storing the copy.');
+    }
     const occupied=[...new Set(members.flatMap(m=>m.scenes||[]))].sort((a,b)=>a-b);
     item(scenes,'p',t('Occupied')+' · '+occupied.join(', '));
     if(data.journalNumber)item(scenes,'p','#'+data.journalNumber+' · ? '+names(data.pendingMask)+' · ✗ '+names(data.failedMask));
@@ -560,9 +565,11 @@ async function garageRequest(action,fields={},path='/api/groups',summary='',warn
       if(id>=0)editorButton(section,'Recall',()=>cmd('recall',targets,{},'#'+value));
       if(id>=0)editorButton(section,'Edit targets',()=>cmd('targets',mask(),{},names(mask())));
       editorButton(section,'Duplicate',()=>{
-        selected.forEach((box,i)=>box.checked=!!(targets&bit(members[i])));
-        suggest();sceneName.value=name;sceneName.focus();
-        info.textContent=t('Targets copied. Recall the source before storing to copy the light state.');
+        if(unused(0)>=16){info.textContent=t('No free slot');return;}
+        const next=prompt(t('Name'),name);
+        if(next)garageRequest('recall',{revision,index,value,targets},'/api/scenes',
+          t('Recall')+' · '+label+' → '+next+'\n'+t('Review the recalled state before storing the copy.'),
+          false,{name:next,value,targets});
       });
       for(const m of members)if(targets&bit(m)){
         const row=item(section,'div'),own=owned&bit(m),present=m.scenes?.includes(value);
@@ -600,6 +607,8 @@ async function garageRequest(action,fields={},path='/api/groups',summary='',warn
     row('LC / Occupancy Mode',m=>show(m,4,m.mode)+' / '+show(m,4,m.occupancy));
     row('Output',m=>show(m,1,m.output));
     row('Brightness',m=>show(m,2,m.brightness));
+    for(const [label,key,flag] of [['Time Server','timeBound',128],['Time Setup','timeSetupBound',256],['Scheduler','schedulerBound',32],['Scheduler Setup','schedulerSetupBound',512]])
+      row(label+' · AppKey',m=>show(m,flag,m[key]==null||m[key]<0?-1:m[key]?'✓':'✗'));
     row(t('Scene Setup')+' · AppKey',m=>m.setup<0?'?':m.setup?'✓':'✗');
     row('Scene',m=>show(m,16,m.receiver?.map(hexGroup)));
     row('Lightness',m=>show(m,2,m.dim?.map(hexGroup)));

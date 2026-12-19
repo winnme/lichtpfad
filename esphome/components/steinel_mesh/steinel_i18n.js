@@ -1,6 +1,8 @@
 (() => {
   const languages = ['en', 'pl', 'de', 'fr'];
   const entries = {
+    "Review the recalled state before storing the copy.": ["Sprawdź przywołany stan przed zapisaniem kopii.", "Vor dem Speichern der Kopie den abgerufenen Zustand prüfen.", "Vérifiez l’état rappelé avant d’enregistrer la copie."],
+
     "Dashboard": ["Pulpit", "Übersicht", "Tableau de bord"],
     "Devices": ["Urządzenia", "Geräte", "Appareils"],
     "System": ["System", "System", "Système"],
@@ -17,7 +19,6 @@
     "Occupied": ["Zajęte", "Belegt", "Occupés"],
     "Apply missing assignments": ["Zastosuj brakujące przypisania", "Fehlende Zuordnungen anwenden", "Appliquer les affectations manquantes"],
     "Edit targets": ["Edytuj cele", "Ziele bearbeiten", "Modifier les cibles"],
-    "Targets copied. Recall the source before storing to copy the light state.": ["Cele skopiowane. Przywołaj źródło przed zapisaniem, aby skopiować stan światła.", "Ziele kopiert. Zum Kopieren des Lichtzustands vor dem Speichern die Quelle abrufen.", "Cibles copiées. Rappelez la source avant de sauvegarder pour copier l’éclairage."],
     "Timeouts": ["Limity czasu", "Zeitüberschreitungen", "Délais dépassés"],
 
     "Gateway backup": ["Kopia bramki", "Gateway-Sicherung", "Sauvegarde de la passerelle"],
