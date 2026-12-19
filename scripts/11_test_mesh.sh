@@ -8,6 +8,7 @@ trap 'rm -f "$TEST_DIR/protocol"; rmdir "$TEST_DIR"' EXIT
   "$ROOT_DIR/tests/test_mesh_protocol.cpp" -o "$TEST_DIR/protocol"
 "$TEST_DIR/protocol"
 "${PYTHON:-python3}" "$ROOT_DIR/tests/test_groups.py"
+"${PYTHON:-python3}" "$ROOT_DIR/tests/test_resources.py"
 "${PYTHON:-python3}" "$ROOT_DIR/tests/test_update_versions.py"
 "${PYTHON:-python3}" "$ROOT_DIR/tests/test_backup_parser.py"
 "${PYTHON:-python3}" "$ROOT_DIR/tests/test_backup_import.py"

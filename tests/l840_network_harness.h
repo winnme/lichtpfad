@@ -111,10 +111,11 @@ int esp_ble_mesh_time_scene_client_set_state(esp_ble_mesh_client_common_param_t 
 class SteinelMesh {
  public:
   struct TestEntity {
+    std::string state; bool has_state() const { return known; }
     bool known{}, boolean{}; float number{}; std::string option; unsigned updates{};
     void publish_state(bool value) { known=true; boolean=value; ++updates; }
     void publish_state(float value) { known=true; number=value; ++updates; }
-    void publish_state(const char *text) { known=true; option=text; ++updates; }
+    void publish_state(const char *text) { known=true; option=text; state=text; ++updates; }
     void invalidate_state() { known=false; }
   };
   struct NodeEntities {

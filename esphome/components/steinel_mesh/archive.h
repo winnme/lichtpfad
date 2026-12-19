@@ -13,12 +13,7 @@ struct Archive {
   size_t cursor{};
   uint8_t order[16]{}, count{};
   static uint32_t checksum(const std::string& data) {
-    uint32_t crc = ~0u;
-    for (unsigned char c : data) {
-      crc ^= c;
-      for (int k = 0; k < 8; ++k) crc = (crc >> 1) ^ ((crc & 1) ? 0xedb88320u : 0);
-    }
-    return ~crc;
+    return protocol::crc32(data.data(), data.size());
   }
   template <class T>
   void field(T& v) {
@@ -60,11 +55,11 @@ struct Archive {
     count = id.count;
     for (int i = 0; i < count; ++i) order[i] = i;
     std::sort(order, order + count, [&](int a, int b) { return id.ids[a] < id.ids[b]; });
-    std::string ids;
+    uint32_t ids = 0;
     for (int i = 0; i < count; ++i) {
       const auto& uuid = id.ids[order[i]];
       if (uuid == std::array<uint8_t, 16>{} || (i && uuid == id.ids[order[i - 1]])) valid = false;
-      ids.append(reinterpret_cast<const char*>(uuid.data()), 16);
+      ids = protocol::crc32(uuid.data(), uuid.size(), ids);
     }
     auto expect = [&](auto v) {
       auto wanted = v;
@@ -76,7 +71,7 @@ struct Archive {
     for (auto byte : id.network) expect(byte);
     expect(id.app);
     expect(count);
-    expect(checksum(ids));
+    expect(ids);
   }
   bool complete() const { return valid && (!reading || cursor == bytes.size()); }
   void mask(uint16_t& bits) {

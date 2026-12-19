@@ -1,12 +1,23 @@
 #pragma once
 
 #include <array>
+#include <memory>
+#include <new>
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 
 namespace esphome::steinel_mesh::protocol {
+inline uint32_t crc32(const void* data, size_t size, uint32_t crc = 0) {
+  auto bytes = static_cast<const uint8_t*>(data);
+  crc = ~crc;
+  while (size--) {
+    crc ^= *bytes++;
+    for (int k = 0; k < 8; ++k) crc = (crc >> 1) ^ ((crc & 1) ? 0xedb88320u : 0);
+  }
+  return ~crc;
+}
 inline bool decimal_u32(const char *value, size_t length, uint32_t minimum, uint32_t maximum,
                         uint32_t &output) {
   if (length == 0 || minimum > maximum) return false;
@@ -310,6 +321,29 @@ struct SensorReadings {
 static_assert(sizeof(SensorReadings) <= 164, "Sensor diagnostics must remain bounded");
 inline bool composition_allows(bool checked, bool matches) { return !checked || matches; }
 
+// Copies are independent HTTP snapshots. Callers check allocation before use.
+template<class T, size_t N> struct SessionBuffer {
+  std::unique_ptr<std::array<T,N>> storage;
+  bool allocate() {
+    if (!storage) storage.reset(new (std::nothrow) std::array<T,N>{});
+    return bool(storage);
+  }
+  SessionBuffer() = default;
+  SessionBuffer(SessionBuffer&&) = default;
+  SessionBuffer& operator=(SessionBuffer&&) = default;
+  SessionBuffer(const SessionBuffer& other) { *this = other; }
+  SessionBuffer& operator=(const SessionBuffer& other) {
+    if (!other.storage) storage.reset();
+    else if (allocate()) *storage = *other.storage;
+    return *this;
+  }
+  static constexpr size_t BYTES = sizeof(std::array<T,N>);
+  T* data() { return storage ? storage->data() : nullptr; }
+  constexpr size_t size() const { return N; }
+  T& operator[](size_t i) { return (*storage)[i]; }
+  const T& operator[](size_t i) const { return (*storage)[i]; }
+};
+
 struct DeviceDiagnostics {
   static constexpr uint32_t DURATION_MS = 180000;
   enum Event : uint8_t { SENT, SEND_ERROR, RESPONSE, TIMEOUT, INVALID, PUBLICATION };
@@ -324,17 +358,24 @@ struct DeviceDiagnostics {
   uint16_t address{}, composition_length{};
   uint8_t node{}, elements{}, probe{}, count{}, head{};
   bool running{}, probe_complete{}, composition_valid{};
-  std::array<uint8_t, 512> composition_data{};
-  std::array<Packet, 8> packets{};
+  uint32_t stopped_at{};
+  SessionBuffer<uint8_t, 512> composition_data{};
+  SessionBuffer<Packet, 8> packets{};
 
+  bool allocate() { return packets.allocate() && composition_data.allocate(); }
   bool active(uint32_t now) const { return running && now - started < DURATION_MS; }
   bool contains(uint16_t source, uint32_t now) const {
     return active(now) && source >= address && source - address < elements;
   }
-  void start(uint32_t now, uint32_t session, uint8_t index, uint16_t target, uint8_t element_count) {
+  bool start(uint32_t now, uint32_t session, uint8_t index, uint16_t target, uint8_t element_count) {
+    if (!allocate()) return false;
+    auto composition = std::move(composition_data);
+    auto buffer = std::move(packets);
     *this = DeviceDiagnostics{};
+    packets = std::move(buffer);
+    composition_data = std::move(composition);
     id = session; started = now; next_probe = now; node = index;
-    address = target; elements = element_count; running = true;
+    address = target; elements = element_count; running = true; return true;
   }
   void record(uint32_t now, uint16_t source, Event type, uint32_t opcode,
               uint16_t property = 0, const uint8_t *data = nullptr, size_t length = 0, int32_t error = 0) {
@@ -354,13 +395,13 @@ struct DeviceDiagnostics {
   }
   void composition(uint32_t now, uint16_t source, const uint8_t *data, size_t length, bool valid) {
     if (!contains(source, now) || source != address || data == nullptr) return;
-    composition_data.fill(0);
+    composition_data.storage->fill(0);
     composition_length = std::min<size_t>(length, 65535);
     composition_valid = valid;
     std::memcpy(composition_data.data(), data, std::min(length, composition_data.size()));
   }
 };
-static_assert(sizeof(DeviceDiagnostics) <= 2048, "One bounded diagnostic session per gateway");
+static_assert(sizeof(DeviceDiagnostics) + decltype(DeviceDiagnostics::packets)::BYTES + 512 <= 2048, "One bounded diagnostic session per gateway");
 
 struct StateTrace {
   static constexpr uint32_t DURATION_MS = 180000;
@@ -380,7 +421,7 @@ struct StateTrace {
     int8_t before_on{-1}, before_auto{-1}, after_on{-1}, after_auto{-1};
     std::array<uint8_t, 3> raw{};
   };
-  std::array<Entry, 32> entries{};
+  SessionBuffer<Entry, 32> entries{};
   uint32_t id{}, started_at{}, stopped_at{}, sequence{};
   uint32_t wait_request{};
   uint16_t wait_flags{}, wait_address{};
@@ -390,8 +431,11 @@ struct StateTrace {
   void clear() {
     *this = StateTrace{};
   }
-  void start(uint32_t now, uint32_t session) {
-    clear(); id = session; started_at = now; running = true;
+  bool start(uint32_t now, uint32_t session) {
+    if (!entries.allocate()) return false;
+    auto buffer = std::move(entries);
+    clear(); entries = std::move(buffer);
+    id = session; started_at = now; running = true; return true;
   }
   void stop(uint32_t now) {
     if (running) stopped_at = now;
@@ -438,7 +482,7 @@ struct StateTrace {
     return entries[(head + entries.size() - count + index) % entries.size()];
   }
 };
-static_assert(sizeof(StateTrace) <= 2048, "Command trace uses at most 2 KiB per gateway");
+static_assert(sizeof(StateTrace) + decltype(StateTrace::entries)::BYTES <= 2048, "Command trace uses at most 2 KiB per gateway");
 
 inline uint32_t stale_interval(size_t fields) {
   return std::max<uint32_t>(180000, uint32_t(fields) * 3700 + 60000);

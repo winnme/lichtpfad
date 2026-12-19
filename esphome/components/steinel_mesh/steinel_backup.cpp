@@ -3,6 +3,7 @@
 #include "archive.h"
 #include "esp_random.h"
 #include "steinel_mesh.h"
+#include "status_json.h"
 
 namespace esphome::steinel_mesh {
 void SteinelMesh::handle_backup_(AsyncWebServerRequest* request) {
@@ -19,7 +20,9 @@ void SteinelMesh::handle_backup_(AsyncWebServerRequest* request) {
   auto run = [&]() {
     if (!catalog_valid_ || reboot_pending_.load() || cloud_busy_.load() || editor_.busy()) return 409;
     if (!number("page", page) || page > 1360) return 400;
-    Identity id(catalog_, config_.app_key_index);
+    std::unique_ptr<Identity> identity(new (std::nothrow) Identity(catalog_, config_.app_key_index));
+    if (!identity) return 503;
+    auto& id = *identity;
     Archive a;
     a.reading = writing;
     if (writing) {
@@ -56,7 +59,7 @@ void SteinelMesh::handle_backup_(AsyncWebServerRequest* request) {
         return 200;
       }
       if (!approve()) return preview ? 202 : 409;
-      if (!record_(key ^ 0x08000000, old, true) || !record_(key, next, true)) return 507;
+      if (!record_(key ^ 0x08000000, old, true) || !record_(key, next, true)) return record_error_ ? record_error_ : 507;
       old = next;
       return 200;
     };
@@ -70,17 +73,44 @@ void SteinelMesh::handle_backup_(AsyncWebServerRequest* request) {
         for (auto& other : groups_)
           if (&other != &old && other.address == g.address) return 409;
       } else {
+        if (!a.complete()) return 400;
+        std::unique_ptr<Backup[]> snapshot(new (std::nothrow) Backup[80]{});
+        if (!snapshot) return 503;
         for (int i = 0; i < id.count; ++i)
           for (int step = PUB; step <= SCENE_SUB; ++step) {
-            Backup b;
-            if (!backup_(g.address, a.order[i], Step(step), b, false) || !b.direction) continue;
-            int key = 81 + page * 80 + i * 5 + step - PUB;
-            Archive rec;
-            rec.header(id, key);
-            rec.recovery(g.address, b);
-            if (!rec.complete()) return 409;
-            emit(key, rec);
+            auto& b = snapshot[i * 5 + step - PUB];
+            if (backup_(g.address, a.order[i], Step(step), b, false) && b.direction) {
+              Archive check;
+              check.recovery(g.address, b);
+              if (!check.complete()) return 409;
+            } else if (record_error_) return record_error_;
           }
+        lock.unlock();
+        auto* raw = static_cast<httpd_req_t*>(*request);
+        httpd_resp_set_type(raw, "application/json; charset=utf-8");
+        httpd_resp_set_hdr(raw, "Cache-Control", "no-store");
+        StatusJsonWriter stream(raw);
+        stream.append(out);
+        auto send = [&](int key, const Archive& rec) {
+          stream.number("[", key);
+          stream.append(",\"");
+          stream.append(rec.bytes);
+          stream.number("\",", Archive::checksum(rec.bytes));
+          return stream.append("]");
+        };
+        for (int i = 0; i < id.count * 5; ++i) {
+          auto& b = snapshot[i];
+          if (!b.direction) continue;
+          int key = 81 + page * 80 + i;
+          Archive rec;
+          rec.header(id, key);
+          rec.recovery(g.address, b);
+          if (!send(key, rec) || !stream.append(",")) return 0;
+        }
+        send(page, a);
+        stream.append("]}");
+        stream.finish();
+        return 0;
       }
       return save(0x47220000 + page, old, g);
     }
@@ -142,10 +172,12 @@ void SteinelMesh::handle_backup_(AsyncWebServerRequest* request) {
         (groups_[slot].address && groups_[slot].address != address))
       return 400;
     backup_(address, node, step, old, false);
+    if (record_error_) return record_error_;
     if (!preview && groups_[slot].address != address) return 409;
     return save(0x62000000u | (uint32_t(address) << 8) | (node << 4) | step, old, b);
   };
   int status = run();
+  if (!status) return;  // Already streamed after unlocking.
   if (status == 202)
     out = "{\"token\":" + to_string(token_) + "}";
   else

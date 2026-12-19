@@ -1,4 +1,5 @@
 #include "steinel_mesh.h"
+#include "status_json.h"
 #include "steinel_page.h"
 
 #include <algorithm>
@@ -14,6 +15,7 @@
 
 #include "cJSON.h"
 #include "esp_bt.h"
+#include "nvs.h"
 #include "esp_bt_main.h"
 #include "esp_crt_bundle.h"
 #include "esp_ble_mesh_networking_api.h"
@@ -73,79 +75,6 @@ static const char *reset_reason_name(esp_reset_reason_t reason) {
   }
 }
 #endif
-
-// Stream status through a fixed buffer to bound Mesh-mode heap usage.
-class StatusJsonWriter {
- public:
-  explicit StatusJsonWriter(httpd_req_t *request) : request_(request) {}
-
-  bool append(std::string_view value) {
-    while (this->ok_ && !value.empty()) {
-      const size_t available = sizeof(this->buffer_) - this->length_;
-      if (available == 0 && !this->flush_())
-        break;
-      const size_t count = std::min(value.size(), sizeof(this->buffer_) - this->length_);
-      std::memcpy(this->buffer_ + this->length_, value.data(), count);
-      this->length_ += count;
-      value.remove_prefix(count);
-    }
-    return this->ok_;
-  }
-
-  bool escaped(const char *value) {
-    if (value == nullptr)
-      return this->ok_;
-    while (*value != '\0' && this->ok_) {
-      const unsigned char byte = static_cast<unsigned char>(*value++);
-      if ((byte == '"' || byte == '\\') && !this->append("\\"))
-        break;
-      if (byte >= 0x20) {
-        const char character = static_cast<char>(byte);
-        this->append(std::string_view(&character, 1));
-      }
-    }
-    return this->ok_;
-  }
-
-  bool number(const char *name, uint32_t value) {
-    if (!this->append(name))
-      return false;
-    char formatted[16];
-    const int length = std::snprintf(formatted, sizeof(formatted), "%" PRIu32, value);
-    return length > 0 && static_cast<size_t>(length) < sizeof(formatted) &&
-           this->append(std::string_view(formatted, static_cast<size_t>(length)));
-  }
-
-  bool signed_number(const char *name, int32_t value) {
-    if (!this->append(name))
-      return false;
-    char formatted[16];
-    const int length = std::snprintf(formatted, sizeof(formatted), "%" PRId32, value);
-    return length > 0 && static_cast<size_t>(length) < sizeof(formatted) &&
-           this->append(std::string_view(formatted, static_cast<size_t>(length)));
-  }
-
-  bool finish() {
-    if (!this->flush_())
-      return false;
-    this->ok_ = httpd_resp_send_chunk(this->request_, nullptr, 0) == ESP_OK;
-    return this->ok_;
-  }
-
- private:
-  bool flush_() {
-    if (!this->ok_ || this->length_ == 0)
-      return this->ok_;
-    this->ok_ = httpd_resp_send_chunk(this->request_, this->buffer_, this->length_) == ESP_OK;
-    this->length_ = 0;
-    return this->ok_;
-  }
-
-  httpd_req_t *request_;
-  char buffer_[256]{};
-  size_t length_{0};
-  bool ok_{true};
-};
 
 struct SteinelMesh::AutoUpdateContext {
   SteinelMesh *owner;
@@ -1171,11 +1100,18 @@ void SteinelMesh::set_status_(const std::string &status, bool publish) {
     this->status_publish_pending_.store(true);
 }
 
-void SteinelMesh::send_json_(AsyncWebServerRequest *request, int code, const std::string &body) {
-  auto *response = request->beginResponse(code, "application/json; charset=utf-8", body);
-  response->addHeader("Cache-Control", "no-store, no-cache, must-revalidate");
-  response->addHeader("Pragma", "no-cache");
-  request->send(response);
+void SteinelMesh::send_json_(AsyncWebServerRequest *request, int code, std::string_view body) {
+  // ESPHome's response wrapper maps 503 and 507 to 500 and copies the body.
+  auto *raw = static_cast<httpd_req_t *>(*request);
+  const char *status = code == 200 ? "200 OK" : code == 400 ? "400 Bad Request" :
+                       code == 404 ? "404 Not Found" : code == 409 ? "409 Conflict" :
+                       code == 503 ? "503 Service Unavailable" : code == 507 ? "507 Insufficient Storage" :
+                       "500 Internal Server Error";
+  httpd_resp_set_status(raw, status);
+  httpd_resp_set_type(raw, "application/json; charset=utf-8");
+  httpd_resp_set_hdr(raw, "Cache-Control", "no-store, no-cache, must-revalidate");
+  httpd_resp_set_hdr(raw, "Pragma", "no-cache");
+  httpd_resp_send(raw, body.data(), body.size());
 }
 
 bool SteinelMesh::authenticate_(AsyncWebServerRequest *request) const {
@@ -1505,19 +1441,104 @@ void SteinelMesh::auto_update_task_(void *parameter) {
   vTaskDelete(nullptr);
 }
 
+// Encoded aliases decode into the same short path as their canonical routes.
+static std::string_view route_path(AsyncWebServerRequest *request, char (&decoded)[32]) {
+  std::string_view uri(static_cast<httpd_req_t *>(*request)->uri);
+  auto path = uri.substr(0, uri.find('?'));
+  if (path.find('%') == path.npos) return path;
+  size_t used = 0;
+  while (!path.empty()) {
+    if (used == sizeof(decoded)) return {};
+    if (path.front() == '%') {
+      uint8_t byte;
+      if (path.size() < 3 || parse_hex(path.data() + 1, 2, &byte, 1) != 2) return {};
+      decoded[used++] = char(byte);
+      path.remove_prefix(3);
+    } else {
+      decoded[used++] = path.front();
+      path.remove_prefix(1);
+    }
+  }
+  return {decoded, used};
+}
+
+enum class Route : uint8_t {
+  UNKNOWN,
+  INDEX_PAGE,
+  API_HEALTH,
+  API_EVENTS,
+  API_OPERATIONS,
+  API_BACKUP,
+  API_SCHEDULES,
+  API_SCENES,
+  API_GROUPS,
+  STEINEL_STATUS,
+  API_NODES,
+  API_DIAGNOSTICS,
+  API_STATE_TRACE,
+  STEINEL_DIAGNOSTICS,
+  STEINEL_SELECTION,
+  STEINEL_NODE,
+  STEINEL_IMPORT,
+  STEINEL_DISCOVER,
+  STEINEL_INSTALL,
+  STEINEL_ENABLE,
+  STEINEL_DISABLE,
+  STEINEL_REMOVE,
+  STEINEL_MODE,
+  STEINEL_THRESHOLD,
+  STEINEL_REFRESH,
+  STEINEL_PASSWORD,
+  STEINEL_WIFI,
+  STEINEL_UPDATE,
+  STEINEL_FACTORY_RESET,
+};
+
+static Route find_route(AsyncWebServerRequest *request) {
+  enum : uint8_t { READ = 1, WRITE = 2, BOTH = 3 };
+  struct Endpoint { const char *path; Route route; uint8_t methods; };
+  static constexpr Endpoint endpoints[]{
+      {"/steinel", Route::INDEX_PAGE, READ},
+      {"/", Route::INDEX_PAGE, READ},
+      {"/api/health", Route::API_HEALTH, READ},
+      {"/api/events", Route::API_EVENTS, READ},
+      {"/api/operations", Route::API_OPERATIONS, READ},
+      {"/api/backup", Route::API_BACKUP, BOTH},
+      {"/api/schedules", Route::API_SCHEDULES, BOTH},
+      {"/api/scenes", Route::API_SCENES, BOTH},
+      {"/api/groups", Route::API_GROUPS, BOTH},
+      {"/steinel/status", Route::STEINEL_STATUS, READ},
+      {"/api/nodes", Route::API_NODES, READ},
+      {"/api/diagnostics", Route::API_DIAGNOSTICS, READ},
+      {"/api/state-trace", Route::API_STATE_TRACE, BOTH},
+      {"/steinel/diagnostics", Route::STEINEL_DIAGNOSTICS, WRITE},
+      {"/steinel/selection", Route::STEINEL_SELECTION, WRITE},
+      {"/steinel/node", Route::STEINEL_NODE, WRITE},
+      {"/steinel/import", Route::STEINEL_IMPORT, WRITE},
+      {"/steinel/discover", Route::STEINEL_DISCOVER, WRITE},
+      {"/steinel/install", Route::STEINEL_INSTALL, WRITE},
+      {"/steinel/enable", Route::STEINEL_ENABLE, WRITE},
+      {"/steinel/disable", Route::STEINEL_DISABLE, WRITE},
+      {"/steinel/remove", Route::STEINEL_REMOVE, WRITE},
+      {"/steinel/mode", Route::STEINEL_MODE, WRITE},
+      {"/steinel/threshold", Route::STEINEL_THRESHOLD, WRITE},
+      {"/steinel/refresh", Route::STEINEL_REFRESH, WRITE},
+      {"/steinel/password", Route::STEINEL_PASSWORD, WRITE},
+      {"/steinel/wifi", Route::STEINEL_WIFI, WRITE},
+      {"/steinel/update", Route::STEINEL_UPDATE, WRITE},
+      {"/steinel/factory-reset", Route::STEINEL_FACTORY_RESET, WRITE},
+  };
+  const auto method = request->method();
+  const unsigned mask = method == HTTP_GET ? READ : method == HTTP_POST ? WRITE : 0;
+  char decoded[32];
+  const auto path = route_path(request, decoded);
+  for (const auto &entry : endpoints)
+    if ((entry.methods & mask) && path == entry.path) return entry.route;
+  return Route::UNKNOWN;
+}
+
 bool SteinelMesh::canHandle(AsyncWebServerRequest *request) const {
-  char url_buffer[AsyncWebServerRequest::URL_BUF_SIZE];
-  const StringRef url = request->url_to(url_buffer);
-  if (request->method() == HTTP_GET)
-    return url == "/api/health" || url == "/api/events" || url == "/api/operations" || url == "/api/backup" || url == "/api/schedules" || url == "/api/scenes" || url == "/api/groups" || url == "/" || url == "/steinel" || url == "/steinel/status" || url == "/api/nodes" || url == "/api/diagnostics" || url == "/api/state-trace";
-  return request->method() == HTTP_POST &&
-         (url == "/api/backup" || url == "/api/schedules" || url == "/api/scenes" || url == "/api/groups" || url == "/steinel/discover" || url == "/steinel/install" || url == "/steinel/enable" ||
-          url == "/steinel/disable" || url == "/steinel/remove" ||
-          url == "/steinel/mode" || url == "/steinel/threshold" ||
-          url == "/steinel/refresh" || url == "/steinel/password" ||
-          url == "/steinel/wifi" || url == "/steinel/update" ||
-          url == "/steinel/factory-reset" || url == "/steinel/selection" ||
-          url == "/steinel/node" || url == "/steinel/import" || url == "/steinel/diagnostics" || url == "/api/state-trace");
+  return find_route(request) != Route::UNKNOWN;
 }
 
 // Keep JSON temporaries off the common dispatcher stack. The HTTP task also
@@ -1537,6 +1558,13 @@ void SteinelMesh::handle_metrics_(AsyncWebServerRequest *request, int metric) {
     unsigned free = heap_caps_get_free_size(caps), largest = heap_caps_get_largest_free_block(caps);
     append(",\"heap\":%u,\"largest\":%u,\"fragmentationPct\":%u", free, largest,
            free ? 100 - largest * 100 / free : 0);
+    nvs_stats_t stats{};
+    if (nvs_get_stats(nullptr, &stats) == ESP_OK)
+      append(",\"nvsFree\":%u,\"nvsUsed\":%u", unsigned(stats.free_entries), unsigned(stats.used_entries));
+    append(",\"heapFreeMin\":%u,\"allocationFailures\":%lu", unsigned(heap_caps_get_minimum_free_size(caps)),
+           (unsigned long)allocation_failures_.load());
+    append(",\"loopStackFreeMin\":%lu,\"cloudStackFreeMin\":%lu", (unsigned long)loop_stack_.load(),
+           (unsigned long)cloud_stack_.load());
     append(",\"queue\":%u,\"capacity\":%u,\"timeouts\":%lu", unsigned(node_queue_count_),
            unsigned(NODE_QUEUE_SIZE), (unsigned long) mesh_timeouts_.load());
     append(",\"httpStackFreeMin\":%u,\"resetReason\":%d", unsigned(uxTaskGetStackHighWaterMark(nullptr)),
@@ -1564,36 +1592,37 @@ void SteinelMesh::handle_metrics_(AsyncWebServerRequest *request, int metric) {
 
 void SteinelMesh::handleRequest(AsyncWebServerRequest *request) {
   if (!this->authenticate_(request)) return;
-  char url_buffer[AsyncWebServerRequest::URL_BUF_SIZE];
-  const StringRef url = request->url_to(url_buffer);
-  if (url == "/" || url == "/steinel") return this->handle_index_(request);
-  if (url == "/api/health") return handle_metrics_(request, 0);
-  if (url == "/api/events") return handle_metrics_(request, 1);
-  if (url == "/api/operations") return handle_metrics_(request, 2);
-  if (url == "/api/backup") return handle_backup_(request);
-  if (url == "/api/schedules") return handle_schedules_(request);
-  if (url == "/api/scenes") return this->handle_groups_(request, true);
-  if (url == "/api/groups") return this->handle_groups_(request);
-  if (url == "/steinel/status") return this->handle_status_(request);
-  if (url == "/api/nodes") return this->handle_nodes_(request);
-  if (url == "/api/diagnostics") return this->handle_diagnostics_(request);
-  if (url == "/api/state-trace") return this->handle_state_trace_(request);
-  if (url == "/steinel/diagnostics") return this->handle_diagnostic_session_(request);
-  if (url == "/steinel/selection") return this->handle_selection_(request);
-  if (url == "/steinel/node") return this->handle_node_control_(request);
-  if (url == "/steinel/import") return this->handle_local_import_(request);
-  if (url == "/steinel/discover") return this->handle_discover_(request);
-  if (url == "/steinel/install") return this->handle_install_(request);
-  if (url == "/steinel/enable") return this->handle_enable_(request);
-  if (url == "/steinel/disable") return this->handle_disable_(request);
-  if (url == "/steinel/remove") return this->handle_remove_(request);
-  if (url == "/steinel/mode") return this->handle_mode_(request);
-  if (url == "/steinel/threshold") return this->handle_threshold_(request);
-  if (url == "/steinel/refresh") return this->handle_refresh_(request);
-  if (url == "/steinel/password") return this->handle_password_(request);
-  if (url == "/steinel/wifi") return this->handle_wifi_(request);
-  if (url == "/steinel/update") return this->handle_auto_update_(request);
-  if (url == "/steinel/factory-reset") return this->handle_factory_reset_(request);
+  switch (find_route(request)) {
+    case Route::INDEX_PAGE: return this->handle_index_(request);
+    case Route::API_HEALTH: return handle_metrics_(request, 0);
+    case Route::API_EVENTS: return handle_metrics_(request, 1);
+    case Route::API_OPERATIONS: return handle_metrics_(request, 2);
+    case Route::API_BACKUP: return handle_backup_(request);
+    case Route::API_SCHEDULES: return handle_schedules_(request);
+    case Route::API_SCENES: return this->handle_groups_(request, true);
+    case Route::API_GROUPS: return this->handle_groups_(request);
+    case Route::STEINEL_STATUS: return this->handle_status_(request);
+    case Route::API_NODES: return this->handle_nodes_(request);
+    case Route::API_DIAGNOSTICS: return this->handle_diagnostics_(request);
+    case Route::API_STATE_TRACE: return this->handle_state_trace_(request);
+    case Route::STEINEL_DIAGNOSTICS: return this->handle_diagnostic_session_(request);
+    case Route::STEINEL_SELECTION: return this->handle_selection_(request);
+    case Route::STEINEL_NODE: return this->handle_node_control_(request);
+    case Route::STEINEL_IMPORT: return this->handle_local_import_(request);
+    case Route::STEINEL_DISCOVER: return this->handle_discover_(request);
+    case Route::STEINEL_INSTALL: return this->handle_install_(request);
+    case Route::STEINEL_ENABLE: return this->handle_enable_(request);
+    case Route::STEINEL_DISABLE: return this->handle_disable_(request);
+    case Route::STEINEL_REMOVE: return this->handle_remove_(request);
+    case Route::STEINEL_MODE: return this->handle_mode_(request);
+    case Route::STEINEL_THRESHOLD: return this->handle_threshold_(request);
+    case Route::STEINEL_REFRESH: return this->handle_refresh_(request);
+    case Route::STEINEL_PASSWORD: return this->handle_password_(request);
+    case Route::STEINEL_WIFI: return this->handle_wifi_(request);
+    case Route::STEINEL_UPDATE: return this->handle_auto_update_(request);
+    case Route::STEINEL_FACTORY_RESET: return this->handle_factory_reset_(request);
+    case Route::UNKNOWN: break;
+  }
   send_json_(request, 404, "{\"message\":\"Not found\"}");
 }
 
@@ -1606,6 +1635,9 @@ void SteinelMesh::handle_index_(AsyncWebServerRequest *request) {
 }
 
 void SteinelMesh::handle_nodes_(AsyncWebServerRequest *request) {
+  std::unique_ptr<NodeState> snapshot(new (std::nothrow) NodeState{});
+  if (!snapshot) return send_json_(request, 503, "{}");
+  auto &state = *snapshot;
   auto *raw = static_cast<httpd_req_t *>(*request);
   httpd_resp_set_type(raw, "application/json; charset=utf-8");
   httpd_resp_set_hdr(raw, "Cache-Control", "no-store");
@@ -1613,7 +1645,6 @@ void SteinelMesh::handle_nodes_(AsyncWebServerRequest *request) {
   json.append("{\"version\":2,\"nodes\":[");
   for (size_t i = 0; this->catalog_valid_ && i < this->catalog_.count; ++i) {
     const auto &node = this->catalog_.nodes[i];
-    NodeState state;
     { std::lock_guard<std::mutex> lock(this->node_mutex_); state = this->node_states_[i]; }
     uint16_t caps = 0;
     for (size_t j = 0; j < node.element_count; ++j) caps |= node.elements[j].capabilities;
@@ -1703,6 +1734,7 @@ void SteinelMesh::handle_diagnostic_session_(AsyncWebServerRequest *request) {
       matches = this->device_diagnostics_.id == value;
       if (matches) {
         this->device_diagnostics_.running = false;
+        this->device_diagnostics_.stopped_at = millis();
         this->clear_diagnostic_groups_();
       }
     }
@@ -1725,7 +1757,7 @@ void SteinelMesh::handle_diagnostic_session_(AsyncWebServerRequest *request) {
     } else for (size_t i = 0; i < this->catalog_.count; ++i) {
       if (this->catalog_.nodes[i].address != value) continue;
       status = 503;
-      if (!this->restore_diagnostic_node_(i))
+      if (!this->device_diagnostics_.allocate() || !this->restore_diagnostic_node_(i))
         error = "{\"message\":\"Could not prepare device diagnostics\"}";
       else if (!this->prepare_diagnostic_groups_(this->catalog_.nodes[i]))
         error = "{\"message\":\"Could not subscribe diagnostic publication groups\"}";
@@ -1734,6 +1766,7 @@ void SteinelMesh::handle_diagnostic_session_(AsyncWebServerRequest *request) {
         id = ++this->diagnostic_session_id_; if (!id) id = ++this->diagnostic_session_id_;
         this->device_diagnostics_.start(millis(), id, i, value, this->catalog_.nodes[i].element_count);
       }
+      if (!id && !this->device_diagnostics_.id) this->device_diagnostics_ = {};
       break;
     }
   }
@@ -1757,6 +1790,7 @@ void SteinelMesh::handle_diagnostics_(AsyncWebServerRequest *request) {
       firmware[sizeof(firmware) - 1] = '\0'; hardware[sizeof(hardware) - 1] = '\0';
     }
   }
+  if (session.id && (!session.packets.storage || !session.composition_data.storage)) return send_json_(request, 503, "{}");
   if (session.id != id || !this->catalog_valid_ || session.node >= this->catalog_.count)
     return send_json_(request, 409, "{\"message\":\"Diagnostic session changed\"}");
   const auto &node = this->catalog_.nodes[session.node];
@@ -1810,15 +1844,17 @@ void SteinelMesh::handle_state_trace_(AsyncWebServerRequest *request) {
           this->reboot_pending_.load() || this->auto_update_running_.load())
         return send_json_(request, 409, "{\"message\":\"Command trace requires active Mesh\"}");
       uint32_t id = 0;
+      bool exhausted = false;
       {
         std::lock_guard<std::mutex> lock(this->node_mutex_);
         if (!this->state_trace_.active(now) && !this->device_diagnostics_.active(now)) {
           id = esp_random();
           if (!id || id == this->state_trace_.id) id = this->state_trace_.id + 1;
           if (!id) id = 1;
-          this->state_trace_.start(now, id);
+          exhausted = !this->state_trace_.start(now, id);
         }
       }
+      if (exhausted) return send_json_(request, 503, "{}");
       if (!id) return send_json_(request, 409, "{\"message\":\"Another diagnostic session is running\"}");
       return send_json_(request, 200, "{\"id\":" + std::to_string(id) + "}");
     }
@@ -1852,6 +1888,7 @@ void SteinelMesh::handle_state_trace_(AsyncWebServerRequest *request) {
     this->state_trace_.active(now);
     *snapshot = this->state_trace_;
   }
+  if (snapshot->count && !snapshot->entries.storage) return send_json_(request, 503, "{}");
   const auto &trace = *snapshot;
   if (id && id != trace.id)
     return send_json_(request, 409, "{\"message\":\"Command trace session changed\"}");
@@ -1870,7 +1907,7 @@ void SteinelMesh::handle_state_trace_(AsyncWebServerRequest *request) {
   const uint32_t oldest = trace.count ? trace.entry(0).sequence : trace.sequence + 1;
   json.number(",\"missed_events\":", oldest > after + 1 ? oldest - after - 1 : 0);
   json.number(",\"buffer_events\":", trace.entries.size());
-  json.number(",\"buffer_bytes\":", sizeof(protocol::StateTrace));
+  json.number(",\"buffer_bytes\":", sizeof(protocol::StateTrace) + decltype(trace.entries)::BYTES);
   json.number(",\"duration_limit_ms\":", protocol::StateTrace::DURATION_MS);
   json.append(",\"running\":"); json.append(trace.running ? "true" : "false");
   json.append(",\"expired\":"); json.append(trace.expired ? "true" : "false");
@@ -1969,8 +2006,8 @@ void SteinelMesh::handle_node_control_(AsyncWebServerRequest *request) {
 
 void SteinelMesh::handleBody(AsyncWebServerRequest *request, uint8_t *data, size_t len,
                               size_t index, size_t total) {
-  char path[AsyncWebServerRequest::URL_BUF_SIZE];
-  if (request->url_to(path) != "/steinel/import") return;
+  char decoded[32];
+  if (route_path(request, decoded) != "/steinel/import") return;
   std::lock_guard<std::mutex> lock(this->state_mutex_);
   if (index == 0) {
     if (!request->authenticate(this->web_username_.c_str(), this->web_password_.c_str())) return;
@@ -2023,6 +2060,7 @@ void SteinelMesh::local_import_task_(void *parameter) {
   delete self->upload_body_; self->upload_body_ = nullptr;
   self->set_status_(installed ? "Backup imported; restarting for device selection" : error);
   if (installed) { self->reboot_at_ = millis() + 1500; self->reboot_pending_.store(true); }
+  self->cloud_stack_.store(uxTaskGetStackHighWaterMark(nullptr));
   self->cloud_busy_.store(false);
   vTaskDelete(nullptr);
 }
@@ -2550,7 +2588,7 @@ bool SteinelMesh::cloud_get_(const std::string &path, const std::string &email, 
   if (result != ESP_OK) { error = std::string("HTTPS error: ") + esp_err_to_name(result); return false; }
   if (http_status != 200) { error = "Steinel returned HTTP " + std::to_string(http_status); return false; }
   if (body.length == 0 || body.length > body.limit()) { error = "Invalid cloud response size"; return false; }
-  ESP_LOGI(WEB_TAG, "Steinel response stored in %s: %u bytes",
+  ESP_LOGD(WEB_TAG, "Steinel response stored in %s: %u bytes",
            use_ota_workspace ? "inactive OTA workspace" : "RAM",
            static_cast<unsigned>(body.length));
   return true;
@@ -2693,8 +2731,8 @@ bool SteinelMesh::parse_backup_(const CloudBody &body, uint32_t requested_iv_ind
     if (summary->node_infos[i].address_valid && summary->node_infos[i].address == config.onoff_address)
       config.scene_number = summary->node_infos[i].scene;
 
-  auto *catalog = new (std::nothrow) protocol::Catalog{};
-  if (catalog == nullptr) { error = "Not enough memory for device metadata"; delete summary; return false; }
+  // The caller already owns an unpublished, freshly initialized staging catalog.
+  auto *catalog = &output_catalog;
   catalog->mesh_uuid = summary->mesh_uuid;
   for (size_t i = 0; i < summary->node_count; ++i) {
     const auto &source = summary->nodes[i];
@@ -2726,12 +2764,11 @@ bool SteinelMesh::parse_backup_(const CloudBody &body, uint32_t requested_iv_ind
       node.selected = false;
   }
   if (error.empty() && !protocol::valid_catalog(*catalog)) error = "Duplicate or overlapping device addresses";
-  if (!error.empty()) { delete catalog; delete summary; return false; }
+  if (!error.empty()) { delete summary; return false; }
 
   if (!summary->unicast_range_valid) {
     error = "Backup has no valid provisioner unicast range";
     delete summary;
-    delete catalog;
     return false;
   }
 
@@ -2758,7 +2795,6 @@ bool SteinelMesh::parse_backup_(const CloudBody &body, uint32_t requested_iv_ind
   if (pool_low > pool_high) {
     error = "Provisioner range has no safe local Mesh address pool";
     delete summary;
-    delete catalog;
     return false;
   }
 
@@ -2780,7 +2816,6 @@ bool SteinelMesh::parse_backup_(const CloudBody &body, uint32_t requested_iv_ind
     if (esp_read_mac(mac, ESP_MAC_WIFI_STA) != ESP_OK) {
       error = "Could not read the ESP32 hardware identity";
       delete summary;
-      delete catalog;
       return false;
     }
     uint32_t hash = 2166136261U;
@@ -2797,8 +2832,6 @@ bool SteinelMesh::parse_backup_(const CloudBody &body, uint32_t requested_iv_ind
   }
   address_policy.initial_address = config.local_address;
   address_policy.current_address = config.local_address;
-  output_catalog = *catalog;
-  delete catalog;
   delete summary;
   if (config.local_address == 0 || config.local_address >= 0x8000) {
     error = "No free local Mesh address";
@@ -2880,7 +2913,7 @@ bool SteinelMesh::start_cloud_job_(CloudJob job, const std::string &email, const
   this->cloud_api_shutdown_deadline_.store(millis() + CLOUD_API_SHUTDOWN_TIMEOUT_MS);
   this->cloud_pending_args_.store(args);
   this->pause_ble_for_cloud_();
-  ESP_LOGI(WEB_TAG, "Cloud request queued until ESPHome API and Bluetooth release their memory");
+  ESP_LOGD(WEB_TAG, "Cloud request queued until ESPHome API and Bluetooth release their memory");
   return true;
 }
 
@@ -2893,7 +2926,7 @@ void SteinelMesh::advance_cloud_job_() {
     if (api::global_api_server != nullptr &&
         !this->cloud_api_shutdown_started_.exchange(true)) {
       api::global_api_server->on_shutdown();
-      ESP_LOGI(WEB_TAG, "Closing ESPHome API clients before Steinel HTTPS");
+      ESP_LOGD(WEB_TAG, "Closing ESPHome API clients before Steinel HTTPS");
     }
 
     const bool api_released =
@@ -2918,7 +2951,7 @@ void SteinelMesh::advance_cloud_job_() {
     this->cloud_api_shutdown_pending_.store(false);
     this->cloud_ble_pause_deadline_.store(millis() + 7500);
     this->cloud_ble_pause_pending_.store(true);
-    ESP_LOGI(WEB_TAG, "ESPHome API stopped; releasing Bluetooth memory");
+    ESP_LOGD(WEB_TAG, "ESPHome API stopped; releasing Bluetooth memory");
     return;
   }
 
@@ -2948,7 +2981,7 @@ void SteinelMesh::advance_cloud_job_() {
   const size_t largest_internal = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
   this->cloud_free_after_ble_.store(free_internal);
   this->cloud_largest_after_ble_.store(largest_internal);
-  ESP_LOGI(WEB_TAG, "Starting cloud task after Bluetooth release: free internal heap=%u, largest block=%u, stack=%u",
+  ESP_LOGD(WEB_TAG, "Starting cloud task after Bluetooth release: free internal heap=%u, largest block=%u, stack=%u",
            static_cast<unsigned>(free_internal), static_cast<unsigned>(largest_internal),
            static_cast<unsigned>(CLOUD_TASK_STACK_BYTES));
   if (xTaskCreate(cloud_task_, "steinel_cloud", CLOUD_TASK_STACK_BYTES, pending, 2, nullptr) != pdPASS) {
@@ -2989,7 +3022,8 @@ void SteinelMesh::cloud_task_(void *parameter) {
     args->owner->schedule_cloud_session_reboot_(CLOUD_ERROR_REBOOT_DELAY_MS);
   }
   args->owner->cloud_busy_.store(false);
-  ESP_LOGI(WEB_TAG, "Cloud task finished: free internal heap=%u, stack high-water=%u",
+  args->owner->cloud_stack_.store(uxTaskGetStackHighWaterMark(nullptr));
+  ESP_LOGD(WEB_TAG, "Cloud task finished: free internal heap=%u, stack high-water=%u",
            static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
            static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
   std::fill(args->email.begin(), args->email.end(), '\0');

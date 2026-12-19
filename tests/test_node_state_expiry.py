@@ -13,10 +13,11 @@ end = source.index("  for (uint8_t completed = 0; completed < 2; ++completed) {"
 method = source[start:end] + "}\n"
 entities = r'''
   struct TestEntity {
+    std::string state; bool has_state() const { return known; }
     bool known{false}, value{false}; float number{0}; unsigned events{}; std::string option;
     void publish_state(bool v) { known=true; value=v; ++events; }
     void publish_state(float v) { known=true; number=v; ++events; }
-    void publish_state(const char *v) { known=true; option=v; ++events; }
+    void publish_state(const char *v) { known=true; option=v; state=v; ++events; }
     void invalidate_state() { if(known){known=false; ++events;} }
   };
   struct NodeEntities {

@@ -17,7 +17,8 @@ state = header[header.index("  struct NodeState {"):header.index("  struct NodeR
 requests = nodes[nodes.index("enum Request :"):nodes.index("template<class Base>")]
 methods = nodes[nodes.index("bool SteinelMesh::diagnostic_request_allowed_("):nodes.index("bool SteinelMesh::queue_node_command(")]
 exporter = web[web.index("void SteinelMesh::handle_diagnostic_session_("):web.index("void SteinelMesh::handle_selection_(")]
-writer = web[web.index("class StatusJsonWriter {"):web.index("\n};", web.index("class StatusJsonWriter {"))+3]
+writer = (Path(__file__).resolve().parents[1] / "esphome/components/steinel_mesh/status_json.h").read_text()
+writer = writer[writer.index("class StatusJsonWriter {"):writer.index("\n};")+3]
 request = header[header.index("  struct NodeRequest {"):header.index("  struct StoredFunctions {")]
 harness = r'''
 #include "mesh_protocol.h"
@@ -161,6 +162,9 @@ int main(){
   AsyncWebServerRequest stop;stop.args={{"action","stop"},{"id","2"}};g.handle_diagnostic_session_(&stop);assert(stop.raw.status==409&&g.device_diagnostics_.running);
   stop.args["id"]="1";g.handle_diagnostic_session_(&stop);assert(!g.device_diagnostics_.running&&!n.selected);
   request.kind=COMPOSITION;assert(!g.diagnostic_request_allowed_(request));
+  assert(g.device_diagnostics_.packet(0).sequence==13);
+  g.expire_diagnostic_groups_(now+60000);
+  assert(!g.device_diagnostics_.packets.storage&&!g.device_diagnostics_.composition_data.storage);
   // Expiry and relative times remain valid across millis() wrap.
   g.device_diagnostics_.start(0xFFFFFFF0,9,1,4321,8);
   g.device_diagnostics_.record(10,4321,protocol::DeviceDiagnostics::SENT,0x8008);

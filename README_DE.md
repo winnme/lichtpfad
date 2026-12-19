@@ -8,7 +8,7 @@
 Steinel-Geräte <-> Bluetooth Mesh <-> ESP32-C3 Gateway -> Home Assistant
 ```
 
-Eigenständiges Bluetooth-Mesh-Gateway für Steinel-Installationen mit lokaler Weboberfläche und Home Assistant über die native ESPHome-API. **2.3.0** unterstützt mehrere Geräte aus einem Netzwerk.
+Eigenständiges Bluetooth-Mesh-Gateway für Steinel-Installationen mit lokaler Weboberfläche und Home Assistant über die native ESPHome-API. **2.4.0** unterstützt mehrere Geräte aus einem Netzwerk.
 
 [2.3.0 · Lokale Zeitpläne, Gateway-Sicherung und Funkdiagnose](docs/releases/v2.3.0.md)
 

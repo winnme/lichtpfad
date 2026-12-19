@@ -1,6 +1,7 @@
 """Run the production editor state machine against simulated NVS and Mesh replies."""
 from pathlib import Path
 import os
+import json
 import subprocess
 import tempfile
 
@@ -20,6 +21,8 @@ code = r'''
 #include <memory>
 #include <cassert>
 #include <map>
+#include <thread>
+#include <iostream>
 #include <string>
 #include <atomic>
 #include <mutex>
@@ -28,6 +31,10 @@ using namespace esphome::steinel_mesh::groups;
 uint32_t now = 100;
 uint32_t millis(){return now;}
 uint32_t esp_random(){return ++now;}
+bool low_memory=false;
+void* operator new(size_t size,const std::nothrow_t&) noexcept {
+  return low_memory ? nullptr : ::operator new(size);
+}
 Binding legacy;
 struct Storage {
   uint32_t key{};template<class T>Storage& make_preference(uint32_t k){key=k;return *this;}
@@ -39,15 +46,39 @@ std::map<std::string,std::vector<char>> flash;
 int nvs_open(const char*,int,int* h){*h=1;return 0;}
 int nvs_commit(int){return 0;}
 void nvs_close(int){}
+int writes=0,fail_after=-1;bool corrupt_next=false;
 int nvs_set_blob(int,const char* key,const void* p,size_t n){
-  auto data=static_cast<const char*>(p);flash[key]={data,data+n};return 0;
+  if(fail_after==0)return 2;
+  if(fail_after>0)--fail_after;
+  ++writes;
+  auto data=static_cast<const char*>(p);flash[key]={data,data+n};
+  if(corrupt_next){flash[key].back()^=1;corrupt_next=false;}
+  return 0;
 }
 int nvs_get_blob(int,const char* key,void* p,size_t* n){
-  auto& v=flash[key];if(v.size()!=*n)return 1;memcpy(p,v.data(),*n);return 0;
+  if(!flash.count(key))return ESP_ERR_NVS_NOT_FOUND;
+  auto& v=flash[key];if(v.size()!=*n)return -1;memcpy(p,v.data(),*n);return 0;
 }
+int nvs_get_u32(int h,const char* key,uint32_t* v){
+  size_t n=sizeof(*v);return nvs_get_blob(h,key,v,&n);
+}
+int nvs_set_u32(int h,const char* key,uint32_t v){return nvs_set_blob(h,key,&v,sizeof(v));}
+#include "editor_store.h"
+struct httpd_req_t {std::string body;int limit=10000;};
+int httpd_resp_send_chunk(httpd_req_t* r,const char* data,size_t n){
+  if (--r->limit < 0) return 1;
+  if(data)r->body.append(data,n);
+  return 0;
+}
+void httpd_resp_set_type(httpd_req_t*,const char*){}
+void httpd_resp_set_hdr(httpd_req_t*,const char*,const char*){}
+#include "status_json.h"
 struct AsyncWebServerRequest{
+ httpd_req_t raw;
+ operator httpd_req_t*(){return &raw;}
+ int verb=HTTP_POST;
  std::map<std::string,std::string> args;
- int method(){return HTTP_POST;}
+ int method(){return verb;}
  std::string arg(const char* k){return args[k];}
 };
 struct SteinelMesh {
@@ -74,8 +105,8 @@ struct SteinelMesh {
   std::string last_recall_,preview_;
   std::mutex node_mutex_;
   struct State {int composition_version{},supported{};bool was_available=true,composition_checked=true,composition_matches=true;} node_states_[16];
-  int status{};
-  void send_json_(AsyncWebServerRequest*,int code,const std::string&){status=code;}
+  int status{},record_error_{};
+  void send_json_(AsyncWebServerRequest* r,int code,const std::string& data){status=code;r->raw.body=data;}
   bool save_catalog_(protocol::Catalog&){return true;}
   template<class T>bool record_(uint32_t,T&,bool);
   bool backup_(uint16_t,int,Step,Backup&,bool);
@@ -267,10 +298,135 @@ int main(){
   Archive encoded;encoded.header(Identity(c,1),79);encoded.schedule(copy);
   Archive decoded{encoded.bytes,true};decoded.header(Identity(c,1),79);decoded.schedule(copy);
   assert(decoded.complete()&&!copy.enabled&&copy.slot==2);
+  // Legacy reads do not write. Interrupt each stage before publishing a new generation.
+  flash.clear();
+  struct OldGroup { Identity id; Group data; } oldGroup{Identity(c,1),{}};
+  oldGroup.data.address=0xc111;
+  auto bytes=reinterpret_cast<char*>(&oldGroup);
+  flash["47220000"]={bytes,bytes+sizeof(oldGroup)};
+  Group loaded;
+  int initial=writes;
+  assert(g.record_(GROUP_KEY,loaded,false)&&loaded.address==0xc111&&writes==initial);
+  loaded.address=0xc222;
+  for(int stage=0;stage<3;++stage){
+    auto before=flash;
+    fail_after=stage;
+    assert(!g.record_(GROUP_KEY,loaded,true));
+    fail_after=-1;
+    Group previous;
+    assert(g.record_(GROUP_KEY,previous,false)&&previous.address==0xc111);
+    flash=before;
+  }
+  assert(g.record_(GROUP_KEY,loaded,true));
+  initial=writes;
+  assert(g.record_(GROUP_KEY,loaded,true)&&writes==initial);
+  loaded.address=0xc333;
+  corrupt_next=true;
+  assert(!g.record_(GROUP_KEY,loaded,true));
+  Group previous;
+  assert(g.record_(GROUP_KEY,previous,false)&&previous.address==0xc222);
+  assert(g.record_(GROUP_KEY,loaded,true));
+  flash.at("b47220000").back()^=1;
+  assert(g.record_(GROUP_KEY,previous,false)&&previous.address==0xc222);
+  // Interrupted repair must leave the verified predecessor readable.
+  fail_after=2;
+  assert(!g.record_(GROUP_KEY,loaded,true));
+  fail_after=-1;
+  assert(g.record_(GROUP_KEY,previous,false)&&previous.address==0xc222);
+  flash.clear();
+  struct OldBackup { Identity id; Backup data; } oldBackup{Identity(c,1),{{0xc201,1,false,7,0,0},0,1}};
+  bytes=reinterpret_cast<char*>(&oldBackup);
+  flash["62c10012"]={bytes,bytes+sizeof(oldBackup)};
+  Backup migrated;
+  assert(g.backup_(0xc100,1,PUB,migrated,false)&&migrated.original.address==0xc201);
+  migrated.original.address=0xc202;
+  assert(g.backup_(0xc100,1,PUB,migrated,true));
+  assert(g.backup_(0xc100,1,PUB,migrated,false)&&migrated.original.address==0xc202);
+  flash.at("a62c10010").back()^=1;
+  assert(!g.backup_(0xc100,1,PUB,migrated,false)&&g.record_error_==507);
+  flash.clear();
+  SteinelMesh full;
+  full.catalog_=c;
+  full.editor_.members.resize(16);
+  for(int i=0;i<16;++i){
+    auto& m=full.editor_.members[i];m.node=i;
+    for(auto list:{&m.on_sub,&m.lc_sub,&m.dim_sub,&m.scene_sub,&m.scenes}){
+      list->count=16;list->values.fill(49152+i);
+    }
+    auto& zone=full.groups_[i];
+    snprintf(zone.name,33,"Group %d",i);zone.address=0xc100+i;
+    memset(zone.roles,4,sizeof(zone.roles));
+    for(int node=0;node<16;++node)for(int step=PUB;step<=SCENE_SUB;++step){
+      Backup item{{uint16_t(0xc200+i),1,false,7,0,0},0,1};
+      assert(full.backup_(zone.address,node,Step(step),item,true));
+    }
+  }
+  for(int i=0;i<32;++i){
+    auto& scene=full.scenes_[i];
+    snprintf(scene.name,33,"Scene %d",i);scene.number=i+10;scene.targets=65535;
+    auto& schedule=full.schedules_[i];
+    snprintf(schedule.name,33,"Timer %d",i);schedule.days=127;schedule.slot=i%16;
+  }
+  auto fetch=[&](SteinelMesh& gateway,int page){
+    AsyncWebServerRequest get; get.verb=99;get.args["page"]=std::to_string(page);
+    gateway.handle_backup_(&get);return get.raw.body;
+  };
+  std::array<std::string,81> pages;
+  for(int i=0;i<=80;++i)pages[i]=fetch(full,i);
+  AsyncWebServerRequest first,second,closed;
+  first.verb=second.verb=closed.verb=99;closed.raw.limit=1;
+  low_memory=true;
+  full.handle_groups_(&first,false);
+  assert(full.status==503&&full.node_mutex_.try_lock());
+  full.node_mutex_.unlock();
+  first.raw={};
+  low_memory=false;
+  std::thread parallel([&]{full.handle_groups_(&first,false);});
+  full.handle_groups_(&second,true);parallel.join();
+  assert(first.raw.body==second.raw.body&&first.raw.body.size()>13320);
+  full.handle_groups_(&closed,false);
+  assert(closed.raw.body.size()==256&&closed.raw.limit==-1);
+  std::cout << first.raw.body << '\n';
+  flash.clear();
+  SteinelMesh restored;restored.catalog_=c;
+  std::map<int,std::string> records;
+  for(auto& page:pages){
+    size_t pos=0;
+    while((pos=page.find("[",pos))!=std::string::npos){
+      if(page[++pos]=='[')continue;
+      int key=std::stoi(page.substr(pos));
+      pos=page.find('"',pos)+1;
+      auto end=page.find('"',pos);
+      records[key]=page.substr(pos,end-pos);
+      assert(Archive::checksum(records[key])==std::stoul(page.substr(end+2)));
+      pos=end;
+    }
+  }
+  assert(records.size()==1361);
+  for(auto& [key,data]:records){
+    AsyncWebServerRequest post;
+    post.args={{"page",std::to_string(key)},{"data",data},{"crc",std::to_string(Archive::checksum(data))},{"preview","1"}};
+    restored.handle_backup_(&post);assert(restored.status==200);
+    post.args["preview"]="0";post.args["confirm"]=std::to_string(restored.token_);
+    restored.handle_backup_(&post);assert(restored.status==200);
+  }
+  for(int i=0;i<=80;++i)assert(fetch(restored,i)==pages[i]);
+  assert(!restored.sent&&!restored.editor_.busy());
+  size_t entries=0, catalogs=0;
+  for(auto& [name,data]:flash){
+    if(name[0]=='i')++catalogs;
+    entries+=name[0]=='v'?1:2+(data.size()+31)/32;
+    if(name[0]=='a'&&!flash.count("b"+name.substr(1)))entries+=2+(data.size()+31)/32;
+  }
+  assert(catalogs==1&&entries<111*126);
+  std::cerr<<"Maximum archive round trip: "<<records.size()<<" records, "<<entries<<" estimated NVS entries including both slots\n";
+
 }
 '''
 with tempfile.TemporaryDirectory() as directory:
     binary = Path(directory) / "groups"
     subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17", "-Wall", "-Wextra", "-Werror",
                     "-I", component, "-x", "c++", "-", "-o", binary], input=code, text=True, check=True)
-    subprocess.run([binary], check=True)
+    result = json.loads(subprocess.check_output([binary]))
+    assert len(result["groups"]) == len(result["members"]) == 16
+    assert len(result["definitions"]) == 32

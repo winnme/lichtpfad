@@ -704,8 +704,17 @@ bool SteinelMesh::prepare_diagnostic_groups_(const protocol::Node &node) {
 
 void SteinelMesh::expire_diagnostic_groups_(uint32_t now) {
   std::lock_guard<std::mutex> lock(this->node_mutex_);
-  if (!this->device_diagnostics_.active(now) && this->diagnostic_group_count_ != 0)
-    this->clear_diagnostic_groups_();
+  // Both clients request a final snapshot after stop. Allow a minute for retries.
+  constexpr uint32_t grace = 60000;
+  auto &session = this->device_diagnostics_;
+  if ((!session.id || int32_t(now - session.started) >= 0) && !session.active(now)) {
+    if (this->diagnostic_group_count_ != 0) this->clear_diagnostic_groups_();
+    const auto end = session.running ? session.started + session.DURATION_MS : session.stopped_at;
+    if (session.id && int32_t(now - end) >= int32_t(grace)) session = {};
+  }
+  auto &trace = this->state_trace_;
+  if (trace.id && int32_t(now - trace.started_at) >= 0 && !trace.active(now) &&
+      int32_t(now - trace.stopped_at) >= int32_t(grace)) trace.clear();
 }
 
 bool SteinelMesh::restore_diagnostic_node_(size_t index) {
@@ -914,6 +923,9 @@ void SteinelMesh::apply_admin_credentials_() {
 }
 
 void SteinelMesh::setup() {
+  heap_caps_register_failed_alloc_callback([](size_t, uint32_t, const char *) {
+    allocation_failures_.fetch_add(1, std::memory_order_relaxed);
+  });
   ESP_LOGCONFIG(TAG, "Setting up NightmatIQ cloud and Bluetooth Mesh client");
   this->instance_ = this;
   this->config_preference_ = global_preferences->make_preference<StoredConfig>(0x4E4D5101U);
@@ -2296,6 +2308,11 @@ void SteinelMesh::loop() {
     this->request_refresh();
   }
   this->expire_access_operation_(now);
+  static uint32_t last_sample;
+  if (now - last_sample >= 5000) {
+    loop_stack_.store(uxTaskGetStackHighWaterMark(nullptr));
+    last_sample = now;
+  }
   this->expire_diagnostic_groups_(now);
   schedules_tick_(now);
   publish_groups_(now);

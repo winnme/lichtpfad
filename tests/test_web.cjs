@@ -4,7 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {JSDOM, VirtualConsole} = require('jsdom');
 const directory = path.resolve(__dirname, '../esphome/components/steinel_mesh');
-const html = fs.readFileSync(path.join(directory, 'steinel_page.html'), 'utf8').replace(
+const html = process.env.TEST_EMBEDDED ? require("node:zlib").gunzipSync(Buffer.from(
+  fs.readFileSync(path.join(directory, "steinel_page.h"), "utf8").match(/0x[0-9a-f]{2}/g).map(Number))).toString() : fs.readFileSync(path.join(directory, 'steinel_page.html'), 'utf8').replace(
   '<!-- STEINEL_I18N -->', '<script>\n' + fs.readFileSync(path.join(directory, 'steinel_i18n.js'), 'utf8') + '\n</script>');
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const status = {configured:true,enabled:true,mesh_ready:true,busy:false,

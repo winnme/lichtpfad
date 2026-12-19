@@ -1133,13 +1133,16 @@ void SteinelMesh::advance_nodes_(uint32_t now) {
         entities->mode->publish_state(mode == 0 ? "Auto" : mode == 1 ? "Always On" : "Always Off");
       else entities->mode->invalidate_state();
     }
-    entities->firmware->publish_state(state.firmware);
-    entities->hardware->publish_state(state.hardware);
+    auto publish_text = [](auto *entity, const char *value) {
+      if (!entity->has_state() || entity->state != value) entity->publish_state(value);
+    };
+    publish_text(entities->firmware, state.firmware);
+    publish_text(entities->hardware, state.hardware);
     if (state.composition_matches) {
       char identifier[24];
       std::snprintf(identifier, sizeof(identifier), "0x%04x / 0x%04x", state.company, state.product);
-      entities->product->publish_state(identifier);
-      entities->model->publish_state(protocol::product_name(state.company, state.product));
+      publish_text(entities->product, identifier);
+      publish_text(entities->model, protocol::product_name(state.company, state.product));
     }
     if (entities->output) {
       // HA automations use Output as a condition; pending intent is not device state.
@@ -1170,7 +1173,7 @@ void SteinelMesh::advance_nodes_(uint32_t now) {
         }
         if (state.sensors.overflow) text[used++] = '+';
         text[used] = '\0';
-        entities->diagnostics->publish_state(text);
+        publish_text(entities->diagnostics, text);
       }
     }
     if (entities->lux) entities->lux->publish_state(state.was_available && state.lux != protocol::UNKNOWN_24 ? state.lux / 100.0f : NAN);

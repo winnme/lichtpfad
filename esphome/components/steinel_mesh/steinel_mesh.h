@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "esphome/components/binary_sensor/binary_sensor.h"
@@ -348,6 +349,7 @@ class SteinelMesh final : public PollingComponent, public AsyncWebHandler {
   std::array<groups::Group,16> groups_{};
   std::array<groups::Scene,33> scenes_{};
   std::string last_recall_{"—"};
+  int record_error_{};  // Protected by node_mutex_ with the editor operation.
   template<class T> bool record_(uint32_t key,T &value,bool save);
   bool backup_(uint16_t address,int node,groups::Step step,groups::Backup &backup,bool save);
   bool group_mode_(int mode);
@@ -388,6 +390,8 @@ class SteinelMesh final : public PollingComponent, public AsyncWebHandler {
   uint8_t node_priority_burst_{0};
   uint8_t node_write_burst_{0};
   protocol::DeviceDiagnostics device_diagnostics_{};
+  inline static std::atomic<uint32_t> allocation_failures_{0};
+  std::atomic<uint32_t> loop_stack_{0}, cloud_stack_{0};
   protocol::StateTrace state_trace_{};
   uint32_t diagnostic_session_id_{0};
   std::array<uint16_t, protocol::MAX_ELEMENTS> diagnostic_groups_{};
@@ -533,7 +537,7 @@ class SteinelMesh final : public PollingComponent, public AsyncWebHandler {
   void handle_password_(AsyncWebServerRequest *request);
   void handle_wifi_(AsyncWebServerRequest *request);
   void handle_auto_update_(AsyncWebServerRequest *request);
-  static void send_json_(AsyncWebServerRequest *request, int code, const std::string &body);
+  static void send_json_(AsyncWebServerRequest *request, int code, std::string_view body);
   static bool parse_u32_(const std::string &value, uint32_t minimum, uint32_t maximum, uint32_t &output);
   static bool parse_hex_u16_(const std::string &value, uint16_t &output);
   static bool is_safe_uuid_(const std::string &value);

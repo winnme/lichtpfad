@@ -154,7 +154,7 @@ void SteinelMesh::handle_schedules_(AsyncWebServerRequest* request) {
       bool confirmed = token_ && token_ == number("confirm") && preview_ == spec;
       token_ = 0;
       if (!confirmed) return 409;
-      if (!record_(KEY + 32 + index, old, true) || !record_(KEY + index, s, true)) return 507;
+      if (!record_(KEY + 32 + index, old, true) || !record_(KEY + index, s, true)) return record_error_ ? record_error_ : 507;
       old = s;
       due_[index] = synced_.load() ? s.next(::time(nullptr), local_clock) : 0;
       return 200;

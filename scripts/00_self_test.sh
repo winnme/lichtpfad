@@ -58,8 +58,8 @@ for path in \
 done
 
 for marker in \
-  'project_version: "2.3.0"' \
-  '## 2.3.0'; do
+  'project_version: "2.4.0"' \
+  '## 2.4.0'; do
   if grep -Fq "$marker" "$CONFIG" "$ROOT_DIR/CHANGELOG.md"; then
     ok "release marker: $marker"
   else
@@ -142,6 +142,7 @@ from __future__ import annotations
 import ast
 import gzip
 import hashlib
+import subprocess
 import re
 import sys
 from pathlib import Path
@@ -160,6 +161,9 @@ translations = page_path.with_name("steinel_i18n.js").read_text(encoding="utf-8"
 page = page_path.read_text(encoding="utf-8").replace(
     "<!-- STEINEL_I18N -->", "<script>\n" + translations + "\n</script>"
 )
+original = page
+page = subprocess.check_output(["node", str(root / "scripts/minify_page.cjs")],
+                               input=page.encode("utf-8")).decode("utf-8")
 revision = hashlib.sha256(page.encode("utf-8")).hexdigest()[:16]
 html = page.replace('__STEINEL_PAGE_REVISION__', revision).encode("utf-8")
 header = (root / "esphome/components/steinel_mesh/steinel_page.h").read_text(encoding="utf-8")
@@ -196,7 +200,7 @@ header_source = (root / "esphome/components/steinel_mesh/steinel_mesh.h").read_t
 web_source = (root / "esphome/components/steinel_mesh/steinel_web.cpp").read_text(encoding="utf-8")
 component_source = (root / "esphome/components/steinel_mesh/__init__.py").read_text(encoding="utf-8")
 config_source = (root / "esphome/steinel-c3.yaml").read_text(encoding="utf-8")
-page_source = html.decode("utf-8")
+page_source = original
 for source, marker in (
     (header_source, "ADDRESS_POOL_TARGET_SIZE = 2048"),
     (header_source, "AUTO_ADDRESS_ROTATION_LIMIT = 16"),
@@ -246,11 +250,11 @@ for source, marker in (
     (mesh, "cloud_session_reboot_pending_"),
     (header_source, "web_refresh_pending_"),
     (mesh, "this->request_refresh()"),
-    (web_source, 'url == "/steinel/mode"'),
-    (web_source, 'url == "/steinel/threshold"'),
-    (web_source, 'url == "/steinel/refresh"'),
-    (web_source, 'url == "/steinel/password"'),
-    (web_source, 'url == "/steinel/wifi"'),
+    (web_source, '"/steinel/mode"'),
+    (web_source, '"/steinel/threshold"'),
+    (web_source, '"/steinel/refresh"'),
+    (web_source, '"/steinel/password"'),
+    (web_source, '"/steinel/wifi"'),
     (web_source, "handle_mode_"),
     (web_source, "handle_threshold_"),
     (web_source, "handle_refresh_"),
@@ -278,8 +282,8 @@ for source, marker in (
     (web_source, "firmware_pending_validation"),
     (web_source, "ESP_OTA_IMG_PENDING_VERIFY"),
     (web_source, "mbedtls_sha256_update"),
-    (web_source, 'url == "/steinel/update"'),
-    (web_source, 'url == "/steinel/factory-reset"'),
+    (web_source, '"/steinel/update"'),
+    (web_source, '"/steinel/factory-reset"'),
     (web_source, "handle_factory_reset_"),
     (mesh, "global_preferences->reset()"),
     (header_source, "factory_reset_pending_"),
@@ -371,7 +375,7 @@ for forbidden_gui_marker in (
         errors.append(f"internal Mesh address detail leaked into GUI: {forbidden_gui_marker}")
 
 for forbidden_source_marker in (
-    'url == "/steinel/rotate-address"',
+    '"/steinel/rotate-address"',
     r'body.append(",\"address_policy_valid\":")',
     "local_address_confirmed",
     "address_pool_low",

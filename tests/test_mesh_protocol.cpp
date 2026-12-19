@@ -166,7 +166,7 @@ int main() {
   assert(trace.count==1);
   trace.wait(2200,3,0,0,0,0);
   assert(trace.count==2 && trace.entry(0).flags==StateTrace::ACCESS_BUSY && trace.entry(1).flags==0);
-  std::printf("Command trace: %zu B fixed buffer, disabled by default, all-node streaming and bounded lifetime passed\n",sizeof(trace));
+  std::printf("Command trace: %zu B with allocated buffer, disabled by default, all-node streaming and bounded lifetime passed\n",sizeof(trace)+decltype(trace.entries)::BYTES);
   assert(std::strcmp(product_name(0x0563, 0x1B1B), "L 830 SC") == 0);
   assert(std::strcmp(product_name(0x0563, 0x1E74), "L 820 SC") == 0);
   assert(std::strcmp(product_name(0x0563, 0x1DCE), "NightmatIQ Plus") == 0);

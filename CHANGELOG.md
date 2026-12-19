@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented in this file.
 
+## 2.4.0 - Unreleased
+
+- Stream group responses, allocate diagnostic buffers on demand and expose resource metrics.
+- Store editor changes in verified generations with shared identity catalogs.
+
 ## 2.3.0 - 2026-12-19
 
 - Add adaptive editor retries, operation history, group telemetry and UUID remapping.

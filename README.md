@@ -8,9 +8,11 @@
 Steinel devices <-> Bluetooth Mesh <-> ESP32-C3 gateway -> Home Assistant
 ```
 
-A standalone Bluetooth Mesh gateway for Steinel installations, with a local web interface and Home Assistant integration through the standard ESPHome API. Version **2.3.0** supports multiple devices from one network.
+A standalone Bluetooth Mesh gateway for Steinel installations, with a local web interface and Home Assistant integration through the standard ESPHome API. Version **2.4.0** supports multiple devices from one network.
 
-Development checks use `make lint`, `make test` and `make build` with ESPHome 2026.7.3 and Node 24 after `npm --prefix tests ci`.
+Use ESPHome 2026.7.3 and Node 24. Run `npm --prefix tests ci --ignore-scripts` before `make check` (lint and tests). After editing the UI, regenerate the embedded page with `python3 scripts/generate_steinel_page.py`.
+
+Run `make build size-report` with GNU binutils available to compile both boards, compare RAM and OTA images with 2.3.0 and inspect the largest ELF symbols and compiler stack frames. CI requires lower static RAM on both boards and at most 95% OTA usage. See the [memory and recovery decision](docs/decisions/ADR-20261219-resource-optimization.md) and [2.4.0 measurements](docs/resource-report-2.4.0.md).
 
 [2.3.0 · Local schedules, gateway backup and radio diagnostics](docs/releases/v2.3.0.md)
 

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
-import gzip
 import hashlib
+import subprocess
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
@@ -12,9 +12,11 @@ translations = source.with_name("steinel_i18n.js").read_text(encoding="utf-8")
 page = source.read_text(encoding="utf-8").replace(
     "<!-- STEINEL_I18N -->", "<script>\n" + translations + "\n</script>"
 )
+page = subprocess.check_output(["node", str(root / "scripts/minify_page.cjs")],
+                               input=page.encode("utf-8")).decode("utf-8")
 revision = hashlib.sha256(page.encode("utf-8")).hexdigest()[:16]
 raw = page.replace('__STEINEL_PAGE_REVISION__', revision).encode("utf-8")
-compressed = gzip.compress(raw, compresslevel=9, mtime=0)
+compressed = subprocess.check_output(["node", str(root / "scripts/minify_page.cjs"), "--gzip"], input=raw)
 rows = [
     "  " + ", ".join(f"0x{value:02x}" for value in compressed[offset : offset + 16]) + ","
     for offset in range(0, len(compressed), 16)

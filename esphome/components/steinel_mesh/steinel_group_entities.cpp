@@ -144,8 +144,8 @@ void SteinelMesh::publish_groups_(uint32_t now) {
         level = level == -2 || level == b ? b : -1;
       }
     }
-    e->reachable.publish_state(available);
-    e->valid.publish_state(valid);
+    if (!e->reachable.has_state() || e->reachable.state != available) e->reachable.publish_state(available);
+    if (!e->valid.has_state() || e->valid.state != valid) e->valid.publish_state(valid);
     if (e->motion) {
       if (!motion && (unknown || !available))
         e->motion->invalidate_state();
@@ -159,8 +159,10 @@ void SteinelMesh::publish_groups_(uint32_t now) {
         e->power->set_has_state(false);
     }
     if (e->mode) {
-      if (available && valid && mode >= 0)
-        e->mode->publish_state(mode == 0 ? "Auto" : mode == 1 ? "Always On" : "Always Off");
+      if (available && valid && mode >= 0) {
+        const char* option = mode == 0 ? "Auto" : mode == 1 ? "Always On" : "Always Off";
+        if (!e->mode->has_state() || e->mode->current_option() != option) e->mode->publish_state(option);
+      }
       else
         e->mode->set_has_state(false);
     }

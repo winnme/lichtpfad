@@ -2,6 +2,8 @@
 #include "esphome/core/application.h"
 #include "nvs.h"
 #include "steinel_mesh.h"
+#include "status_json.h"
+#include "editor_store.h"
 
 namespace esphome::steinel_mesh {
 using namespace groups;
@@ -66,57 +68,38 @@ bool SteinelMesh::record_(uint32_t key, T& value, bool save) {
     Identity id;
     T data;
   };
+  record_error_ = 0;
   nvs_handle_t handle;
-  if (nvs_open("mesh_editor", save ? NVS_READWRITE : NVS_READONLY, &handle) != ESP_OK) return false;
-  char name[12];
-  snprintf(name, sizeof(name), "%08lx", (unsigned long)key);
-  Record rec{Identity(catalog_, config_.app_key_index), value};
-  size_t size = sizeof(rec);
-  if constexpr (std::is_same_v<T, Backup>) {
-    // The four node bits in legacy keys are storage slots. Reuse a slot only
-    // for the original UUID, even when two nodes trade catalog positions.
-    int node = (key >> 4) & 15;
-    int empty = -1;
-    auto select = [&](int slot) {
-      auto candidate = (key & ~0xf0u) | (slot << 4);
-      snprintf(name, sizeof(name), "%08lx", (unsigned long)candidate);
-    };
-    for (int offset = 0; offset < 16; ++offset) {
-      int slot = (node + offset) % 16;
-      select(slot);
-      Record stored{};
-      size = sizeof(stored);
-      auto error = nvs_get_blob(handle, name, &stored, &size);
-      if (error == ESP_ERR_NVS_NOT_FOUND && empty < 0) empty = slot;
-      if (error != ESP_OK || size != sizeof(stored)) continue;
-      if (stored.id == rec.id ? slot != node : mapped(stored.id, rec.id, slot) != node) continue;
-      if (!save) {
-        value = stored.data;
-        nvs_close(handle);
-        return true;
-      }
-      // Preserve the original index mapping when updating a moved slot.
-      rec.id = stored.id;
-      empty = slot;
-      break;
-    }
-    if (!save || empty < 0) {
-      nvs_close(handle);
-      return false;
-    }
-    select(empty);
-    if (empty != node && rec.id == Identity(catalog_, config_.app_key_index)) {
-      std::swap(rec.id.ids[node], rec.id.ids[empty]);
-      std::swap(rec.id.addresses[node], rec.id.addresses[empty]);
-      rec.id.count = std::max<uint16_t>(rec.id.count, empty + 1);
-    }
-    size = sizeof(rec);
+  auto opened = nvs_open("mesh_editor", save ? NVS_READWRITE : NVS_READONLY, &handle);
+  if (opened != ESP_OK) {
+    if (opened != ESP_ERR_NVS_NOT_FOUND) record_error_ = 503;
+    return false;
   }
-  bool ok = save ? (nvs_set_blob(handle, name, &rec, size) == ESP_OK && nvs_commit(handle) == ESP_OK)
-                 : nvs_get_blob(handle, name, &rec, &size) == ESP_OK && size == sizeof(rec);
-  nvs_close(handle);
-  if (!ok || save) return ok;
-  Identity current(catalog_, config_.app_key_index);
+  std::unique_ptr<EditorStore> store(new (std::nothrow) EditorStore(handle, catalog_, config_.app_key_index));
+  if (!store) {
+    record_error_ = 503;
+    nvs_close(handle);
+    return false;
+  }
+  static_assert(sizeof(T) <= sizeof(store->block.data) && sizeof(Record) <= sizeof(store->scratch));
+  static_assert(offsetof(Record, data) == offsetof(EditorStore::Legacy, data));
+  auto& current = store->current;
+  struct View { Identity& id; T data; } rec{store->stored, {}};
+  if constexpr (std::is_same_v<T, Backup>) {
+    bool found = store->recovery(key, value, save);
+    if (store->damaged) { record_error_ = 507; return false; }
+    if (found || save) return found;
+    bool ok = store->legacy(key, true, &value, sizeof(value), sizeof(Record));
+    if (store->damaged) record_error_ = 507;
+    return ok;
+  } else {
+    int status = store->lookup(key);
+    if (status < 0) { record_error_ = 507; return false; }
+    if (save) return store->save(key, 0, 1, 0, &value, sizeof(value));
+    if (status) memcpy(&rec.data, store->block.data, sizeof(T));
+    // Legacy records remain readable until the first verified explicit write.
+    else if (!store->legacy(key, false, &rec.data, sizeof(T), sizeof(Record))) return false;
+  }
   if (!(rec.id == current)) {
     if (rec.id.version != current.version || rec.id.network != current.network || rec.id.app != current.app)
       return false;
@@ -163,7 +146,7 @@ void SteinelMesh::load_group_() {
   for (size_t i = 0; i < 32; i++) record_(SCENE_KEY + i, scenes_[i], false);
   for (int slot = 0; slot < 16; slot++) {
     auto& g = groups_[slot];
-    if (record_(GROUP_KEY + slot, g, false) || slot >= 4) continue;
+    if (record_(GROUP_KEY + slot, g, false) || record_error_ || slot >= 4) continue;
     Binding old;
     if (!global_preferences->make_preference<Binding>(0x53475231 + slot).load(&old) ||
         old.version != Binding{}.version || old.network != catalog_.mesh_uuid ||
@@ -1111,26 +1094,33 @@ void SteinelMesh::handle_groups_(AsyncWebServerRequest* request, bool scenes) {
       }
       return false;
     };
+    record_error_ = 0;
     bool ok = apply();
+    const int error = record_error_;
     auto token = token_;
     lock.unlock();
+    if (error) return send_json_(request, error, "{}");
     return send_json_(
         request, ok || preview ? 200 : 409,
         preview ? "{\"token\":" + to_string(token) + ",\"destination\":" + to_string(destination) + "}"
         : ok    ? "{}"
                 : "{\"message\":\"Scan devices\"}");
   }
-  std::string out;
   auto recovery = number("recovery", 15);
   if (!scenes && recovery < 16) {
     auto address = groups_[recovery].address;
-    out = "{\"backups\":[";
+    std::string out = "{\"backups\":[";
     if (address)
       for (auto& m : j.members) {
         int mask = 0;
         for (int k = 0; k < 5; k++) {
           Backup b;
           if (backup_(address, m.node, Step(PUB + k), b, false) && b.direction) mask |= 1 << k;
+          if (record_error_) {
+            int error = record_error_;
+            lock.unlock();
+            return send_json_(request, error, "{}");
+          }
         }
         if (out.back() != '[') out += ",";
         out += to_string(mask);
@@ -1139,11 +1129,56 @@ void SteinelMesh::handle_groups_(AsyncWebServerRequest* request, bool scenes) {
     lock.unlock();
     return send_json_(request, 200, out);
   }
-  out.reserve(1800 + j.members.size() * 720);
+  struct Row {
+    Member member;
+    Link link;
+    std::array<protocol::Element, protocol::MAX_ELEMENTS> elements;
+    uint32_t composition_version, supported;
+    uint16_t address;
+    uint8_t element_count;
+  };
+  auto* raw = static_cast<httpd_req_t*>(*request);
+  struct Definitions {
+    explicit Definitions(httpd_req_t* request) : writer(request) {}
+    StatusJsonWriter writer;
+    decltype(groups_) groups;
+    decltype(scenes_) scenes;
+  };
+  const size_t count = j.members.size();
+  std::unique_ptr<Row[]> rows(new (std::nothrow) Row[count]);
+  std::unique_ptr<Definitions> defs(new (std::nothrow) Definitions(raw));
+  if (!rows || !defs) {
+    lock.unlock();
+    return send_json_(request, 503, "{}");
+  }
+  defs->groups = groups_;
+  defs->scenes = scenes_;
+  for (size_t i = 0; i < count; ++i) {
+    auto& m = j.members[i];
+    auto& n = catalog_.nodes[m.node];
+    auto& state = node_states_[m.node];
+    auto& row = rows[i];
+    row.member = m;
+    row.link = j.links[m.node];
+    row.elements = n.elements;
+    row.composition_version = state.composition_version;
+    row.supported = state.supported;
+    row.address = n.address;
+    row.element_count = n.element_count;
+  }
+  const auto journal = j.journal;
+  const auto revision = j.revision;
+  const auto side = j.side;
+  const bool busy = j.busy(), failed = j.failed, retry = fresh(j);
+  lock.unlock();
+  httpd_resp_set_type(raw, "application/json; charset=utf-8");
+  httpd_resp_set_hdr(raw, "Cache-Control", "no-store");
+  auto& out = defs->writer;
   auto field = [&](const char* key, int64_t v) {
     out += ",\"";
     out += key;
-    out += "\":" + to_string(v);
+    if (v < 0) out.signed_number("\":", v);
+    else out.number("\":", v);
   };
   auto list = [&](const char* key, const List& l) {
     out += ",\"";
@@ -1156,47 +1191,56 @@ void SteinelMesh::handle_groups_(AsyncWebServerRequest* request, bool scenes) {
     out += "[";
     for (int k = 0; k < l.count; k++) {
       if (k) out += ",";
-      out += to_string(l.values[k]);
+      out.number("", l.values[k]);
     }
     out += "]";
   };
-  out = "{\"busy\":" + to_string(j.busy());
-  field("journalNumber", j.journal.number);
-  field("pendingMask", j.journal.pending);
-  field("failedMask", j.journal.failed);
+  out.number("{\"busy\":", busy);
+  field("journalNumber", journal.number);
+  field("pendingMask", journal.pending);
+  field("failedMask", journal.failed);
   uint32_t retired = 0;
   for (int i = 0; i < 32; ++i)
-    if (!scenes_[i].number && scenes_[i].name[0]) retired |= 1u << i;
+    if (!defs->scenes[i].number && defs->scenes[i].name[0]) retired |= 1u << i;
   field("retired", retired);
-  field("revision", j.revision);
-  field("failed", j.failed);
-  field("retry", fresh(j));
-  field("side", j.side);
+  field("revision", revision);
+  field("failed", failed);
+  field("retry", retry);
+  field("side", side);
   out += ",\"groups\":[";
   for (int i = 0; i < 16; i++) {
-    auto& g = groups_[i];
+    auto& g = defs->groups[i];
     if (i) out += ",";
-    out += "[\"" + std::string(g.name) + "\"," + to_string(g.address) + ",\"";
+    out += "[\"";
+    out.escaped(g.name);
+    out.number("\",", g.address);
+    out += ",\"";
     for (auto r : g.roles) out += "0123456789abcdef"[r & 15];
     out += "\"]";
   }
   out += "],\"definitions\":[";
-  for (auto& s : scenes_)
-    if (s.number && &s != &scenes_[32]) {
-      if (out.back() != '[') out += ",";
-      out += "[" + to_string(&s - scenes_.data()) + ",\"" + s.name + "\"," + to_string(s.number) + "," +
-             to_string(s.targets) + "," + to_string(s.owned) + "]";
+  bool comma = false;
+  for (auto& s : defs->scenes)
+    if (s.number && &s != &defs->scenes[32]) {
+      if (comma) out += ",";
+      comma = true;
+      out.number("[", &s - defs->scenes.data());
+      out += ",\"";
+      out.escaped(s.name);
+      out.number("\",", s.number);
+      out.number(",", s.targets);
+      out.number(",", s.owned);
+      out += "]";
     }
   out += "],\"members\":[";
-  for (size_t i = 0; i < j.members.size(); i++) {
-    auto& m = j.members[i];
-    auto& n = catalog_.nodes[m.node];
-    auto& s = node_states_[m.node];
+  for (size_t i = 0; i < count; i++) {
+    auto& n = rows[i];
+    auto& m = n.member;
     if (i) out += ",";
-    out += "{\"address\":" + to_string(n.address);
+    out.number("{\"address\":", n.address);
     field("verified", m.identity);
-    field("vid", m.identity ? s.composition_version : 0);
-    field("functions", s.supported);
+    field("vid", m.identity ? n.composition_version : 0);
+    field("functions", n.supported);
     field("sensor", m.sensor == 255 ? -1 : n.address + m.sensor);
     field("motionSeen", m.sensor_seen);
     field("publication", m.pub_known ? m.pub.address : -1);
@@ -1218,7 +1262,7 @@ void SteinelMesh::handle_groups_(AsyncWebServerRequest* request, bool scenes) {
     field("output", m.on);
     field("rssi", m.rssi);
     field("ms", m.rtt);
-    auto& link = j.links[m.node];
+    auto& link = n.link;
     field("seen", link.seen);
     field("fresh", link.seen && millis() - link.seen < 300000);
     field("loss", link.failures);
@@ -1232,13 +1276,14 @@ void SteinelMesh::handle_groups_(AsyncWebServerRequest* request, bool scenes) {
     out += ",\"elements\":[";
     for (int k = 0; k < n.element_count; k++) {
       if (k) out += ",";
-      out += "[" + to_string(n.elements[k].capabilities) + "," + to_string(n.elements[k].sensor_group) + "," +
-             to_string(m.caps[k]) + "]";
+      out.number("[", n.elements[k].capabilities);
+      out.number(",", n.elements[k].sensor_group);
+      out.number(",", m.caps[k]);
+      out += "]";
     }
     out += "]}";
   }
   out += "]}";
-  lock.unlock();
-  send_json_(request, 200, out);
+  out.finish();
 }
 }  // namespace esphome::steinel_mesh
