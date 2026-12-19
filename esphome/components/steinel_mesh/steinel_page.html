@@ -29,6 +29,8 @@ input[type="checkbox"]{accent-color:var(--accent)}
 <div style="display:flex;justify-content:flex-end;align-items:center;gap:8px"><label for="language">Language</label><select id="language" data-i18n-ignore style="width:auto"><option value="en">English</option><option value="pl">Polski</option><option value="de">Deutsch</option><option value="fr">Français</option></select></div>
 <header class="head"><div><h1>Steinel Mesh Gateway</h1><p>Multi-device Bluetooth Mesh · ESP32-C3 · Home Assistant</p></div></header>
 <section class="panel status"><i id="dot" class="dot"></i><div><b id="message">Connecting to gateway…</b><div id="state" style="font-size:11px;color:var(--muted);margin-top:4px"></div></div></section>
+<details class="panel hidden" id="dashboard"><summary>Dashboard</summary>
+<nav class="actions" id="shortcuts"></nav><div id="overview"></div></details>
 <section id="devicesPanel" class="panel hidden">
 <h2>Devices in this Mesh network</h2>
 <p class="notice">Select the devices to expose in Home Assistant. Names come from your Steinel backup. Saving restarts the gateway; you can change this selection later.</p>
@@ -43,25 +45,25 @@ input[type="checkbox"]{accent-color:var(--accent)}
 <button id="garageScan">Scan devices</button>
 <p id="garageResult" role="status"></p>
 <dialog id="meshProgress"><p id="meshProgressText"></p><progress></progress></dialog>
-<details open><summary>Groups</summary>
+<details id="groupPanel" open><summary>Groups</summary>
 <div class="grid">
 <label>Group<select id="garageIndex"></select></label>
 <label>Name<input id="groupName" maxlength="32"></label>
 <label>Mesh group<input id="garageAddress" placeholder="C000–FEFF" maxlength="6"></label></div>
 <div id="groupMembers"></div></details>
-<details><summary>Scenes</summary>
+<details id="scenePanel"><summary>Scenes</summary>
 <p>Set the lights above, then scan before storing. Manufacturers decide what is stored. Proprietary contents cannot be fully read or backed up.</p>
 <div id="sceneMembers"></div>
 <div class="grid"><label>Name<input id="sceneName" maxlength="32"></label>
 <label>Scene number<input id="sceneNumber" type="number" min="4" max="65535"></label></div>
 <button id="sceneStore">Store scene</button>
 <div id="sceneList"></div></details>
-<details><summary>Gateway backup</summary>
+<details id="backupPanel"><summary>Gateway backup</summary>
 <p>Merge local records and device selection. Imported schedules stay disabled. Selection changes restart the gateway.</p>
 <button id="archiveSave">Export JSON</button>
 <label>Restore<input id="archiveOpen" type="file" accept=".json"></label><p role="status" id="archiveStatus"></p></details>
 <details id="schedules"><summary>Schedules</summary><div id="week"></div></details>
-<details><summary>Diagnostics</summary>
+<details id="diagnosis"><summary>Diagnostics</summary>
 <div id="garageChanges"></div>
 <div style="overflow:auto"><table id="garageTable" style="width:100%;text-align:left"></table></div>
 <p>Scene contents are vendor-specific. A subscription alone cannot prove that the lamp reacts to motion.</p>
@@ -95,7 +97,7 @@ input[type="checkbox"]{accent-color:var(--accent)}
 <div class="actions"><button id="importBackup">IMPORT BACKUP</button></div>
 </section>
 </details>
-<section class="panel"><h2>Gateway administration</h2><h3>Firmware update</h3><div class="details"><span>Installed gateway version: <b id="gatewayVersion">—</b></span><span>Latest available version: <b id="latestGatewayVersion">Not checked</b></span></div><progress id="otaProgress" class="hidden" max="100" value="0"></progress><div id="otaStatus" class="ota-status" style="margin-top:12px">Check GitHub Releases for a newer verified firmware image.</div><div class="actions"><button id="checkUpdate">CHECK FOR UPDATES</button><button id="installAvailableUpdate" class="primary hidden">DOWNLOAD AND INSTALL</button></div><details style="margin-top:14px"><summary class="ota-status" style="cursor:pointer">Manual firmware file</summary><div class="field" style="margin-top:12px"><label>ESPHome OTA firmware file (.bin)</label><input id="firmware" type="file" accept=".bin,application/octet-stream"></div><div class="actions"><button id="otaUpdate">INSTALL SELECTED FILE</button></div></details>
+<section id="systemPanel" class="panel"><h2>Gateway administration</h2><h3>Firmware update</h3><div class="details"><span>Installed gateway version: <b id="gatewayVersion">—</b></span><span>Latest available version: <b id="latestGatewayVersion">Not checked</b></span></div><progress id="otaProgress" class="hidden" max="100" value="0"></progress><div id="otaStatus" class="ota-status" style="margin-top:12px">Check GitHub Releases for a newer verified firmware image.</div><div class="actions"><button id="checkUpdate">CHECK FOR UPDATES</button><button id="installAvailableUpdate" class="primary hidden">DOWNLOAD AND INSTALL</button></div><details style="margin-top:14px"><summary class="ota-status" style="cursor:pointer">Manual firmware file</summary><div class="field" style="margin-top:12px"><label>ESPHome OTA firmware file (.bin)</label><input id="firmware" type="file" accept=".bin,application/octet-stream"></div><div class="actions"><button id="otaUpdate">INSTALL SELECTED FILE</button></div></details>
 <div class="maintenance-section"><h3>Administrator access</h3><div id="passwordInfo" class="ota-status">The same password protects this page and firmware updates. Username: <b>admin</b>.</div><div class="grid" style="margin-top:12px"><div class="field"><label for="newPassword">New password</label><input id="newPassword" type="password" minlength="8" maxlength="63" autocomplete="new-password"></div><div class="field"><label for="passwordConfirmation">Repeat new password</label><input id="passwordConfirmation" type="password" minlength="8" maxlength="63" autocomplete="new-password"></div></div><div class="actions"><button id="changePassword" class="primary">CHANGE PASSWORD</button></div></div>
 <div class="maintenance-section"><h3>Wi-Fi network</h3><div id="wifiInfo" class="ota-status">Enter new Wi-Fi credentials. The gateway restarts after saving.</div><div class="grid" style="margin-top:12px"><div class="field"><label for="wifiSsid">Network name (SSID)</label><input id="wifiSsid" type="text" maxlength="32"></div><div class="field"><label for="wifiPassword">Wi-Fi password</label><input id="wifiPassword" type="password" minlength="8" maxlength="63" placeholder="********" autocomplete="new-password"></div></div><div class="actions"><button id="saveWifi" class="primary">SAVE WI-FI AND RESTART</button></div></div>
 <div class="maintenance-section"><h3>Factory reset</h3><div class="ota-status">Erase Wi-Fi, administrator credentials and all Bluetooth Mesh settings. The installed firmware version will not change.</div><div class="actions"><button id="factoryReset" class="danger-fill">FACTORY RESET GATEWAY</button></div></div></section>
@@ -187,6 +189,7 @@ let garageNodes=[],garageTimer;
 function garageOptions(nodes){
   garageNodes=nodes.filter(n=>n.selected);
   garage.classList.toggle('hidden',!garageNodes.length);
+  q('#dashboard').classList.toggle('hidden',!garageNodes.length);
 }
 const hexGroup=n=>n>0?'0x'+n.toString(16).toUpperCase():'—';
 const editorText=s=>window.steinelTranslate?.(s)||s;
@@ -202,6 +205,32 @@ function tick(parent,label,checked){
   const row=item(parent,'label'),box=item(row,'input');
   box.type='checkbox';box.checked=checked;row.append(editorText(label));return box;
 }
+for(const [id,title] of Object.entries({devicesPanel:'Devices',groupPanel:'Groups',scenePanel:'Scenes',schedules:'Schedules',diagnosis:'Diagnostics',backupPanel:'Gateway backup',systemPanel:'System'})){
+  editorButton(q('#shortcuts'),title,()=>{
+    const el=q('#'+id);
+    if(el.parentElement===garage)garage.open=true;
+    if(el.tagName==='DETAILS')el.open=true;
+    el.scrollIntoView?.({block:'start'});
+  });
+}
+async function overview(){
+  const box=q('#overview'),t=editorText;
+  box.replaceChildren();
+  try{
+    const [health,data,{events}]=await Promise.all(['health','groups','events'].map(x=>controlFetch('/api/'+x,{cache:'no-store'})));
+    item(box,'p',t('Devices')+' · '+garageNodes.filter(n=>n.available).length+' / '+garageNodes.length+' · '+t('Groups')+' · '+data.groups.filter(g=>g[1]).map(g=>g[0]).join(', '));
+    for(const m of data.members)item(box,'div',hexGroup(m.address)+' · '+t('Scene')+' '+(m.current>=0?'#'+m.current:'?')+' · '+m.ms+' ms · '+t('Timeouts')+' '+m.loss);
+    item(box,'p','RAM '+health.heap+' B · '+t('Fragmentation')+' '+health.fragmentationPct+'% · '+t('Queue')+' '+health.queue+'/'+health.capacity);
+    const history=item(box,'details');item(history,'summary',t('Events'));
+    const steps=['Device','Motion sensor','Sensor publication','LC','OnOff','Lightness','Scene','Scene Setup','Scenes','Scene','LC','Occupancy','Brightness','Output','Apply','Scene','Mode','Output'];
+    for(const [ms,node,step,result] of events.reverse()){
+      const addr=data.members.find(m=>m.id===node)?.address;
+      item(history,'div',Math.floor(((health.uptimeMs-ms)>>>0)/1000)+' s · '+hexGroup(addr)+' · '+t(steps[step])+' · '+['✗','✓',t('Timeouts')][result]);
+    }
+    editorButton(box,'Refresh',overview);
+  }catch(e){item(box,'p',e.message);}
+}
+q('#dashboard').ontoggle=()=>{if(q('#dashboard').open)overview();};
 function archiveCRC(records){
   let crc=-1;
   for(const c of JSON.stringify(records)){
@@ -372,12 +401,44 @@ async function garageRequest(action,fields={},path='/api/groups',summary='',warn
     const roleNames=['Motion sensor','Automatic control','Lighting','Scene receiver'];
     const specs=[['publication',1,'Sensor'],['lc',2,'LC'],['on',4,'OnOff'],['dim',4,'Lightness'],['receiver',8,'Scene']];
     const has=(m,k,a)=>k==='publication'?m.publication===a:m[k]?.includes(a);
+    async function batch(actions){
+      const path='/api/groups';
+      if(!confirm(t('Preview')+'\n'+actions.map(x=>x.text).join('\n'))||
+        (actions.some(x=>x.warn)&&!confirm(t('Replace this publication? Its previous group will stop receiving these sensor messages.'))))return;
+      let rev=revision,done=0;
+      clearTimeout(garageTimer);
+      try{
+        dialog.showModal?.();
+        for(const {params,text} of actions){
+          progress.textContent=(done+1)+' / '+actions.length+' · '+text;
+          const fields={...params,revision:rev};
+          const {token}=await post(path,new URLSearchParams({...fields,preview:1}));
+          if(!token)throw Error('Scan devices');
+          await post(path,new URLSearchParams({...fields,confirm:token}));
+          let state;
+          for(let n=0;n<45;++n){
+            await new Promise(resolve=>setTimeout(resolve,750));
+            state=await controlFetch(path,{cache:'no-store'});
+            if(!state.busy)break;
+          }
+          if(state.busy||state.failed||state.revision===rev||state.groups[params.index][1]!==groups[params.index][1]||
+             (params.node!=null&&!state.members.some(m=>m.id===params.node&&m.result===1)))throw Error('Scan devices');
+          rev=state.revision;done++;
+        }
+      }catch(e){progress.textContent=t(e.message);}
+      finally{
+        dialog.close?.();
+        await garageRequest();
+        item(changes,'p',done+' / '+actions.length+' · '+actions.map((x,i)=>(i<done?'✓ ':'? ')+x.text).join(' · '));
+      }
+    }
     function drawGroup(){
       groupBox.replaceChildren();
       const index=+garageIndex.value,[name,address,old]=groups[index];
       const input=q('#groupName');input.value=name;
       garageAddress.value=hexGroup(address||free);garageAddress.disabled=!!address;
-      const boxes=[],restores=[];
+      const boxes=[],restores=[],missing=[];
+      if(!address&&name){item(groupBox,'p',t('Retired ID'));return;}
       if(!address)for(const a of known)if(!taken(a))editorButton(groupBox,t('Adopt')+' '+hexGroup(a),()=>{
         garageAddress.value=hexGroup(a);
         for(const [m,roles] of boxes)roles.forEach((box,k)=>box.checked=!box.disabled&&specs.some(([key,r])=>r===(1<<k)&&has(m,key,a)));
@@ -401,11 +462,31 @@ async function garageRequest(action,fields={},path='/api/groups',summary='',warn
           const after=remove?(k?'− '+hexGroup(address):'—'):(k?'+ ':'')+hexGroup(address);
           const params={index,node:m.id,model:k+2,replace:m.publication};
           const line=label+' · '+before+' → '+after;
+          if(assign){
+            item(section,'div',label+' · '+hexGroup(address)+' '+(remove?'✓':'→ '+before+' ✗'));
+            if(!remove)missing.push({params:{action:'apply',...params},text:title(m)+' · '+line,warn:!k&&m.publication>0});
+          }
           if(remove||assign)editorButton(section,t(remove?'Remove Mesh assignment':'Apply')+' · '+line,
             ()=>send(remove?'remove':'apply',params,title(m)+' · '+line,!k&&m.publication>0));
           const undo=editorButton(section,t('Restore')+' · '+label,()=>send('restore',params,title(m)+' · '+label+' · '+before+' → '+t('Restore'),!k&&m.publication>0));
           undo.hidden=true;restores.push([undo,m,k]);
         });
+        if(parseInt(old[m.id],16)){
+          const choices=groups.map(([n,a],i)=>[n,a,i]).filter(([,a,i])=>a&&i!==index);
+          if(choices.length){
+            const destination=item(section,'select');
+            for(const [n,a,i] of choices)destination.add(new Option(n+' · '+hexGroup(a),i));
+            editorButton(section,'Move member',()=>{
+              const dest=+destination.value,[n,a,roles]=groups[dest],next=roles.split(''),source=old.split('');
+              next[m.id]=(parseInt(old[m.id],16)|parseInt(next[m.id],16)).toString(16);
+              source[m.id]='0';
+              if(!source.some(x=>x!=='0')){info.textContent=t('Keep one member');return;}
+              batch([{params:{action:'save',index:dest,value:a,name:n,roles:next.join('')},text:title(m)+' → '+n},
+                {params:{action:'save',index,value:address,name,roles:source.join('')},text:name+' − '+title(m)}]);
+            });
+          }
+        }
+
       }
       const describe=roles=>members.map(m=>title(m)+' · '+roleNames.filter((_,k)=>parseInt(roles[m.id],16)&(1<<k)).map(t).join(', ')).join('\n');
       editorButton(groupBox,'Save group',()=>{
@@ -416,6 +497,12 @@ async function garageRequest(action,fields={},path='/api/groups',summary='',warn
           name+' '+hexGroup(address)+'\n'+describe(old)+'\n→ '+(adopt?t('Adopt')+' ':'')+input.value+' '+hexGroup(value)+'\n'+describe(roles));
       });
       if(!address)return;
+      const empty=groups.findIndex(([n,a])=>!a&&!n);
+      if(empty>=0&&free<=0xfeff)editorButton(groupBox,'Duplicate',()=>{
+        const copy=prompt(t('Name'),name);
+        if(copy)send('save',{index:empty,name:copy,roles:old,value:free},name+' → '+copy+' '+hexGroup(free)+'\n'+describe(old));
+      });
+      if(missing.length)editorButton(groupBox,'Apply missing assignments',()=>batch(missing));
       if(restores.length)controlFetch('/api/groups?recovery='+index,{cache:'no-store'}).then(({backups})=>{
         for(const [button,m,k] of restores)button.hidden=!(backups?.[members.indexOf(m)]&(1<<k));
       }).catch(()=>{for(const [button] of restores)button.hidden=false;});
@@ -445,12 +532,15 @@ async function garageRequest(action,fields={},path='/api/groups',summary='',warn
     for(const [name,a,roles] of groups)if(a)editorButton(deviceBox,name,()=>{
       selected.forEach((b,i)=>b.checked=!!parseInt(roles[members[i].id],16));suggest();
     });
-    const unused=start=>{while(definitions.some(d=>d[0]===start))start++;return start;};
+    const unused=start=>{while(start<32&&((data.retired&(1<<start))||definitions.some(d=>d[0]===start)))start++;return start;};
     q('#sceneStore').onclick=()=>{
       const index=unused(0),targets=mask(),value=+sceneNumber.value,name=sceneName.value;
       if(index>=16){info.textContent=t('No free slot');return;}
       send('create',{index,targets,value,name},selected.filter(b=>b.checked).map(b=>b.parentNode.textContent).join('\n')+'\n→ '+name+' #'+value,false,true);
     };
+    const occupied=[...new Set(members.flatMap(m=>m.scenes||[]))].sort((a,b)=>a-b);
+    item(scenes,'p',t('Occupied')+' · '+occupied.join(', '));
+    if(data.journalNumber)item(scenes,'p','#'+data.journalNumber+' · ? '+names(data.pendingMask)+' · ✗ '+names(data.failedMask));
     const entries=[...definitions];
     for(const m of members)for(const v of m.scenes||[])if(!entries.some(d=>d[2]===v&&(d[3]&bit(m))))entries.push([-1,'',v,bit(m),0]);
     for(const [id,name,value,targets,owned] of entries){
@@ -468,6 +558,12 @@ async function garageRequest(action,fields={},path='/api/groups',summary='',warn
       });
       if(id>=0&&!owned)editorButton(section,'Remove from gateway',()=>cmd('discard',targets,{},'—'));
       if(id>=0)editorButton(section,'Recall',()=>cmd('recall',targets,{},'#'+value));
+      if(id>=0)editorButton(section,'Edit targets',()=>cmd('targets',mask(),{},names(mask())));
+      editorButton(section,'Duplicate',()=>{
+        selected.forEach((box,i)=>box.checked=!!(targets&bit(members[i])));
+        suggest();sceneName.value=name;sceneName.focus();
+        info.textContent=t('Targets copied. Recall the source before storing to copy the light state.');
+      });
       for(const m of members)if(targets&bit(m)){
         const row=item(section,'div'),own=owned&bit(m),present=m.scenes?.includes(value);
         item(row,'span',title(m)+' · '+t(own?'Owned':'Protected')+' ');
@@ -485,7 +581,7 @@ async function garageRequest(action,fields={},path='/api/groups',summary='',warn
         if(values.some(other=>other!==value))td.style.fontWeight='bold';
       }
     };
-    const models=mask=>['OnOff','Lightness','LC','Sensor','Scene','Scheduler','Scene Setup'].filter((_,i)=>mask&(1<<i)).join(' ');
+    const models=mask=>['OnOff','Lightness','LC','Sensor','Scene','Scheduler','Scene Setup','Time Server','Time Setup','Scheduler Setup'].filter((_,i)=>mask&(1<<i)).join(' ');
     const elements=(m,col)=>m.elements.map((e,i)=>hexGroup(m.address+i)+' '+(models(e[col])||'—')+(col===0&&e[1]?' → '+hexGroup(e[1]):'')).join(' · ');
     const show=(m,cap,v)=>v==null||v<0?m.verified&&!m.elements.some(e=>e[2]&cap)?'Unsupported':'Unknown':Array.isArray(v)?v.join(', ')||'None':String(v);
     row('Group',m=>node(m).name);
@@ -493,6 +589,7 @@ async function garageRequest(action,fields={},path='/api/groups',summary='',warn
     row('Device models',m=>m.verified?elements(m,2):'Unknown');
     row('Firmware',m=>node(m).firmware||(m.vid?hexGroup(m.vid):'Unknown'));
     row('Functions',m=>['OnOff','Lightness','LC','Lux limit','Run time','Lux','Motion','Mode'].filter((_,i)=>m.functions&(1<<i)).join(' · ')||'Unknown');
+    row('Timeouts',m=>(m.loss||0)+' / '+((m.loss||0)+(m.replies||0))+' · '+(m.deadline||0)+' ms '+(m.fresh?'✓':'?'));
     row('RSSI / RTT',m=>m.rssi===-128?'Unknown':m.rssi+' dBm / '+m.ms+' ms');
     row('Timeouts / errors',m=>m.timeouts+' / '+m.errors);
     row('Motion sensor',m=>m.sensor<0&&m.motionSeen?'No standard motion data':show(m,8,m.sensor<0?-1:hexGroup(m.sensor)));

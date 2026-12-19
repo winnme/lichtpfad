@@ -106,6 +106,33 @@ const cards = test => [...test.document.querySelectorAll('#deviceList > .mainten
     assert.equal(requests.at(-1).get('targets'),'3');
     dom.window.close();
   }
+  for(const [lang,label] of Object.entries({en:'New schedule',de:'Neuer Zeitplan',fr:'Nouveau programme',pl:'Nowy harmonogram'})){
+    const {window,document,dom,errors}=await boot(lang);
+    const requests=[];
+    window.fetch=async (url,options)=>{
+      if(options.body)requests.push(options.body);
+      const data=url==='/api/schedules'?{items:[],synced:1,token:123}:
+        url==='/api/health'?{heap:20000,capacity:16,queue:0,fragmentationPct:5}:
+        url==='/api/events'?{events:[[1,0,9,1]]}:
+        {members:[{address:2,id:0,current:3}],groups:[],definitions:[]};
+      return {ok:true,status:200,json:async()=>data};
+    };
+    await window.overview();
+    assert.match(document.querySelector('#overview').textContent,/20000/);
+    await window.loadSchedules();
+    const add=document.querySelector('#week button');
+    assert.equal(add.textContent,label);
+    add.click();
+    document.querySelector('#week input[type=text]').value='Test';
+    document.querySelector('#week button').click();
+    await wait(40);
+    assert.equal(requests[0].get('preview'),'1');
+    assert.equal(requests[1].get('enabled'),'0');
+    assert.equal(requests[1].get('confirm'),'123');
+    assert.equal(requests[1].get('minute'),'480');
+    assert.equal(errors.length,0);
+    dom.window.close();
+  }
   const test = await boot();
   assert.equal(test.document.documentElement.lang,'en');
   assert.equal(test.document.getElementById('networkName').textContent,'Motion');

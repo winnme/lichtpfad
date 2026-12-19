@@ -1,6 +1,25 @@
 (() => {
   const languages = ['en', 'pl', 'de', 'fr'];
   const entries = {
+    "Dashboard": ["Pulpit", "Übersicht", "Tableau de bord"],
+    "Devices": ["Urządzenia", "Geräte", "Appareils"],
+    "System": ["System", "System", "Système"],
+    "Fragmentation": ["Fragmentacja", "Fragmentierung", "Fragmentation"],
+    "Queue": ["Kolejka", "Warteschlange", "File d’attente"],
+    "Events": ["Zdarzenia", "Ereignisse", "Événements"],
+    "Device": ["Urządzenie", "Gerät", "Appareil"],
+    "Refresh": ["Odśwież", "Aktualisieren", "Actualiser"],
+    "Occupancy": ["Obecność", "Anwesenheit", "Présence"],
+
+    "Move member": ["Przenieś członka", "Mitglied verschieben", "Déplacer le membre"],
+    "Keep one member": ["Zostaw jednego członka", "Ein Mitglied muss bleiben", "Conserver un membre"],
+    "Retired ID": ["Wycofany identyfikator", "Stillgelegte ID", "Identifiant retiré"],
+    "Occupied": ["Zajęte", "Belegt", "Occupés"],
+    "Apply missing assignments": ["Zastosuj brakujące przypisania", "Fehlende Zuordnungen anwenden", "Appliquer les affectations manquantes"],
+    "Edit targets": ["Edytuj cele", "Ziele bearbeiten", "Modifier les cibles"],
+    "Targets copied. Recall the source before storing to copy the light state.": ["Cele skopiowane. Przywołaj źródło przed zapisaniem, aby skopiować stan światła.", "Ziele kopiert. Zum Kopieren des Lichtzustands vor dem Speichern die Quelle abrufen.", "Cibles copiées. Rappelez la source avant de sauvegarder pour copier l’éclairage."],
+    "Timeouts": ["Limity czasu", "Zeitüberschreitungen", "Délais dépassés"],
+
     "Gateway backup": ["Kopia bramki", "Gateway-Sicherung", "Sauvegarde de la passerelle"],
     "Export JSON": ["Eksportuj JSON", "JSON exportieren", "Exporter en JSON"],
     "Invalid backup": ["Nieprawidłowa kopia", "Ungültige Sicherung", "Sauvegarde invalide"],
