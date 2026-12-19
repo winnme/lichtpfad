@@ -68,6 +68,44 @@ function choose(test, language) {
 }
 const cards = test => [...test.document.querySelectorAll('#deviceList > .maintenance-section')];
 (async () => {
+  {
+    const {window,document,dom}=await boot('de');
+    const requests=[];
+    const member={verified:true,publication:0xc001,sensor:4,mode:0,occupancy:1,setup:1,
+      elements:[[13,0xc001,13]],lc:[],on:[],dim:[],receiver:[],scenes:[1,6,11],current:6,target:0,output:0,functions:7};
+    window.fetch=async (url,options)=>{
+      assert.ok(['/api/groups','/api/scenes','/api/groups?recovery=0'].includes(url));
+      if(options.body)requests.push(options.body);
+      return {ok:true,status:200,json:async()=>({token:87,members:[{...member,address:2,id:0},{...member,address:10,id:1}],
+        groups:[['Garage',0xc002,'7700000000000000']],definitions:[[0,'Test',6,3,1]],revision:42,retry:1})};
+    };
+    document.querySelector('#garageScan').click();
+    await wait(60);
+    assert.equal(requests.length,1);
+    assert.equal(requests[0].get('action'),'scan');
+    assert.match(document.querySelector('#garageTable').textContent,/1, 6, 11/);
+    const retry=document.querySelector('#garageChanges button'),button=document.querySelector('#groupMembers fieldset button');
+    assert.match(button.textContent,/0xC001 → 0xC002/);
+    let confirms=0;
+    window.confirm=()=>++confirms===1;
+    button.click();await wait(30);
+    assert.equal(confirms,2);
+    assert.equal(requests[1].get('preview'),'1');
+    assert.equal(requests.length,2);
+    retry.click();await wait(60);
+    assert.equal(requests[2].get('action'),'retry');
+    assert.equal(requests[2].get('revision'),'42');
+    const scene=document.querySelector('#sceneList fieldset');
+    assert.match(scene.textContent,/Geschützt/);
+    assert.equal([...scene.querySelectorAll('button')].filter(b=>b.textContent==='Löschen').length,1);
+    assert.equal(document.querySelectorAll('#groupMembers input[type=checkbox]').length,8);
+    window.confirm=()=>true;
+    scene.querySelectorAll('button')[1].click();await wait(40);
+    assert.equal(requests.at(-1).get('action'),'recall');
+    assert.equal(requests.at(-1).get('confirm'),'87');
+    assert.equal(requests.at(-1).get('targets'),'3');
+    dom.window.close();
+  }
   const test = await boot();
   assert.equal(test.document.documentElement.lang,'en');
   assert.equal(test.document.getElementById('networkName').textContent,'Motion');

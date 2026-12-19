@@ -9,6 +9,20 @@
 input[type="checkbox"]{accent-color:var(--accent)}
 .network-import>summary{cursor:pointer;font-size:12px;line-height:1.5;color:var(--muted);font-weight:400}
 .unrecognized-devices{margin:14px 0 18px}.unrecognized-devices>summary{cursor:pointer;font-size:12px;line-height:1.5;color:var(--muted);font-weight:400}
+#garage details{border-top:1px solid var(--line);padding:14px 0}
+#garage details>summary{cursor:pointer;font-size:16px;font-weight:600}
+#garage details[open]>summary{margin-bottom:14px}
+#garage fieldset,#meshProgress{min-width:0;margin:16px 0;border:1px solid var(--line);border-radius:10px;padding:12px;color:var(--text);background:var(--panel)}
+#garage legend{font-weight:bold;max-width:100%;overflow-wrap:anywhere;padding:0 6px}
+#garage button{margin:5px 5px 5px 0;white-space:normal;overflow-wrap:anywhere}
+#garage button[hidden]{display:none}
+#garage label:has(input[type=checkbox]){display:flex;align-items:center;gap:8px;padding:7px 0;color:var(--text)}
+#garage input[type=checkbox]{width:18px;height:18px;flex-shrink:0;margin:0}
+#garageTable td{padding:8px 10px;border-bottom:1px solid var(--line);min-width:130px}
+#garageTable td:first-child{position:sticky;left:0;background:var(--panel);color:var(--muted)}
+#meshProgress{margin:auto;max-width:min(92vw,460px);padding:24px}
+#meshProgress::backdrop{background:#0007}
+#meshProgress progress{width:100%;accent-color:var(--accent)}
 </style>
 </head>
 <body><main class="shell">
@@ -24,6 +38,29 @@ input[type="checkbox"]{accent-color:var(--accent)}
 <div class="actions"><button id="saveSelection" class="primary">SAVE SELECTION AND RESTART</button></div>
 <p id="deviceHelp" class="notice"></p>
 </section>
+<details class="panel hidden" id="garage">
+<summary>Groups &amp; scenes</summary>
+<button id="garageScan">Scan devices</button>
+<p id="garageResult" role="status"></p>
+<dialog id="meshProgress"><p id="meshProgressText"></p><progress></progress></dialog>
+<details open><summary>Groups</summary>
+<div class="grid">
+<label>Group<select id="garageIndex"></select></label>
+<label>Name<input id="groupName" maxlength="32"></label>
+<label>Mesh group<input id="garageAddress" placeholder="C000–FEFF" maxlength="6"></label></div>
+<div id="groupMembers"></div></details>
+<details><summary>Scenes</summary>
+<p>Set the lights above, then scan before storing. Manufacturers decide what is stored. Proprietary contents cannot be fully read or backed up.</p>
+<div id="sceneMembers"></div>
+<div class="grid"><label>Name<input id="sceneName" maxlength="32"></label>
+<label>Scene number<input id="sceneNumber" type="number" min="4" max="65535"></label></div>
+<button id="sceneStore">Store scene</button>
+<div id="sceneList"></div></details>
+<details><summary>Diagnostics</summary>
+<div id="garageChanges"></div>
+<div style="overflow:auto"><table id="garageTable" style="width:100%;text-align:left"></table></div>
+<p>Scene contents are vendor-specific. A subscription alone cannot prove that the lamp reacts to motion.</p>
+</details></details>
 <section id="deviceReportPanel" class="panel hidden">
 <h2>Prepare device report</h2>
 <p id="reportDevice" data-i18n-ignore></p>
@@ -140,6 +177,212 @@ const watchAutomaticUpdate=target=>{const watch=async()=>{try{const response=awa
 const watchManualUpdate=(target,previous)=>{const started=Date.now();let sawPending=false;const watch=async()=>{try{const response=await fetch('/steinel/status',{cache:'no-store'});if(!response.ok)throw Error();const current=await response.json();gatewayVersion.textContent=current.gateway_version||'—';if(Date.now()-started<8000){setTimeout(watch,1200);return}if(current.firmware_pending_validation){sawPending=true;otaStatus.textContent=`Firmware ${current.gateway_version} is running and being validated. Do not disconnect power…`;setTimeout(watch,1500);return}const expectedInstalled=!target||current.gateway_version===target;if(expectedInstalled&&(sawPending||current.gateway_version!==previous)){otaBusy=false;otaProgress.value=100;otaStatus.textContent=`Firmware ${current.gateway_version} installed and confirmed successfully.`;setTimeout(()=>location.reload(),2500);return}if(Date.now()-started<90000){otaStatus.textContent='Waiting for the restarted gateway to confirm the new firmware…';setTimeout(watch,1500);return}otaBusy=false;otaStatus.textContent=`The update was not confirmed. Version ${current.gateway_version} remains active.`;otaUpdate.disabled=false;firmware.disabled=false;poll()}catch(e){otaStatus.textContent='Gateway is restarting and verifying the uploaded firmware…';setTimeout(watch,1500)}};setTimeout(watch,1500)};
 installAvailableUpdate.onclick=async()=>{if(!availableRelease)return;if(!confirm(`Download, verify and install firmware ${availableRelease.version}?`))return;try{otaBusy=true;checkUpdate.disabled=true;installAvailableUpdate.disabled=true;otaProgress.classList.remove('hidden');otaProgress.value=0;otaStatus.textContent='Scheduling verified firmware download…';const params=new URLSearchParams;params.set('version',availableRelease.version);params.set('url',availableRelease.url);params.set('sha256',availableRelease.sha256);params.set('size',String(availableRelease.size));const result=await post('/steinel/update',params);otaStatus.textContent=result.message;watchAutomaticUpdate(availableRelease.version)}catch(e){otaBusy=false;checkUpdate.disabled=false;installAvailableUpdate.disabled=false;otaStatus.textContent=e.message}};
 otaUpdate.onclick=()=>{const file=firmware.files[0];if(!file){otaStatus.textContent='Select an ESPHome OTA .bin firmware file first.';return}if(file.name.toLowerCase().includes('factory')){otaStatus.textContent='Factory images are only for USB installation. Select the OTA image.';return}if(!confirm('Install this firmware and restart the gateway?'))return;const previous=gatewayVersion.textContent,target=(file.name.match(/v(\d+\.\d+\.\d+(?:-rc\.[1-9]\d*)?)-ota\.bin$/i)||[])[1]||'';otaBusy=true;otaTransferred=false;otaUpdate.disabled=true;firmware.disabled=true;otaProgress.classList.remove('hidden');otaProgress.value=0;otaStatus.textContent='Uploading firmware…';const data=new FormData;data.append('update',file,file.name);const xhr=new XMLHttpRequest;xhr.open('POST','/update');xhr.upload.onprogress=e=>{if(e.lengthComputable){otaProgress.value=Math.round(e.loaded*100/e.total);otaTransferred=e.loaded===e.total;otaStatus.textContent=`Uploading firmware… ${otaProgress.value}%`}};const verify=()=>{otaRestart();watchManualUpdate(target,previous)};xhr.onload=()=>{if(xhr.status>=200&&xhr.status<300&&(xhr.responseText.includes('Successful')||(otaTransferred&&!xhr.responseText.includes('Failed')))){verify()}else{otaBusy=false;otaUpdate.disabled=false;firmware.disabled=false;otaStatus.textContent=xhr.responseText||`Update failed (HTTP ${xhr.status})`;poll()}};xhr.onerror=()=>{if(otaTransferred){verify()}else{otaBusy=false;otaUpdate.disabled=false;firmware.disabled=false;otaStatus.textContent='Upload connection failed. The previous firmware remains active.';poll()}};xhr.send(data)};
+const garage=q('#garage'),garageIndex=q('#garageIndex'),garageAddress=q('#garageAddress');
+let garageNodes=[],garageTimer;
+function garageOptions(nodes){
+  garageNodes=nodes.filter(n=>n.selected);
+  garage.classList.toggle('hidden',!garageNodes.length);
+}
+const hexGroup=n=>n>0?'0x'+n.toString(16).toUpperCase():'—';
+const editorText=s=>window.steinelTranslate?.(s)||s;
+function item(parent,type,text){
+  const el=document.createElement(type);
+  if(text!=null)el.textContent=text;
+  parent.append(el);return el;
+}
+function editorButton(parent,label,fn){
+  const el=item(parent,'button',editorText(label));el.onclick=fn;return el;
+}
+function tick(parent,label,checked){
+  const row=item(parent,'label'),box=item(row,'input');
+  box.type='checkbox';box.checked=checked;row.append(editorText(label));return box;
+}
+async function garageRequest(action,fields={},path='/api/groups',summary='',warn=false){
+  clearTimeout(garageTimer);
+  const info=q('#garageResult'),table=q('#garageTable'),changes=q('#garageChanges'),scan=q('#garageScan');
+  const dialog=q('#meshProgress'),progress=q('#meshProgressText'),t=editorText;
+  scan.disabled=true;
+  try{
+    if(summary){
+      const params=new URLSearchParams({action,...fields,preview:1});
+      const {token,destination}=await post(path,params);
+      if(action==='restore'&&destination>=0)summary+=' '+hexGroup(destination);
+      if(!token||!confirm(t('Preview')+'\n'+summary)||
+        (warn&&!confirm('Replace this publication? Its previous group will stop receiving these sensor messages.')))return;
+      fields.confirm=token;
+    }
+    if(action)await post(path,new URLSearchParams({action,...fields}));
+    const data=await controlFetch(path,{cache:'no-store'});
+    const {members,revision,groups,definitions}=data;
+    const node=m=>garageNodes.find(n=>n.address===m.address)||{};
+    const title=m=>node(m).name||hexGroup(m.address);
+    const results=members.filter(m=>m.result>=0).map(m=>title(m)+(m.full?' · '+t('Scene register full'):m.result?' ✓':' ✗')).join(' · ');
+    if(data.busy){
+      progress.textContent=t('Reading devices…')+' '+(data.side+1)+' / '+members.length+' '+results;
+      const bar=dialog.querySelector('progress');
+      bar.max=members.length||1;bar.value=data.side;
+      if(!dialog.open)dialog.showModal?.();
+      info.textContent=progress.textContent;
+      garageTimer=setTimeout(()=>garageRequest('',{},path),1200);return;
+    }
+    dialog.close?.();
+    info.textContent=(data.failed?t('Verification failed. Check the readback and restore if needed.'):t('Preview'))+' '+results;
+    changes.replaceChildren();table.replaceChildren();
+    if(data.retry)editorButton(changes,'Retry missing readings',()=>garageRequest('retry',{revision}));
+    const send=(a,p,description,warn=false,scene=false)=>garageRequest(a,{revision,...p},scene?'/api/scenes':'/api/groups',description,warn);
+    const bit=m=>1<<m.id;
+    const names=mask=>members.filter(m=>mask&bit(m)).map(title).join(', ');
+    const known=new Set(members.flatMap(m=>[m.publication,...m.elements.map(e=>e[1]),...['lc','on','dim','receiver'].flatMap(k=>m[k]||[])]).filter(a=>a>=0xc000&&a<=0xfeff));
+    const taken=a=>groups.some(g=>g[1]===a);
+    let free=0xc000;while(free<=0xfeff&&(known.has(free)||taken(free)))free++;
+    const index=+garageIndex.value||0;
+    garageIndex.replaceChildren(...groups.map(([name],i)=>new Option((i?i+1:'Garage')+' · '+(name||'—'),i)));
+    garageIndex.value=index;
+    const groupBox=q('#groupMembers'),deviceBox=q('#sceneMembers'),scenes=q('#sceneList');
+    const roleNames=['Motion sensor','Automatic control','Lighting','Scene receiver'];
+    const specs=[['publication',1,'Sensor'],['lc',2,'LC'],['on',4,'OnOff'],['dim',4,'Lightness'],['receiver',8,'Scene']];
+    const has=(m,k,a)=>k==='publication'?m.publication===a:m[k]?.includes(a);
+    function drawGroup(){
+      groupBox.replaceChildren();
+      const index=+garageIndex.value,[name,address,old]=groups[index];
+      const input=q('#groupName');input.value=name;
+      garageAddress.value=hexGroup(address||free);garageAddress.disabled=!!address;
+      const boxes=[],restores=[];
+      if(!address)for(const a of known)if(!taken(a))editorButton(groupBox,t('Adopt')+' '+hexGroup(a),()=>{
+        garageAddress.value=hexGroup(a);
+        for(const [m,roles] of boxes)roles.forEach((box,k)=>box.checked=!box.disabled&&specs.some(([key,r])=>r===(1<<k)&&has(m,key,a)));
+      });
+      for(const m of members){
+        const section=item(groupBox,'fieldset');item(section,'legend',title(m));
+        const grid=item(section,'div');grid.className='grid';
+        const roles=roleNames.map((label,k)=>{
+          const box=tick(grid,label,parseInt(old[m.id],16)&(1<<k));
+          const cap=[8,4,1,16][k];
+          box.disabled=!box.checked&&!m.elements.some(e=>e[0]&cap);
+          return box;
+        });
+        boxes.push([m,roles]);
+        if(!address)continue;
+        specs.forEach(([key,r,label],k)=>{
+          if(m[key]==null||(key==="publication"&&m[key]<0))return;
+          const remove=has(m,key,address);
+          const assign=!!(parseInt(old[m.id],16)&r);
+          const before=key==='publication'?hexGroup(m.publication):m[key].map(hexGroup).join(', ')||'—';
+          const after=remove?(k?'− '+hexGroup(address):'—'):(k?'+ ':'')+hexGroup(address);
+          const params={index,node:m.id,model:k+2,replace:m.publication};
+          const line=label+' · '+before+' → '+after;
+          if(remove||assign)editorButton(section,t(remove?'Remove Mesh assignment':'Apply')+' · '+line,
+            ()=>send(remove?'remove':'apply',params,title(m)+' · '+line,!k&&m.publication>0));
+          const undo=editorButton(section,t('Restore')+' · '+label,()=>send('restore',params,title(m)+' · '+label+' · '+before+' → '+t('Restore'),!k&&m.publication>0));
+          undo.hidden=true;restores.push([undo,m,k]);
+        });
+      }
+      const describe=roles=>members.map(m=>title(m)+' · '+roleNames.filter((_,k)=>parseInt(roles[m.id],16)&(1<<k)).map(t).join(', ')).join('\n');
+      editorButton(groupBox,'Save group',()=>{
+        const roles=Array(16).fill('0'),value=Number(garageAddress.value.replace(/^(?!0x)/i,'0x'));
+        for(const [m,list] of boxes)roles[m.id]=list.reduce((v,b,k)=>v|(b.checked<<k),0).toString(16);
+        const adopt=!address&&known.has(value)?value:0;
+        send('save',{index,value,name:input.value,roles:roles.join(''),adopt},
+          name+' '+hexGroup(address)+'\n'+describe(old)+'\n→ '+(adopt?t('Adopt')+' ':'')+input.value+' '+hexGroup(value)+'\n'+describe(roles));
+      });
+      if(!address)return;
+      if(restores.length)controlFetch('/api/groups?recovery='+index,{cache:'no-store'}).then(({backups})=>{
+        for(const [button,m,k] of restores)button.hidden=!(backups?.[members.indexOf(m)]&(1<<k));
+      }).catch(()=>{for(const [button] of restores)button.hidden=false;});
+      editorButton(groupBox,'Remove from gateway',()=>send('forget',{index},name+' '+hexGroup(address)+' → —\n'+describe(old)));
+      const lights=members.filter(m=>parseInt(old[m.id],16)&4);
+      if(!lights.length)return;
+      const states=lights.map(m=>title(m)+' · '+m.output+' / '+m.mode+' / '+m.brightness).join('\n');
+      item(groupBox,'p',t('Output')+' / LC / '+t('Brightness'));
+      ['Automatic','Always On','Always Off'].forEach((label,value)=>editorButton(groupBox,label,()=>send('mode',{index,value},t('All subscribers receive this command.')+' '+hexGroup(address)+'\n'+states+' → '+t(label))));
+      if(lights.every(m=>m.brightness>=0)){
+        const level=item(groupBox,'input');level.type='range';level.min=1;level.max=100;
+        editorButton(groupBox,'Brightness (%)',()=>send('dim',{index,value:Math.round(level.value*65535/100)},states+' → '+level.value+'%'));
+      }
+    }
+    garageIndex.onchange=drawGroup;drawGroup();
+    deviceBox.replaceChildren();scenes.replaceChildren();
+    const selected=members.map(m=>tick(deviceBox,title(m)+' · '+t('Output')+' '+(m.output<0?'?':m.output)+' · '+t('Brightness')+' '+(m.brightness<0?'?':m.brightness),false));
+    const mask=()=>members.reduce((v,m,i)=>selected[i].checked?v|bit(m):v,0);
+    const sceneNumber=q('#sceneNumber'),sceneName=q('#sceneName');
+    const suggest=()=>{
+      const chosen=members.filter(m=>mask()&bit(m));
+      q('#sceneStore').disabled=!chosen.length||chosen.some(m=>!m.verified||m.setup!==1||!m.scenes||m.full);
+      let v=4;while(definitions.some(d=>d[2]===v)||members.some(m=>(mask()&bit(m))&&m.scenes?.includes(v)))v++;
+      sceneNumber.value=v;
+    };
+    selected.forEach(b=>b.onchange=suggest);suggest();
+    for(const [name,a,roles] of groups)if(a)editorButton(deviceBox,name,()=>{
+      selected.forEach((b,i)=>b.checked=!!parseInt(roles[members[i].id],16));suggest();
+    });
+    const unused=start=>{while(definitions.some(d=>d[0]===start))start++;return start;};
+    q('#sceneStore').onclick=()=>{
+      const index=unused(0),targets=mask(),value=+sceneNumber.value,name=sceneName.value;
+      if(index>=16){info.textContent=t('No free slot');return;}
+      send('create',{index,targets,value,name},selected.filter(b=>b.checked).map(b=>b.parentNode.textContent).join('\n')+'\n→ '+name+' #'+value,false,true);
+    };
+    const entries=[...definitions];
+    for(const m of members)for(const v of m.scenes||[])if(!entries.some(d=>d[2]===v&&(d[3]&bit(m))))entries.push([-1,'',v,bit(m),0]);
+    for(const [id,name,value,targets,owned] of entries){
+      const section=item(scenes,'fieldset'),index=id<0?Math.min(31,unused(16)):id;
+      const label=(index<16?'HA '+(index+1)+' · ':'')+name+' #'+value+' · '+names(targets);
+      item(section,'legend',label);
+      const cmd=(a,targets,extra,after)=>{
+        const before=members.filter(m=>targets&bit(m)).map(m=>title(m)+' · #'+m.current+' · '+t('Output')+' '+m.output+' · '+t('Brightness')+' '+m.brightness).join('\n');
+        send(a,{index,value,targets,...extra},label+'\n'+before+' → '+after,false,true);
+      };
+      editorButton(section,'Rename',()=>{
+        if(id<0&&unused(16)>31){info.textContent=t('No free slot');return;}
+        const next=prompt(t('Name'),name);
+        if(next)cmd('rename',targets,{name:next},next);
+      });
+      if(id>=0&&!owned)editorButton(section,'Remove from gateway',()=>cmd('discard',targets,{},'—'));
+      if(id>=0)editorButton(section,'Recall',()=>cmd('recall',targets,{},'#'+value));
+      for(const m of members)if(targets&bit(m)){
+        const row=item(section,'div'),own=owned&bit(m),present=m.scenes?.includes(value);
+        item(row,'span',title(m)+' · '+t(own?'Owned':'Protected')+' ');
+        if(present)editorButton(row,'Recall',()=>cmd('recall',bit(m),{},'#'+value));
+        if(own&&present&&m.setup===1)for(const [a,text] of [['overwrite','Overwrite'],['delete','Delete']])
+          editorButton(row,text,()=>cmd(a,bit(m),{},t(text)+' · '+t('Cannot be undone')));
+        if(!own&&id>=0&&id<16&&present===false&&m.setup===1)editorButton(row,'Continue',()=>cmd('continue',bit(m),{},t('Store scene')));
+      }
+    }
+    const row=(name,read)=>{
+      const tr=table.insertRow();tr.insertCell().textContent=name;
+      const values=members.map(read);
+      for(const value of values){
+        const td=tr.insertCell();td.textContent=value;
+        if(values.some(other=>other!==value))td.style.fontWeight='bold';
+      }
+    };
+    const models=mask=>['OnOff','Lightness','LC','Sensor','Scene','Scheduler','Scene Setup'].filter((_,i)=>mask&(1<<i)).join(' ');
+    const elements=(m,col)=>m.elements.map((e,i)=>hexGroup(m.address+i)+' '+(models(e[col])||'—')+(col===0&&e[1]?' → '+hexGroup(e[1]):'')).join(' · ');
+    const show=(m,cap,v)=>v==null||v<0?m.verified&&!m.elements.some(e=>e[2]&cap)?'Unsupported':'Unknown':Array.isArray(v)?v.join(', ')||'None':String(v);
+    row('Group',m=>node(m).name);
+    row('Imported models',m=>elements(m,0));
+    row('Device models',m=>m.verified?elements(m,2):'Unknown');
+    row('Firmware',m=>node(m).firmware||(m.vid?hexGroup(m.vid):'Unknown'));
+    row('Functions',m=>['OnOff','Lightness','LC','Lux limit','Run time','Lux','Motion','Mode'].filter((_,i)=>m.functions&(1<<i)).join(' · ')||'Unknown');
+    row('RSSI / RTT',m=>m.rssi===-128?'Unknown':m.rssi+' dBm / '+m.ms+' ms');
+    row('Timeouts / errors',m=>m.timeouts+' / '+m.errors);
+    row('Motion sensor',m=>m.sensor<0&&m.motionSeen?'No standard motion data':show(m,8,m.sensor<0?-1:hexGroup(m.sensor)));
+    row('Sensor publication',m=>show(m,8,m.publication<0?-1:m.publication?hexGroup(m.publication):'None'));
+    for(const [key,cap] of [['lc',4],['on',1]])row((key==='lc'?'LC':'OnOff')+' subscriptions',m=>show(m,cap,m[key]?.map(hexGroup)));
+    row('Scene register',m=>show(m,16,m.scenes));
+    row('Current / target',m=>show(m,16,m.current)+' / '+show(m,16,m.target));
+    row('LC / Occupancy Mode',m=>show(m,4,m.mode)+' / '+show(m,4,m.occupancy));
+    row('Output',m=>show(m,1,m.output));
+    row('Brightness',m=>show(m,2,m.brightness));
+    row(t('Scene Setup')+' · AppKey',m=>m.setup<0?'?':m.setup?'✓':'✗');
+    row('Scene',m=>show(m,16,m.receiver?.map(hexGroup)));
+    row('Lightness',m=>show(m,2,m.dim?.map(hexGroup)));
+  }catch(error){
+    dialog.close?.();info.textContent=t(error.message);
+    if((action&&fields.confirm)||(!action&&garage.open))garageTimer=setTimeout(()=>garageRequest(),2500);
+  }finally{scan.disabled=!!dialog.open;}
+}
+garage.ontoggle=()=>{if(garage.open)garageRequest();else clearTimeout(garageTimer);};
+q('#garageScan').onclick=()=>garageRequest('scan');
 const deviceList=q('#deviceList'),saveSelection=q('#saveSelection');
 let deviceSignature='',deviceControls=[];
 const meshAddress=n=>'0x'+n.toString(16).padStart(4,'0');
@@ -466,7 +709,7 @@ async function readDevices(status){
   if(signature!==deviceSignature){
     const expanded=new Set(deviceControls.filter(c=>c.details.open).map(c=>c.address));
     const expandedControls=new Set(deviceControls.filter(c=>c.controlsDetails?.open).map(c=>c.address));
-    deviceSignature=signature;deviceList.replaceChildren();q('#unrecognizedDeviceList').replaceChildren();deviceControls=[];
+    garageOptions(nodes);deviceSignature=signature;deviceList.replaceChildren();q('#unrecognizedDeviceList').replaceChildren();deviceControls=[];
     for(const node of nodes){
       const card=document.createElement('div');card.className='maintenance-section';
       const label=document.createElement('label'),checkbox=document.createElement('input');
