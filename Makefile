@@ -1,7 +1,7 @@
 ESPHOME ?= esphome
 .PHONY: help lint test check build size-report
 help:
-	@echo 'make lint | test | check | build | size-report (ESPHome 2026.7.3, Node 24, npm ci in tests/)'
+	@echo 'make lint | test | check | build | size-report | manager-check | manager-audit (ESPHome 2026.7.3, Node 24, npm ci in tests/)'
 lint:
 	ESPHOME="$(ESPHOME)" scripts/03_validate_all.sh
 	$(ESPHOME) config esphome/steinel-wroom-32.yaml
@@ -16,3 +16,14 @@ build:
 
 size-report: build
 	python3 scripts/size_report.py
+
+.PHONY: manager-check manager-audit
+manager-check:
+	cd steinel_manager && ruff check server.py tests && ruff format --check server.py tests
+	cd steinel_manager && npm exec -- prettier --check src tests/browser.mjs index.html vite.config.ts tsconfig.json package.json
+	npm --prefix steinel_manager run build
+	cd steinel_manager && python3 -m pytest -q tests
+	npm --prefix steinel_manager run browser
+manager-audit:
+	npm --prefix steinel_manager audit
+	pip-audit -r steinel_manager/requirements.txt

@@ -1,0 +1,19 @@
+name: Steinel Mesh Manager
+slug: steinel_manager
+version: 1.2.0-rc.1
+description: Local Bluetooth Mesh inventory and diagnostics for Steinel gateways
+arch: [amd64, aarch64]
+startup: application
+boot: auto
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:bluetooth-connect
+options:
+  gateways: []
+schema:
+  gateways:
+    - project: str
+      network: str
+      host: str
+      username: str
+      password: password
