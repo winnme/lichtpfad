@@ -955,6 +955,8 @@ void SteinelMesh::setup() {
     this->load_device_key_();
     this->load_catalog_();
     this->load_group_();
+    if (catalog_valid_)
+      for (int i=0;i<32;++i) record_(0x54230000+i,schedules_[i],false);
     if (!this->catalog_valid_ && (this->config_.flags & FLAG_DEVICE_CATALOG) && !auto_update_pending) {
       this->mesh_mode_enabled_ = false;
       this->set_status_("Stored device catalog is invalid. Import the network again.");
@@ -2294,6 +2296,7 @@ void SteinelMesh::loop() {
   }
   this->expire_access_operation_(now);
   this->expire_diagnostic_groups_(now);
+  schedules_tick_(now);
   if (!this->advance_group_(now)) this->advance_nodes_(now);
   this->update_radio_coexistence_();
   this->advance_address_recovery_(now);

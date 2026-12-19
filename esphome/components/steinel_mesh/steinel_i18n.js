@@ -1,6 +1,23 @@
 (() => {
   const languages = ['en', 'pl', 'de', 'fr'];
   const entries = {
+    "Schedules": ["Harmonogramy", "Zeitpläne", "Programmes"],
+    "New schedule": ["Nowy harmonogram", "Neuer Zeitplan", "Nouveau programme"],
+    "Check schedule": ["Sprawdź harmonogram", "Zeitplan prüfen", "Vérifier le programme"],
+    "Time": ["Czas", "Uhrzeit", "Heure"],
+    "Sunrise": ["Wschód słońca", "Sonnenaufgang", "Lever du soleil"],
+    "Sunset": ["Zachód słońca", "Sonnenuntergang", "Coucher du soleil"],
+    "Latitude": ["Szerokość geograficzna", "Breitengrad", "Latitude"],
+    "Longitude": ["Długość geograficzna", "Längengrad", "Longitude"],
+    "Target": ["Cel", "Ziel", "Cible"],
+    "Action": ["Akcja", "Aktion", "Action"],
+    "Enabled": ["Włączony", "Aktiviert", "Activé"],
+    "Next run": ["Następne wykonanie", "Nächste Ausführung", "Prochaine exécution"],
+    "Queued": ["W kolejce", "Eingereiht", "Mis en file"],
+    "Edit": ["Edytuj", "Bearbeiten", "Modifier"],
+    "Save": ["Zapisz", "Speichern", "Enregistrer"],
+    "Duplicate": ["Powiel", "Duplizieren", "Dupliquer"],
+
     'Scene Setup': ['Konfiguracja scen','Szenenkonfiguration','Configuration des scènes'],
     'Scene register full': ['Rejestr scen jest pełny','Szenenregister voll','Registre de scènes plein'],
     'All subscribers receive this command.': ['Polecenie otrzymają wszyscy subskrybenci.','Alle Abonnenten erhalten diesen Befehl.','Tous les abonnés recevront cette commande.'],

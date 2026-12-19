@@ -1509,9 +1509,9 @@ bool SteinelMesh::canHandle(AsyncWebServerRequest *request) const {
   char url_buffer[AsyncWebServerRequest::URL_BUF_SIZE];
   const StringRef url = request->url_to(url_buffer);
   if (request->method() == HTTP_GET)
-    return url == "/api/health" || url == "/api/events" || url == "/api/operations" || url == "/api/scenes" || url == "/api/groups" || url == "/" || url == "/steinel" || url == "/steinel/status" || url == "/api/nodes" || url == "/api/diagnostics" || url == "/api/state-trace";
+    return url == "/api/health" || url == "/api/events" || url == "/api/operations" || url == "/api/schedules" || url == "/api/scenes" || url == "/api/groups" || url == "/" || url == "/steinel" || url == "/steinel/status" || url == "/api/nodes" || url == "/api/diagnostics" || url == "/api/state-trace";
   return request->method() == HTTP_POST &&
-         (url == "/api/scenes" || url == "/api/groups" || url == "/steinel/discover" || url == "/steinel/install" || url == "/steinel/enable" ||
+         (url == "/api/schedules" || url == "/api/scenes" || url == "/api/groups" || url == "/steinel/discover" || url == "/steinel/install" || url == "/steinel/enable" ||
           url == "/steinel/disable" || url == "/steinel/remove" ||
           url == "/steinel/mode" || url == "/steinel/threshold" ||
           url == "/steinel/refresh" || url == "/steinel/password" ||
@@ -1557,6 +1557,7 @@ void SteinelMesh::handleRequest(AsyncWebServerRequest *request) {
     lock.unlock();
     return send_json_(request, 200, out + "}");
   }
+  if (url == "/api/schedules") return handle_schedules_(request);
   if (url == "/api/scenes") return this->handle_groups_(request, true);
   if (url == "/api/groups") return this->handle_groups_(request);
   if (url == "/steinel/status") return this->handle_status_(request);

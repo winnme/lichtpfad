@@ -134,6 +134,13 @@ logger:
   level: INFO
   hardware_uart: USB_SERIAL_JTAG
 
+time:
+  - platform: sntp
+    timezone: Europe/Berlin
+    on_time_sync:
+      then:
+        - lambda: id(steinel_gateway).clock_synced();
+
 api:
   reboot_timeout: 0s
   max_connections: 2
@@ -345,6 +352,10 @@ select:
       - lambda: 'id(steinel_gateway).set_mode(x);'
 
 text_sensor:
+  - platform: template
+    name: "Mesh Schedules"
+    update_interval: 30s
+    lambda: return id(steinel_gateway).schedule_status();
   - platform: template
     name: "Mesh Active Scene"
     update_interval: 5s

@@ -90,6 +90,7 @@ bool SteinelMesh::record_(uint32_t key, T& value, bool save) {
   value = rec.data;
   return true;
 }
+template bool SteinelMesh::record_<Schedule>(uint32_t, Schedule&, bool);
 bool SteinelMesh::backup_(uint16_t address, int node, Step step, Backup& b, bool save) {
   return record_(0x62000000u | (uint32_t(address) << 8) | (node << 4) | step, b, save);
 }

@@ -1,5 +1,6 @@
 #include "mesh_protocol.h"
 #include "group_protocol.h"
+#include "schedule.h"
 #include <cassert>
 #include <cstdio>
 #include <random>
@@ -7,6 +8,25 @@
 using namespace esphome::steinel_mesh::protocol;
 
 int main() {
+  {
+    setenv("TZ","Europe/Berlin",1);
+    tzset();
+    auto local=[](time_t t,tm& wall){return localtime_r(&t,&wall)!=nullptr;};
+    esphome::steinel_mesh::Schedule s{"Sunday",1,64};
+    s.minute=150;
+    assert(!s.next(0,local));
+    constexpr uint32_t spring=1774742400, fall=1792886400;
+    assert(s.next(spring,local)==spring+7*86400+1800);
+    assert(s.next(fall,local)==fall+1800);
+    assert(s.next(fall+1800,local)==fall+7*86400+5400);
+    s.last=fall+1800;
+    assert(s.next(fall,local)==fall+7*86400+5400);
+    s.solar=1;s.latitude=52520;s.longitude=13405;
+    assert(s.solar_minute(171)>145 && s.solar_minute(171)<180);
+    s.latitude=89000;
+    assert(s.solar_minute(171)==-9999);
+    s.enabled=0;assert(!s.next(fall,local));
+  }
   {
     namespace g = esphome::steinel_mesh::groups;
     g::Job job;
@@ -281,7 +301,7 @@ int main() {
     0,0,2,0,0,0x11,1,0x11
   };
   assert(composition(lamp_composition, sizeof(lamp_composition), caps, count, true));
-  assert(count == 4 && caps[0] == (ONOFF | LIGHTNESS | SCENE | SCHEDULER | SCENE_SETUP) &&
+  assert(count == 4 && caps[0] == (ONOFF | LIGHTNESS | SCENE | SCHEDULER | SCENE_SETUP | TIME_SERVER | TIME_SETUP | SCHEDULER_SETUP) &&
          caps[1] == (ONOFF | LC) && caps[2] == SENSOR && caps[3] == SENSOR);
   const auto lamp_caps = caps;
   assert(!composition(lamp_composition, sizeof(lamp_composition) - 1, caps, count));

@@ -56,6 +56,7 @@ input[type="checkbox"]{accent-color:var(--accent)}
 <label>Scene number<input id="sceneNumber" type="number" min="4" max="65535"></label></div>
 <button id="sceneStore">Store scene</button>
 <div id="sceneList"></div></details>
+<details id="schedules"><summary>Schedules</summary><div id="week"></div></details>
 <details><summary>Diagnostics</summary>
 <div id="garageChanges"></div>
 <div style="overflow:auto"><table id="garageTable" style="width:100%;text-align:left"></table></div>
@@ -197,6 +198,78 @@ function tick(parent,label,checked){
   const row=item(parent,'label'),box=item(row,'input');
   box.type='checkbox';box.checked=checked;row.append(editorText(label));return box;
 }
+async function loadSchedules(){
+  const target=q('#week'),t=editorText,path='/api/schedules';
+  target.replaceChildren();
+  try{
+    const [{synced,items},{members,groups,definitions}]=await Promise.all([path,'/api/groups'].map(x=>controlFetch(x,{cache:'no-store'})));
+    const locale=q('#language').value;
+    const date=v=>v?new Date(v*1000).toLocaleString(locale,{timeZone:'Europe/Berlin'}):'—';
+    const weekdays=Array.from({length:7},(_,i)=>new Date(2026,0,5+i).toLocaleString(locale,{weekday:'short'}));
+    const actions=['Automatic','Always On','Always Off','Brightness (%)','Recall'].map(t);
+    const events=['Time','Sunrise','Sunset'].map(t);
+    const destinations=[];
+    members.forEach(m=>destinations.push(['0/'+m.id,garageNodes.find(n=>n.address===m.address)?.name||hexGroup(m.address)]));
+    groups.forEach(([name,a],i)=>{if(a)destinations.push(['1/'+i,t('Group')+' · '+name]);});
+    definitions.forEach(([i,name,v])=>destinations.push(['2/'+i,t('Scene')+' · '+name+' #'+v]));
+    const free=Array.from({length:32},(_,i)=>i).find(i=>!items.some(([k])=>k===i));
+    const clock=v=>String(Math.floor(v/60)).padStart(2,'0')+':'+String(v%60).padStart(2,'0');
+    function describe([name,enabled,days,k,id,a,solar,minute,b,off,lat,lon]){
+      return [name,enabled?'✓':'×',weekdays.filter((_,i)=>days&(1<<i)).join(' '),
+        solar?events[solar]+' '+off+' min ('+lat/1000+', '+lon/1000+')':clock(minute),
+        destinations.find(([v])=>v===k+'/'+id)?.[1]||'?',actions[a],a===3?b+'%':''].join(' · ');
+    }
+    const form=item(target,'div');
+    async function save(index,values){
+      const [name,enabled,days,kind,slot,action,solar,minute,brightness,off,lat,lon]=values||[];
+      const p=values?{index,name,enabled,days,kind,slot,action,solar,minute,brightness,offset:off+360,lat:lat+90000,lon:lon+180000}:{index,remove:1};
+      const old=items.find(([k])=>k===index)?.[1];
+      try{
+        const {token}=await post(path,new URLSearchParams({...p,preview:1}));
+        if(token&&confirm(t('Preview')+'\n'+(old?describe(old):'—')+'\n→ '+(values?describe(values):'—'))){
+          await post(path,new URLSearchParams({...p,confirm:token}));
+          await loadSchedules();
+        }
+      }catch(e){item(form,'p',t('Check schedule')+' · '+e.message);}
+    }
+    function edit(index,v=['',0,127,0,0,1,0,480,100,0,0,0]){
+      form.replaceChildren();
+      if(index==null){item(form,'p',t('No free slot'));return;}
+      const grid=item(form,'div');grid.className='grid';
+      function field(label,type,value,opts){
+        const el=item(item(grid,'label',t(label)),opts?'select':'input');
+        if(opts)opts.forEach(([k,label])=>el.add(new Option(label,k)));
+        else el.type=type;
+        el.value=value;return el;
+      }
+      const name=field('Name','text',v[0]),enabled=tick(grid,'Enabled',v[1]);
+      const dest=field('Target','',v[3]+'/'+v[4],destinations);
+      if(!dest.value)dest.selectedIndex=0;
+      const act=field('Action','',v[5],Object.entries(actions));
+      const b=field('Brightness (%)','number',v[8]);
+      const event=field('Time','',v[6],Object.entries(events)),at=field('Europe/Berlin','time',clock(v[7]));
+      const offset=field('± min','number',v[9]),lat=field('Latitude','number',v[10]/1000),lon=field('Longitude','number',v[11]/1000);
+      lat.step=lon.step='0.001';
+      const days=weekdays.map((d,i)=>tick(grid,d,v[2]&(1<<i)));
+      event.onchange=()=>{at.disabled=!!+event.value;offset.disabled=lat.disabled=lon.disabled=!+event.value;};
+      dest.onchange=()=>{act.disabled=dest.value.startsWith('2/');if(act.disabled)act.value=4;else if(act.value==='4')act.value=1;act.options[4].disabled=!act.disabled;};
+      event.onchange();dest.onchange();
+      editorButton(form,'Save',()=>save(index,[name.value,+enabled.checked,days.reduce((a,d,i)=>a|(d.checked<<i),0),...dest.value.split('/').map(Number),
+        +act.value,+event.value,at.valueAsNumber/60000,+b.value,+offset.value,Math.round(lat.value*1000),Math.round(lon.value*1000)]));
+    }
+    item(target,'p','Europe/Berlin · SNTP '+(synced?'✓':'?'));
+    editorButton(target,'New schedule',()=>edit(free));
+    for(const [index,v,next,last,result] of items.sort((a,b)=>(a[2]||Infinity)-(b[2]||Infinity))){
+      const row=item(target,'fieldset');item(row,'legend',describe(v));
+      item(row,'p',t('Next run')+' · '+date(next)+' · '+t('Queued')+' · '+date(last)+(result===1?' ✓':result?' ×':''));
+      editorButton(row,'Edit',()=>edit(index,v));
+      editorButton(row,'Enabled',()=>save(index,v.map((x,i)=>i===1?1-x:x)));
+      editorButton(row,'Duplicate',()=>edit(free,v.map((x,i)=>i===1?0:x)));
+      editorButton(row,'Delete',()=>save(index));
+    }
+  }catch(e){item(target,'p',e.message);}
+}
+q('#schedules').ontoggle=()=>{if(q('#schedules').open)loadSchedules();};
 async function garageRequest(action,fields={},path='/api/groups',summary='',warn=false){
   clearTimeout(garageTimer);
   const info=q('#garageResult'),table=q('#garageTable'),changes=q('#garageChanges'),scan=q('#garageScan');

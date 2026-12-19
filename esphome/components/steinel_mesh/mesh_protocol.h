@@ -31,6 +31,7 @@ constexpr uint16_t LC = 4;
 constexpr uint16_t SENSOR = 8;
 constexpr uint16_t SCENE = 16;
 constexpr uint16_t SCENE_SETUP = 64;
+constexpr uint16_t TIME_SERVER = 128, TIME_SETUP = 256, SCHEDULER_SETUP = 512;
 constexpr uint16_t SCHEDULER = 32;
 constexpr uint16_t UNKNOWN_BINDING = 0xFFFF;
 constexpr uint32_t UNKNOWN_24 = 0xFFFFFF;
@@ -479,8 +480,8 @@ inline bool composition(const uint8_t *data, size_t size, std::array<uint16_t, M
       const auto model = le16(data + offset + i * 2);
       // Setup is live evidence only. Keep the imported catalog and report masks stable.
       parsed[elements] |= !include_setup ? capability(model) :
-          model == 0x1204 ? SCENE_SETUP : model == 0x1200 ? 128 :
-          model == 0x1201 ? 256 : model == 0x1207 ? 512 : capability(model);
+          model == 0x1204 ? SCENE_SETUP : model == 0x1200 ? TIME_SERVER :
+          model == 0x1201 ? TIME_SETUP : model == 0x1207 ? SCHEDULER_SETUP : capability(model);
     }
     offset += needed;
     ++elements;

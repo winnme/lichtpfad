@@ -28,6 +28,7 @@
 #include "esp_http_client.h"
 #include "mesh_protocol.h"
 #include "group_protocol.h"
+#include "schedule.h"
 
 namespace esphome {
 namespace steinel_mesh {
@@ -78,6 +79,9 @@ class SteinelMesh final : public PollingComponent, public AsyncWebHandler {
   void handleBody(AsyncWebServerRequest *request, uint8_t *data, size_t len,
                   size_t index, size_t total) override;
   struct GarageState { int output{-1},motion{-1},mode{-1}; bool valid{}; const char *sync{"Unknown"}; };
+  void clock_synced() { synced_.store(true); }
+  std::string schedule_status();
+  bool group_control(uint8_t slot, int action, uint16_t level);
   GarageState garage_state();
   bool garage_mode(int mode);
   bool recall_scene(uint8_t slot);
@@ -322,6 +326,12 @@ class SteinelMesh final : public PollingComponent, public AsyncWebHandler {
     std::array<Entry, protocol::MAX_NODES> entries{};
   };
   static constexpr uint8_t NODE_QUEUE_SIZE = 16;
+  std::atomic<bool> synced_{false};
+  std::array<Schedule,32> schedules_{};
+  std::array<uint32_t,32> due_{};
+  uint32_t last_minute_{}, tick_{};
+  void schedules_tick_(uint32_t now);
+  void handle_schedules_(AsyncWebServerRequest *request);
   groups::Job editor_;
   std::string preview_;
   uint32_t token_{};

@@ -14,6 +14,7 @@ for entity in ("garage_light", "garage_mode", "garage_sync", "garage_motion", "g
     assert entity in yaml
 code = r'''
 #include "group_protocol.h"
+#include "schedule.h"
 #include <cassert>
 #include <map>
 #include <string>
