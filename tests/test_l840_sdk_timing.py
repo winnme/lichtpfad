@@ -41,7 +41,7 @@ def main():
     paths = [component / 'models/client/client_common.c', component / 'core/adv_common.c']
     client, adv = [path.read_text() for path in paths]
     mesh_path = ROOT / 'esphome/components/steinel_mesh/steinel_mesh.cpp'
-    config_path = ROOT / 'esphome/.esphome/build/nightmatiq-gateway/sdkconfig.nightmatiq-gateway'
+    config_path = ROOT / 'esphome/.esphome/build/lichtpfad-gateway/sdkconfig.lichtpfad-gateway'
     assert 'config_server.net_transmit = ESP_BLE_MESH_TRANSMIT(2, 20);' in mesh_path.read_text()
     config = config_path.read_text()
     assert 'CONFIG_BLE_MESH_HCI_5_0=y\n' in config and 'CONFIG_BLE_MESH_ADV_BUF_COUNT=6\n' in config

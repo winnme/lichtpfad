@@ -1,6 +1,6 @@
 # Lichtpfad Gateway operator guide
 
-[Quick start](../README.md) · [Device support](DEVICE_COMPATIBILITY.md) · [Hardware checks](esp32-2.8.0.md) · [Lichtpfad Manager](../steinel_manager/README.md) · [Brand assets](brand.md)
+[Quick start](../README.md) · [Device support](DEVICE_COMPATIBILITY.md) · [Hardware checks](esp32-2.9.0.md) · [Lichtpfad Manager](../lichtpfad_manager/README.md) · [Brand assets](brand.md)
 
 ## Pick a board and an image
 
@@ -8,20 +8,20 @@ Both targets need 4 MB flash. Use a USB cable that carries data. For an existing
 
 | Board | ESPHome configuration | USB connection | Release filename prefix |
 |---|---|---|---|
-| ESP32-C3 | [steinel-c3.yaml](../esphome/steinel-c3.yaml) | Native USB/JTAG on the Super Mini, often `303a:1001` | `steinel-mesh-esp32-c3-gateway-v` |
-| ESP32-WROOM-32 | [steinel-wroom-32.yaml](../esphome/steinel-wroom-32.yaml) | USB-to-UART | `steinel-mesh-esp32-wroom-32-gateway-v` |
+| ESP32-C3 | [lichtpfad-c3.yaml](../esphome/lichtpfad-c3.yaml) | Native USB/JTAG on the Super Mini, often `303a:1001` | `lichtpfad-esp32-c3-gateway-v` |
+| ESP32-WROOM-32 | [lichtpfad-wroom-32.yaml](../esphome/lichtpfad-wroom-32.yaml) | USB-to-UART | `lichtpfad-esp32-wroom-32-gateway-v` |
 
 ![ESP32-C3 Super Mini](images/esp32-c3-super-mini.jpg)
 
-Select the [release](https://github.com/winnme/steinel-mesh-gateway/releases/latest) for your board. Check its SHA-256 digest against the corresponding entry in `SHA256SUMS`. Use a `-factory.bin` for USB installation or recovery and a `-ota.bin` for browser updates. If the matching image is missing, compile it locally.
+Select the [release](https://github.com/winnme/lichtpfad/releases/latest) for your board. Check its SHA-256 digest against the corresponding entry in `SHA256SUMS`. Use a `-factory.bin` for USB installation or recovery and a `-ota.bin` for browser updates. If the matching image is missing, compile it locally.
 
 ## Build and validate
 
 The following example uses Python 3.13, Node.js 24, npm, Git, Make and a C++ compiler. Run the commands in a POSIX shell. ESPHome downloads the ESP-IDF toolchain during the first build.
 
 ```sh
-git clone https://github.com/winnme/steinel-mesh-gateway.git
-cd steinel-mesh-gateway
+git clone https://github.com/winnme/lichtpfad.git
+cd lichtpfad
 python3.13 -m venv ~/.venvs/lichtpfad
 . ~/.venvs/lichtpfad/bin/activate
 python -m pip install esphome==2026.12.1
@@ -35,8 +35,8 @@ For a quick configuration check run `make lint`. Run `npm --prefix tests test` t
 To compile a single target, use the matching command below.
 
 ```sh
-esphome compile esphome/steinel-c3.yaml
-esphome compile esphome/steinel-wroom-32.yaml
+esphome compile esphome/lichtpfad-c3.yaml
+esphome compile esphome/lichtpfad-wroom-32.yaml
 ```
 
 For release packaging, `bash scripts/10_prepare_release.sh` cleans and rebuilds both targets and writes their images and checksums to the versioned output directory.
@@ -44,12 +44,12 @@ For release packaging, `bash scripts/10_prepare_release.sh` cleans and rebuilds 
 ## Install and connect
 
 1. Open [ESPHome Web](https://web.esphome.io/) in a browser with Web Serial support. Connect the board, choose its serial port and install the matching factory image. For a local C3 build on Linux, `bash scripts/09_upload_usb.sh /dev/ttyACM0` compiles and uploads over USB. Substitute your actual port, preferably a stable path under `/dev/serial/by-id/`.
-2. Connect to `nightmatiq-gateway-XXXXXX` using `12345678`. The suffix identifies the board. Select your 2.4 GHz Wi-Fi network in the captive portal. If the configured network remains unavailable for 60 seconds, the setup access point returns.
+2. Connect to `lichtpfad-gateway-XXXXXX` using `12345678`. The suffix identifies the board. Select your 2.4 GHz Wi-Fi network in the captive portal. If the configured network remains unavailable for 60 seconds, the setup access point returns.
 3. Find the gateway IP in your router. Open it on a trusted LAN and sign in with `admin` and `12345678`. Change the password under **System → Administrator access**. Sign in again after restart. Each gateway should have its own password.
 4. In **Mesh network**, choose **Local file** for a Steinel network JSON or **Steinel Cloud** to select an installation from your account. Leave the address and IV Index automatic unless your installation requires specific values.
 5. Under **Devices → Select devices**, choose the nodes to expose and save. Allow the restart and wait for device replies. Mesh synchronization may take several polling cycles.
 
-The ESPHome identifier `winnme.steinel_mesh_gateway`, hostnames, add-on slug and release filenames remain stable across the change to Lichtpfad.
+New installations use `winnme.lichtpfad`. For an existing installation, read the [migration guide](migration.md) before updating the device or changing the manager slug.
 
 ## Operate and maintain
 
@@ -58,7 +58,7 @@ The ESPHome identifier `winnme.steinel_mesh_gateway`, hostnames, add-on slug and
 - **Evening lighting** — Set the lights under **Devices**. Open **Scenes**, scan the devices and choose **New scene**. Select the lamps and store the scene. In **Schedules**, create a schedule, select the scene, choose sunset and enter the location. Check the weekdays and enable the schedule. The gateway uses Europe/Berlin time.
 - **Network changes** — Disable Mesh before reimporting a changed network. Disabling preserves its saved configuration. After importing, check the device selection and restart. A device with contradictory live model data can have its controls locked.
 - **Firmware** — Open **System → Firmware update**. The updater checks release metadata and uses the board-specific OTA image. For manual upload, select the matching OTA file. Keep power connected until restart and verify the installed version.
-- **Recovery** — The browser export covers local configuration. Keep a separate copy of the original Steinel export. For encrypted offline handover follow the [USB recovery procedure](esp32-2.8.0.md). A factory reset deletes Wi-Fi, administrator and Mesh settings.
+- **Recovery** — The browser export covers local configuration. Keep a separate copy of the original Steinel export. For encrypted offline handover follow the [USB recovery procedure](esp32-2.9.0.md). A factory reset deletes Wi-Fi, administrator and Mesh settings.
 
 ## Home Assistant
 
@@ -66,7 +66,7 @@ Use Home Assistant 2025.7 or newer for separate devices. In **Settings → Devic
 
 ![Home Assistant device](images/home-assistant-device.png)
 
-For the optional compact NightmatIQ dialog, copy the [package](../home-assistant/steinel-nightmatiq-package.yaml) into the Home Assistant packages directory. Copy the [JavaScript module](../home-assistant/steinel-nightmatiq-popup.js) into `/config/www/`. Register `/local/steinel-nightmatiq-popup.js?v=200` as a dashboard JavaScript module and reload the package and browser. For multiple devices, set both `target_entities` and `window.steinelNightmatiqEntities` to the intended entities.
+For the optional compact NightmatIQ dialog, copy the [package](../home-assistant/lichtpfad-package.yaml) into the Home Assistant packages directory. Copy the [JavaScript module](../home-assistant/lichtpfad-popup.js) into `/config/www/`. Register `/local/lichtpfad-popup.js?v=290` as a dashboard JavaScript module and reload the package and browser. For multiple devices, set both `target_entities` and `window.lichtpfadEntities` to the intended entities.
 
 ![Optional Home Assistant control dialog](images/home-assistant-control.png)
 

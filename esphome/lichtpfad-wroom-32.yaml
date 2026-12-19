@@ -1,0 +1,14 @@
+packages:
+  gateway: !include lichtpfad-c3.yaml
+
+substitutions:
+  device_description: "Lichtpfad Gateway for Steinel Bluetooth Mesh on ESP32-WROOM-32"
+
+esphome:
+  build_path: build/lichtpfad-wroom-32
+
+esp32:
+  variant: esp32
+
+logger:
+  hardware_uart: UART0

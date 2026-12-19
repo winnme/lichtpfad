@@ -8,7 +8,7 @@ template:
             {% set ns = namespace(target=this.attributes.get('target_entities', {}), candidates=[]) %}
             {% if not ns.target %}
               {% for mode in states.select | sort(attribute='entity_id') %}
-                {% if mode.attributes.get('options', []) == ['Auto', 'Always On', 'Always Off'] and device_attr(device_id(mode.entity_id), 'model') in [none, '', 'steinel_mesh_gateway', 'steinel_nightmatiq_gateway', 'NightmatIQ Plus'] %}
+                {% if mode.attributes.get('options', []) == ['Auto', 'Always On', 'Always Off'] and device_attr(device_id(mode.entity_id), 'model') in [none, '', 'lichtpfad', 'steinel_mesh_gateway', 'steinel_nightmatiq_gateway', 'NightmatIQ Plus'] %}
                   {% for entity in device_entities(device_id(mode.entity_id)) %}
                     {% if entity.startswith('binary_sensor.') and (entity.endswith('_output') or (state_attr(entity, 'friendly_name') or '').endswith('Output')) %}
                       {% set ns.candidates = ns.candidates + [{'mode': mode.entity_id, 'output': entity}] %}
@@ -18,7 +18,7 @@ template:
               {% endfor %}
               {% if ns.candidates | count == 1 %}
                 {% set ns.target = ns.candidates[0] %}
-              {% elif ns.candidates | count == 0 and states('select.steinel_nightmatiq_plus_nightmatiq_mode') in ['Auto', 'Always On', 'Always Off'] and device_attr(device_id('select.steinel_nightmatiq_plus_nightmatiq_mode'), 'model') in [none, '', 'steinel_mesh_gateway', 'steinel_nightmatiq_gateway', 'NightmatIQ Plus'] %}
+              {% elif ns.candidates | count == 0 and states('select.steinel_nightmatiq_plus_nightmatiq_mode') in ['Auto', 'Always On', 'Always Off'] and device_attr(device_id('select.steinel_nightmatiq_plus_nightmatiq_mode'), 'model') in [none, '', 'lichtpfad', 'steinel_mesh_gateway', 'steinel_nightmatiq_gateway', 'NightmatIQ Plus'] %}
                 {% set ns.target = {'mode': 'select.steinel_nightmatiq_plus_nightmatiq_mode', 'output': 'binary_sensor.steinel_nightmatiq_plus_nightmatiq_actual_light_output'} %}
               {% endif %}
             {% endif %}
@@ -36,7 +36,7 @@ template:
           {% set ns = namespace(target=this.attributes.get('target_entities', {}), candidates=[]) %}
           {% if not ns.target %}
             {% for mode in states.select | sort(attribute='entity_id') %}
-              {% if mode.attributes.get('options', []) == ['Auto', 'Always On', 'Always Off'] and device_attr(device_id(mode.entity_id), 'model') in [none, '', 'steinel_mesh_gateway', 'steinel_nightmatiq_gateway', 'NightmatIQ Plus'] %}
+              {% if mode.attributes.get('options', []) == ['Auto', 'Always On', 'Always Off'] and device_attr(device_id(mode.entity_id), 'model') in [none, '', 'lichtpfad', 'steinel_mesh_gateway', 'steinel_nightmatiq_gateway', 'NightmatIQ Plus'] %}
                 {% for entity in device_entities(device_id(mode.entity_id)) %}
                   {% if entity.startswith('binary_sensor.') and (entity.endswith('_output') or (state_attr(entity, 'friendly_name') or '').endswith('Output')) %}
                     {% set ns.candidates = ns.candidates + [{'mode': mode.entity_id, 'output': entity}] %}
@@ -46,7 +46,7 @@ template:
             {% endfor %}
             {% if ns.candidates | count == 1 %}
               {% set ns.target = ns.candidates[0] %}
-            {% elif ns.candidates | count == 0 and states('select.steinel_nightmatiq_plus_nightmatiq_mode') in ['Auto', 'Always On', 'Always Off'] and device_attr(device_id('select.steinel_nightmatiq_plus_nightmatiq_mode'), 'model') in [none, '', 'steinel_mesh_gateway', 'steinel_nightmatiq_gateway', 'NightmatIQ Plus'] %}
+            {% elif ns.candidates | count == 0 and states('select.steinel_nightmatiq_plus_nightmatiq_mode') in ['Auto', 'Always On', 'Always Off'] and device_attr(device_id('select.steinel_nightmatiq_plus_nightmatiq_mode'), 'model') in [none, '', 'lichtpfad', 'steinel_mesh_gateway', 'steinel_nightmatiq_gateway', 'NightmatIQ Plus'] %}
               {% set ns.target = {'mode': 'select.steinel_nightmatiq_plus_nightmatiq_mode', 'output': 'binary_sensor.steinel_nightmatiq_plus_nightmatiq_actual_light_output'} %}
             {% endif %}
           {% endif %}
@@ -64,7 +64,7 @@ template:
           {% set ns = namespace(target=this.attributes.get('target_entities', {}), candidates=[]) %}
           {% if not ns.target %}
             {% for mode in states.select | sort(attribute='entity_id') %}
-              {% if mode.attributes.get('options', []) == ['Auto', 'Always On', 'Always Off'] and device_attr(device_id(mode.entity_id), 'model') in [none, '', 'steinel_mesh_gateway', 'steinel_nightmatiq_gateway', 'NightmatIQ Plus'] %}
+              {% if mode.attributes.get('options', []) == ['Auto', 'Always On', 'Always Off'] and device_attr(device_id(mode.entity_id), 'model') in [none, '', 'lichtpfad', 'steinel_mesh_gateway', 'steinel_nightmatiq_gateway', 'NightmatIQ Plus'] %}
                 {% for entity in device_entities(device_id(mode.entity_id)) %}
                   {% if entity.startswith('binary_sensor.') and (entity.endswith('_output') or (state_attr(entity, 'friendly_name') or '').endswith('Output')) %}
                     {% set ns.candidates = ns.candidates + [{'mode': mode.entity_id, 'output': entity}] %}
@@ -74,7 +74,7 @@ template:
             {% endfor %}
             {% if ns.candidates | count == 1 %}
               {% set ns.target = ns.candidates[0] %}
-            {% elif ns.candidates | count == 0 and states('select.steinel_nightmatiq_plus_nightmatiq_mode') in ['Auto', 'Always On', 'Always Off'] and device_attr(device_id('select.steinel_nightmatiq_plus_nightmatiq_mode'), 'model') in [none, '', 'steinel_mesh_gateway', 'steinel_nightmatiq_gateway', 'NightmatIQ Plus'] %}
+            {% elif ns.candidates | count == 0 and states('select.steinel_nightmatiq_plus_nightmatiq_mode') in ['Auto', 'Always On', 'Always Off'] and device_attr(device_id('select.steinel_nightmatiq_plus_nightmatiq_mode'), 'model') in [none, '', 'lichtpfad', 'steinel_mesh_gateway', 'steinel_nightmatiq_gateway', 'NightmatIQ Plus'] %}
               {% set ns.target = {'mode': 'select.steinel_nightmatiq_plus_nightmatiq_mode', 'output': 'binary_sensor.steinel_nightmatiq_plus_nightmatiq_actual_light_output'} %}
             {% endif %}
           {% endif %}
@@ -92,7 +92,7 @@ template:
           {% set ns = namespace(target=this.attributes.get('target_entities', {}), candidates=[]) %}
           {% if not ns.target %}
             {% for mode in states.select | sort(attribute='entity_id') %}
-              {% if mode.attributes.get('options', []) == ['Auto', 'Always On', 'Always Off'] and device_attr(device_id(mode.entity_id), 'model') in [none, '', 'steinel_mesh_gateway', 'steinel_nightmatiq_gateway', 'NightmatIQ Plus'] %}
+              {% if mode.attributes.get('options', []) == ['Auto', 'Always On', 'Always Off'] and device_attr(device_id(mode.entity_id), 'model') in [none, '', 'lichtpfad', 'steinel_mesh_gateway', 'steinel_nightmatiq_gateway', 'NightmatIQ Plus'] %}
                 {% for entity in device_entities(device_id(mode.entity_id)) %}
                   {% if entity.startswith('binary_sensor.') and (entity.endswith('_output') or (state_attr(entity, 'friendly_name') or '').endswith('Output')) %}
                     {% set ns.candidates = ns.candidates + [{'mode': mode.entity_id, 'output': entity}] %}
@@ -102,7 +102,7 @@ template:
             {% endfor %}
             {% if ns.candidates | count == 1 %}
               {% set ns.target = ns.candidates[0] %}
-            {% elif ns.candidates | count == 0 and states('select.steinel_nightmatiq_plus_nightmatiq_mode') in ['Auto', 'Always On', 'Always Off'] and device_attr(device_id('select.steinel_nightmatiq_plus_nightmatiq_mode'), 'model') in [none, '', 'steinel_mesh_gateway', 'steinel_nightmatiq_gateway', 'NightmatIQ Plus'] %}
+            {% elif ns.candidates | count == 0 and states('select.steinel_nightmatiq_plus_nightmatiq_mode') in ['Auto', 'Always On', 'Always Off'] and device_attr(device_id('select.steinel_nightmatiq_plus_nightmatiq_mode'), 'model') in [none, '', 'lichtpfad', 'steinel_mesh_gateway', 'steinel_nightmatiq_gateway', 'NightmatIQ Plus'] %}
               {% set ns.target = {'mode': 'select.steinel_nightmatiq_plus_nightmatiq_mode', 'output': 'binary_sensor.steinel_nightmatiq_plus_nightmatiq_actual_light_output'} %}
             {% endif %}
           {% endif %}
@@ -126,7 +126,7 @@ template:
           {% set ns = namespace(target=this.attributes.get('target_entities', {}), candidates=[]) %}
           {% if not ns.target %}
             {% for mode in states.select | sort(attribute='entity_id') %}
-              {% if mode.attributes.get('options', []) == ['Auto', 'Always On', 'Always Off'] and device_attr(device_id(mode.entity_id), 'model') in [none, '', 'steinel_mesh_gateway', 'steinel_nightmatiq_gateway', 'NightmatIQ Plus'] %}
+              {% if mode.attributes.get('options', []) == ['Auto', 'Always On', 'Always Off'] and device_attr(device_id(mode.entity_id), 'model') in [none, '', 'lichtpfad', 'steinel_mesh_gateway', 'steinel_nightmatiq_gateway', 'NightmatIQ Plus'] %}
                 {% for entity in device_entities(device_id(mode.entity_id)) %}
                   {% if entity.startswith('binary_sensor.') and (entity.endswith('_output') or (state_attr(entity, 'friendly_name') or '').endswith('Output')) %}
                     {% set ns.candidates = ns.candidates + [{'mode': mode.entity_id, 'output': entity}] %}
@@ -136,7 +136,7 @@ template:
             {% endfor %}
             {% if ns.candidates | count == 1 %}
               {% set ns.target = ns.candidates[0] %}
-            {% elif ns.candidates | count == 0 and states('select.steinel_nightmatiq_plus_nightmatiq_mode') in ['Auto', 'Always On', 'Always Off'] and device_attr(device_id('select.steinel_nightmatiq_plus_nightmatiq_mode'), 'model') in [none, '', 'steinel_mesh_gateway', 'steinel_nightmatiq_gateway', 'NightmatIQ Plus'] %}
+            {% elif ns.candidates | count == 0 and states('select.steinel_nightmatiq_plus_nightmatiq_mode') in ['Auto', 'Always On', 'Always Off'] and device_attr(device_id('select.steinel_nightmatiq_plus_nightmatiq_mode'), 'model') in [none, '', 'lichtpfad', 'steinel_mesh_gateway', 'steinel_nightmatiq_gateway', 'NightmatIQ Plus'] %}
               {% set ns.target = {'mode': 'select.steinel_nightmatiq_plus_nightmatiq_mode', 'output': 'binary_sensor.steinel_nightmatiq_plus_nightmatiq_actual_light_output'} %}
             {% endif %}
           {% endif %}

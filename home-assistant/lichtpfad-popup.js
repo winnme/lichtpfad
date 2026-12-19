@@ -20,12 +20,12 @@
   const MODE_VALUES = new Set(["Auto", "Always On", "Always Off"]);
   const isSteinelDevice = (hass, deviceId) => {
     const model = hass?.devices?.[deviceId]?.model;
-    return !model || ["steinel_mesh_gateway", "steinel_nightmatiq_gateway", "NightmatIQ Plus"].includes(model);
+    return !model || ["lichtpfad", "steinel_mesh_gateway", "steinel_nightmatiq_gateway", "NightmatIQ Plus"].includes(model);
   };
   let resolvedDevice = null;
   let resolvedEntities = null;
   const resolveEntities = (hass) => {
-    const configured = window.steinelNightmatiqEntities;
+    const configured = window.lichtpfadEntities ?? window.steinelNightmatiqEntities;
     if (configured?.mode) return { ...configured };
     if (resolvedEntities && !resolvedDevice) return resolvedEntities;
     const states = hass?.states ?? {};
@@ -120,8 +120,8 @@
   const summaryEntityFor = (hass) => SUMMARY_ENTITIES[languageFor(hass)];
 
   const openSteinelPopup = () => {
-    document.querySelector("steinel-nightmatiq-popup")?.remove();
-    document.body.appendChild(document.createElement("steinel-nightmatiq-popup"));
+    document.querySelector("lichtpfad-popup, steinel-nightmatiq-popup")?.remove();
+    document.body.appendChild(document.createElement("lichtpfad-popup"));
   };
 
   const numberState = (hass, entityId) => {
@@ -679,7 +679,9 @@
     }
   };
 
-  customElements.define("steinel-nightmatiq-popup", SteinelNightmatiqPopup);
+  customElements.define("lichtpfad-popup", SteinelNightmatiqPopup);
+  // Existing dashboards can still instantiate the old custom element.
+  customElements.define("steinel-nightmatiq-popup", class extends SteinelNightmatiqPopup {});
 
   window.addEventListener(
     "hass-more-info",

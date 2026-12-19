@@ -2,13 +2,18 @@
 
 All notable changes to this project are documented in this file.
 
+## 2.9.0 - Unreleased
+
+- Move the repository and board-specific update channels to Lichtpfad. Retain the previous ESPHome names through compatibility configurations.
+- Rename the manager, dashboards and downloads. Follow the [migration guide](docs/migration.md) before updating installed systems.
+
 ## 2.8.0 - Unreleased
 
-- Introduce Lichtpfad branding for the gateway and manager. Preserve ESPHome identities, release filenames and the add-on slug.
+- Introduce Lichtpfad branding for the gateway and manager. The first branding pass changed the interface only.
 
 - Redesign the embedded interface with direct device controls, search, separate setup and automation views, and a responsive menu. Include simulated group, scene and schedule workflows in the local demo.
 
-- Use winnme/steinel-mesh-gateway for firmware updates and package separate C3 and WROOM images. Remove the previous project’s website, analytics and sponsorship settings.
+- Use project-owned firmware releases and package separate C3 and WROOM images. Remove the previous project’s website, analytics and sponsorship settings.
 - Upgrade the firmware toolchain to ESPHome 2026.12.1 and ESP-IDF 6.1.1. Retain startup discovery for Mesh entities, migrate OTA verification to PSA SHA-256 and use ArduinoJson for cloud network selection.
 - Read, confirm and verify combined CTL, HSL, Mesh time and scheduler changes through the authenticated model API. Device schedule writes are local-only.
 - Bind supported Setup models, protect administrative changes with a custom password and require an acknowledged Node Reset before retiring a local device.
@@ -76,7 +81,7 @@ Remaining physical lamp activation delays are still under investigation; their c
 
 ## 2.0.0 — 2026-10-05
 
-- Rename the project and repository to Steinel Mesh Gateway and document multi-device scope.
+- Document multi-device support and reorganize the repository.
 - Import a bounded device catalog from Steinel Cloud or an optional app-exported JSON backup.
 - Select devices through web checkboxes; change membership later without editing YAML or extracting keys.
 - Register selected generic devices and entities at boot through the native ESPHome API.

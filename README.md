@@ -6,7 +6,7 @@
 
 Control Steinel Connect lights and sensors from your own network. An ESP32 connects your Bluetooth Mesh installation to a browser and, optionally, Home Assistant. Once the network is imported, everyday control runs locally.
 
-[Try the demo](demo/README.md) · [Check device support](docs/DEVICE_COMPATIBILITY.md) · [Download firmware](https://github.com/winnme/steinel-mesh-gateway/releases/latest) · [Report an issue](https://github.com/winnme/steinel-mesh-gateway/issues)
+[Try the demo](demo/README.md) · [Check device support](docs/DEVICE_COMPATIBILITY.md) · [Download firmware](https://github.com/winnme/lichtpfad/releases/latest) · [Report an issue](https://github.com/winnme/lichtpfad/issues)
 
 ![Lichtpfad Gateway showing nine simulated devices, light switches and dimmers](docs/images/steinel-web-interface.png)
 
@@ -18,7 +18,9 @@ Run `node demo/serve.cjs` with Node.js 24 from the repository root. Open [the lo
 
 You need an **ESP32-C3 or ESP32-WROOM-32 with 4 MB flash**, a USB data cable, 2.4 GHz Wi-Fi and access to your existing Steinel Connect network. Each gateway handles one network with up to 16 imported devices.
 
-1. Choose the `-factory.bin` for your board in [Releases](https://github.com/winnme/steinel-mesh-gateway/releases/latest). Install it over USB with [ESPHome Web](https://web.esphome.io/). If the release has no matching image, [build from source](docs/guide.md).
+Already running an earlier version? [Read the migration guide](docs/migration.md) before updating.
+
+1. Choose the `-factory.bin` for your board in [Releases](https://github.com/winnme/lichtpfad/releases/latest). Install it over USB with [ESPHome Web](https://web.esphome.io/). If the release has no matching image, [build from source](docs/guide.md).
 2. Join the gateway access point with `12345678` and select your Wi-Fi. Open the IP address assigned by your router. Sign in as `admin` with `12345678` and immediately change the password under **System → Administrator access**.
 3. In **Mesh network**, import the network JSON exported by the Steinel app or sign in to Steinel Cloud. Keep a private copy of the original backup.
 4. Open **Devices → Select devices**, choose the devices you want and confirm the restart. Open a device by name to see its readings and available controls.
@@ -32,11 +34,11 @@ Use a trusted LAN. HTTP traffic and the default ESPHome API are unencrypted. For
 | Turn on the driveway lights together | **Groups** in Lichtpfad Gateway |
 | Save lighting for the evening and recall it at sunset | **Scenes**, then **Schedules** |
 | Use devices in Home Assistant automations | Add the **ESPHome** integration with the gateway IP |
-| Manage several gateways and inspect their networks | [Lichtpfad Manager](steinel_manager/README.md), the optional Home Assistant add-on |
+| Manage several gateways and inspect their networks | [Lichtpfad Manager](lichtpfad_manager/README.md), the optional Home Assistant add-on |
 
 ## Development status
 
-Firmware **2.8.0** is a development build. [Hardware acceptance and recovery](docs/esp32-2.8.0.md) remain part of the release process. Test commissioning on a separate network. See the [Mesh API](docs/mesh-api-v2.md), [implementation matrix](docs/mesh-matrix.md) and [changelog](CHANGELOG.md).
+Firmware **2.9.0** is a development build. [Hardware acceptance and recovery](docs/esp32-2.9.0.md) remain part of the release process. Test commissioning on a separate network. See the [Mesh API](docs/mesh-api-v2.md), [implementation matrix](docs/mesh-matrix.md) and [changelog](CHANGELOG.md).
 
 ## Credits
 

@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
-[[ $# -eq 1 ]] || { echo "Usage: $0 /dev/serial/by-id/PORT"; exit 1; }
+[[ $# -eq 1 || $# -eq 2 ]] || { echo "Usage: $0 /dev/serial/by-id/PORT [c3|wroom-32]"; exit 1; }
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source=lib.sh
 source "$ROOT_DIR/scripts/lib.sh"
 PORT="$1"
 [[ -e "$PORT" ]] || { echo "Serial port does not exist: $PORT"; exit 1; }
+select_lichtpfad_board "${2-c3}"
 ESPHOME_BIN="$(find_esphome)"
 
 cd "$ROOT_DIR/esphome"
-"$ESPHOME_BIN" clean steinel-c3.yaml
-"$ESPHOME_BIN" compile steinel-c3.yaml
-"$ESPHOME_BIN" upload steinel-c3.yaml --device "$PORT"
+"$ESPHOME_BIN" clean "$BOARD_CONFIG"
+"$ESPHOME_BIN" compile "$BOARD_CONFIG"
+"$ESPHOME_BIN" upload "$BOARD_CONFIG" --device "$PORT"

@@ -407,7 +407,7 @@ void SteinelMesh::begin_identity_scan_() {
   this->identity_scan_params_.scan_duplicate = BLE_SCAN_DUPLICATE_DISABLE;
   this->identity_scan_pending_.store(true);
   this->identity_scan_deadline_ = millis() + IDENTITY_SCAN_PREPARE_TIMEOUT_MS;
-  this->set_status_("Reading NightmatIQ device report");
+  this->set_status_("Reading device report");
 }
 
 void SteinelMesh::advance_identity_scan_() {
@@ -1035,7 +1035,7 @@ void SteinelMesh::setup() {
   heap_caps_register_failed_alloc_callback([](size_t, uint32_t, const char *) {
     allocation_failures_.fetch_add(1, std::memory_order_relaxed);
   });
-  ESP_LOGCONFIG(TAG, "Setting up Steinel Mesh Gateway");
+  ESP_LOGCONFIG(TAG, "Setting up Lichtpfad Gateway");
   this->instance_ = this;
   this->config_preference_ = global_preferences->make_preference<StoredConfig>(0x4E4D5101U);
   this->device_key_preference_ = global_preferences->make_preference<StoredDeviceKey>(0x4E4D5102U);
@@ -1120,7 +1120,7 @@ void SteinelMesh::setup() {
 }
 
 void SteinelMesh::dump_config() {
-  ESP_LOGCONFIG(TAG, "Steinel Mesh Gateway:");
+  ESP_LOGCONFIG(TAG, "Lichtpfad Gateway:");
   ESP_LOGCONFIG(TAG, "  Configuration: %s", YESNO(this->configured_));
   if (!this->configured_)
     return;

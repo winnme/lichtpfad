@@ -6,7 +6,7 @@ from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parents[1]
 LANGUAGES = ("README.md", "README_DE.md", "README_FR.md", "README_PL.md")
-CURRENT = "https://github.com/winnme/steinel-mesh-gateway"
+CURRENT = "https://github.com/winnme/lichtpfad"
 BANNER = "docs/images/lichtpfad.svg"
 SCREEN = "docs/images/steinel-web-interface.png"
 LINK = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
@@ -50,10 +50,11 @@ def check_readmes():
         "http://127.0.0.1:8765/",
         "docs/DEVICE_COMPATIBILITY.md",
         "docs/guide.md",
-        "docs/esp32-2.8.0.md",
+        "docs/migration.md",
+        "docs/esp32-2.9.0.md",
         "docs/mesh-api-v2.md",
         "docs/mesh-matrix.md",
-        "steinel_manager/README.md",
+        "lichtpfad_manager/README.md",
         "CHANGELOG.md",
         "LICENSE",
         "https://web.esphome.io/",
@@ -82,7 +83,7 @@ def check_readmes():
             "admin",
             "Home Assistant",
             "Lichtpfad Manager",
-            "2.8.0",
+            "2.9.0",
         ):
             assert detail in text, (name, detail)
         # Keep the original copyright and a single source link in the closing credit.
@@ -103,8 +104,8 @@ def check_readmes():
 
 
 def check_brand():
-    mark = read("steinel_manager/src/lichtpfad.svg")
-    icon = (ROOT / "steinel_manager/icon.png").read_bytes()
+    mark = read("lichtpfad_manager/src/lichtpfad.svg")
+    icon = (ROOT / "lichtpfad_manager/icon.png").read_bytes()
     assert icon[:8] == b"\x89PNG\r\n\x1a\n"
     assert icon[16:24] == (128).to_bytes(4, "big") * 2
     banner = read(BANNER)
@@ -117,7 +118,7 @@ def check_brand():
         assert shape.strip() in banner and shape.strip() in page, shape
     assert "Lichtpfad" in page and "Lichtpfad" in read("repository.yaml")
     for path in ("config.yaml", "src/App.vue", "README.md", "index.html"):
-        assert "Lichtpfad Manager" in read("steinel_manager/" + path), path
+        assert "Lichtpfad Manager" in read("lichtpfad_manager/" + path), path
 
 
 def run():
@@ -129,7 +130,8 @@ def run():
         assert device_rows(path) == expected, path
     guide = read("docs/guide.md")
     check_links("docs/guide.md", guide)
-    for path in ("docs/brand.md", "steinel_manager/README.md", "demo/README.md"):
+    check_links("docs/migration.md", read("docs/migration.md"))
+    for path in ("docs/brand.md", "lichtpfad_manager/README.md", "demo/README.md"):
         check_links(path, read(path))
     for detail in (
         "2026.12.1",
@@ -139,15 +141,15 @@ def run():
         "2025.7",
         "SHA-256",
         "target_entities",
-        "window.steinelNightmatiqEntities",
-        "?v=200",
+        "window.lichtpfadEntities",
+        "?v=290",
         "make check",
         "make build size-report",
-        "winnme.steinel_mesh_gateway",
+        "winnme.lichtpfad",
         "esphome/components/steinel_mesh/",
     ):
         assert detail in guide, detail
-    for config in ("steinel-c3.yaml", "steinel-wroom-32.yaml"):
+    for config in ("lichtpfad-c3.yaml", "lichtpfad-wroom-32.yaml"):
         assert "esphome compile esphome/" + config in guide
         assert (ROOT / "esphome" / config).is_file()
     for path in re.findall(r"\bscripts/[\w.]+", guide):

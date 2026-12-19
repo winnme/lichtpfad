@@ -9,7 +9,7 @@ root = Path(__file__).resolve().parents[1]
 src = root / "esphome/components/steinel_mesh"
 include = (
     root
-    / "esphome/.esphome/build/nightmatiq-gateway/managed_components/bblanchon__arduinojson/src"
+    / "esphome/.esphome/build/lichtpfad-gateway/managed_components/bblanchon__arduinojson/src"
 )
 web = (src / "steinel_web.cpp").read_text()
 header = (src / "steinel_mesh.h").read_text()

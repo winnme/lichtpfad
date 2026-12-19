@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const {JSDOM, VirtualConsole} = require('jsdom');
-const source = fs.readFileSync(path.resolve(__dirname, '../home-assistant/steinel-nightmatiq-popup.js'), 'utf8');
+const source = fs.readFileSync(path.resolve(__dirname, '../home-assistant/lichtpfad-popup.js'), 'utf8');
 
 function addDevice(hass, name, available = true) {
   const ids = {mode:`select.${name}_mode`, output:`binary_sensor.${name}_output`,
@@ -41,7 +41,8 @@ function boot(ambiguous = false) {
   if (ambiguous) addDevice(hass,'entrance');
   dom.window.document.querySelector('home-assistant').hass = hass;
   dom.window.eval(source);
-  const popup = dom.window.document.createElement('steinel-nightmatiq-popup');
+  assert.ok(dom.window.customElements.get('steinel-nightmatiq-popup'));
+  const popup = dom.window.document.createElement('lichtpfad-popup');
   dom.window.document.body.appendChild(popup);
   assert.equal(errors.length,0);
   return {dom,hass,first,popup,calls,errors,advance};
@@ -71,7 +72,7 @@ function boot(ambiguous = false) {
   assert.ok([...ambiguous.popup.shadowRoot.querySelectorAll('.mode')].every(button=>button.disabled));
   await ambiguous.popup.setMode('Always On');await ambiguous.popup.setThreshold(50);
   assert.equal(ambiguous.calls.length,0);
-  ambiguous.dom.window.steinelNightmatiqEntities = {mode:'select.entrance_mode',output:'binary_sensor.entrance_output'};
+  ambiguous.dom.window.lichtpfadEntities = {mode:'select.entrance_mode',output:'binary_sensor.entrance_output'};
   ambiguous.popup.updateState();
   await ambiguous.popup.setMode('Always Off');await ambiguous.popup.setThreshold(80);
   assert.equal(ambiguous.calls.length,1);assert.equal(ambiguous.calls[0].entity,'select.entrance_mode');

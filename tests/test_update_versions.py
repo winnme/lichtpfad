@@ -86,7 +86,7 @@ int main(){
     if(invalid==3)gateway.cloud_busy_=true;
     if(invalid==4){
       const char *other = CONFIG_IDF_TARGET_ESP32C3 ? "esp32-wroom-32" : "esp32-c3";
-      request.args["url"]=std::string(RELEASE_DOWNLOAD_PREFIX)+"2.0.1/steinel-mesh-"+other+"-gateway-v2.0.1-ota.bin";
+      request.args["url"]=std::string(RELEASE_DOWNLOAD_PREFIX)+"2.0.1/lichtpfad-"+other+"-gateway-v2.0.1-ota.bin";
     }
     gateway.handle_auto_update_(&request);
     assert(request.status==(invalid==3?409:400)&&gateway.saves==0&&!gateway.reboot_pending_);

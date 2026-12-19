@@ -6,7 +6,7 @@
 
 Pilotez les luminaires et capteurs Steinel Connect depuis votre réseau local. Un ESP32 relie votre réseau Bluetooth Mesh à un navigateur et, si vous le souhaitez, à Home Assistant. Après l’importation, les commandes courantes fonctionnent en local.
 
-[Essayer la démo](demo/README.md) · [Appareils compatibles](docs/DEVICE_COMPATIBILITY.md) · [Télécharger le micrologiciel](https://github.com/winnme/steinel-mesh-gateway/releases/latest) · [Signaler un problème](https://github.com/winnme/steinel-mesh-gateway/issues)
+[Essayer la démo](demo/README.md) · [Appareils compatibles](docs/DEVICE_COMPATIBILITY.md) · [Télécharger le micrologiciel](https://github.com/winnme/lichtpfad/releases/latest) · [Signaler un problème](https://github.com/winnme/lichtpfad/issues)
 
 ![Lichtpfad Gateway avec neuf appareils simulés, des interrupteurs et des variateurs](docs/images/steinel-web-interface.png)
 
@@ -18,7 +18,9 @@ Avec Node.js 24, exécutez `node demo/serve.cjs` à la racine du dépôt. Ouvrez
 
 Prévoyez un **ESP32-C3 ou ESP32-WROOM-32 avec 4 Mo de mémoire flash**, un câble USB de données, un réseau Wi-Fi 2,4 GHz et un accès à votre réseau Steinel Connect. Chaque passerelle gère un réseau de 16 appareils importés au maximum.
 
-1. Téléchargez le fichier `-factory.bin` de votre carte dans les [versions publiées](https://github.com/winnme/steinel-mesh-gateway/releases/latest). Installez-le par USB avec [ESPHome Web](https://web.esphome.io/). Si le fichier manque, [compilez le micrologiciel](docs/guide.md).
+Vous utilisez une version antérieure ? Consultez le [guide de migration](docs/migration.md) avant la mise à jour.
+
+1. Téléchargez le fichier `-factory.bin` de votre carte dans les [versions publiées](https://github.com/winnme/lichtpfad/releases/latest). Installez-le par USB avec [ESPHome Web](https://web.esphome.io/). Si le fichier manque, [compilez le micrologiciel](docs/guide.md).
 2. Connectez-vous au point d’accès de la passerelle avec `12345678`, puis sélectionnez votre Wi-Fi. Ouvrez l’adresse IP attribuée par le routeur. Identifiez-vous avec `admin` et `12345678`. Changez immédiatement le mot de passe dans **Système → Accès administrateur**.
 3. Dans **Réseau Mesh**, importez le fichier JSON exporté par l’application Steinel ou connectez-vous au cloud Steinel. Conservez la sauvegarde originale en lieu sûr.
 4. Dans **Appareils → Sélectionner**, choisissez les appareils et confirmez le redémarrage. Ouvrez un appareil par son nom pour consulter les mesures et les réglages.
@@ -32,11 +34,11 @@ Utilisez un réseau local de confiance. Les échanges HTTP et l’API ESPHome pa
 | Allumer ensemble les lampes de l’allée | Ouvrez **Groupes** dans Lichtpfad Gateway |
 | Rappeler l’éclairage du soir au coucher du soleil | Créez une scène dans **Scènes**, puis ouvrez **Programmes** |
 | Automatiser les appareils dans Home Assistant | Ajoutez **ESPHome** avec l’adresse IP de la passerelle |
-| Gérer plusieurs passerelles et examiner leurs réseaux | Installez [Lichtpfad Manager](steinel_manager/README.md), le module complémentaire facultatif |
+| Gérer plusieurs passerelles et examiner leurs réseaux | Installez [Lichtpfad Manager](lichtpfad_manager/README.md), le module complémentaire facultatif |
 
 ## État du projet
 
-Le micrologiciel **2.8.0** est en développement. La [validation sur le matériel](docs/esp32-2.8.0.md) reste à terminer. Testez l’ajout de nouveaux appareils sur un réseau distinct. Consultez [l’API Mesh](docs/mesh-api-v2.md), [les fonctions implémentées](docs/mesh-matrix.md) et [le journal des modifications](CHANGELOG.md).
+Le micrologiciel **2.9.0** est en développement. La [validation sur le matériel](docs/esp32-2.9.0.md) reste à terminer. Testez l’ajout de nouveaux appareils sur un réseau distinct. Consultez [l’API Mesh](docs/mesh-api-v2.md), [les fonctions implémentées](docs/mesh-matrix.md) et [le journal des modifications](CHANGELOG.md).
 
 ## Remerciements et licence
 

@@ -49,6 +49,6 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 node_modules/
-/steinel_manager/dist/
+/lichtpfad_manager/dist/
 
 *.smnvs

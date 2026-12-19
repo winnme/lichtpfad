@@ -8,8 +8,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SLOT = 0x1C0000
 BOARDS = {
-    "nightmatiq-gateway": ("esp32c3", 157170, 1668288, 90),
-    "steinel-wroom-32": ("esp32", 92556, 1545424, 83),
+    "lichtpfad-gateway": ("esp32c3", 157170, 1668288, 90),
+    "lichtpfad-wroom-32": ("esp32", 92556, 1545424, 83),
 }
 
 

@@ -6,7 +6,7 @@
 
 Steruj lampami i czujnikami Steinel Connect we własnej sieci. ESP32 łączy sieć Bluetooth Mesh z przeglądarką i opcjonalnie z Home Assistant. Po zaimportowaniu sieci codzienne sterowanie odbywa się lokalnie.
 
-[Wypróbuj demo](demo/README.md) · [Sprawdź urządzenia](docs/DEVICE_COMPATIBILITY.md) · [Pobierz oprogramowanie](https://github.com/winnme/steinel-mesh-gateway/releases/latest) · [Zgłoś problem](https://github.com/winnme/steinel-mesh-gateway/issues)
+[Wypróbuj demo](demo/README.md) · [Sprawdź urządzenia](docs/DEVICE_COMPATIBILITY.md) · [Pobierz oprogramowanie](https://github.com/winnme/lichtpfad/releases/latest) · [Zgłoś problem](https://github.com/winnme/lichtpfad/issues)
 
 ![Lichtpfad Gateway z dziewięcioma symulowanymi urządzeniami, przełącznikami i suwakami jasności](docs/images/steinel-web-interface.png)
 
@@ -18,7 +18,9 @@ W katalogu projektu uruchom `node demo/serve.cjs` za pomocą Node.js 24. Otwórz
 
 Przygotuj **ESP32-C3 lub ESP32-WROOM-32 z 4 MB pamięci flash**, kabel USB do transmisji danych, Wi-Fi 2,4 GHz i dostęp do swojej sieci Steinel Connect. Jedna bramka obsługuje jedną sieć i do 16 zaimportowanych urządzeń.
 
-1. Z [najnowszego wydania](https://github.com/winnme/steinel-mesh-gateway/releases/latest) pobierz plik `-factory.bin` dla swojej płytki. Zainstaluj go przez USB za pomocą [ESPHome Web](https://web.esphome.io/). Jeśli pliku brakuje, [skompiluj oprogramowanie ze źródeł](docs/guide.md).
+Masz już starszą wersję? Przed aktualizacją przeczytaj [instrukcję migracji](docs/migration.md).
+
+1. Z [najnowszego wydania](https://github.com/winnme/lichtpfad/releases/latest) pobierz plik `-factory.bin` dla swojej płytki. Zainstaluj go przez USB za pomocą [ESPHome Web](https://web.esphome.io/). Jeśli pliku brakuje, [skompiluj oprogramowanie ze źródeł](docs/guide.md).
 2. Połącz się z punktem dostępowym bramki przy użyciu hasła `12345678` i wybierz swoją sieć Wi-Fi. Otwórz adres IP przydzielony przez router. Zaloguj się jako `admin` z hasłem `12345678`. Od razu zmień hasło w sekcji **System → Dostęp administratora**.
 3. W sekcji **Sieć Mesh** zaimportuj plik JSON wyeksportowany z aplikacji Steinel lub zaloguj się do chmury Steinel. Zachowaj oryginalną kopię zapasową w bezpiecznym miejscu.
 4. W sekcji **Urządzenia → Wybierz urządzenia** zaznacz urządzenia i potwierdź restart. Kliknij nazwę urządzenia, aby zobaczyć odczyty i ustawienia.
@@ -32,11 +34,11 @@ Korzystaj z zaufanej sieci lokalnej. Połączenie HTTP i domyślne połączenie 
 | Włącz wszystkie lampy na podjeździe | Otwórz **Grupy** w Lichtpfad Gateway |
 | Przywołaj wieczorne oświetlenie o zachodzie słońca | Zapisz scenę w sekcji **Sceny**, a następnie otwórz **Harmonogramy** |
 | Dodaj urządzenia do automatyzacji Home Assistant | Skonfiguruj **ESPHome** z adresem IP bramki |
-| Zarządzaj wieloma bramkami i sprawdzaj ich sieci | Zainstaluj opcjonalny dodatek [Lichtpfad Manager](steinel_manager/README.md) |
+| Zarządzaj wieloma bramkami i sprawdzaj ich sieci | Zainstaluj opcjonalny dodatek [Lichtpfad Manager](lichtpfad_manager/README.md) |
 
 ## Stan projektu
 
-Wersja **2.8.0** jest w trakcie rozwoju. Trwa [weryfikacja na sprzęcie](docs/esp32-2.8.0.md). Dodawanie nowych urządzeń testuj w osobnej sieci. Więcej informacji znajdziesz w [dokumentacji API Mesh](docs/mesh-api-v2.md), [zestawieniu funkcji](docs/mesh-matrix.md) i [historii zmian](CHANGELOG.md).
+Wersja **2.9.0** jest w trakcie rozwoju. Trwa [weryfikacja na sprzęcie](docs/esp32-2.9.0.md). Dodawanie nowych urządzeń testuj w osobnej sieci. Więcej informacji znajdziesz w [dokumentacji API Mesh](docs/mesh-api-v2.md), [zestawieniu funkcji](docs/mesh-matrix.md) i [historii zmian](CHANGELOG.md).
 
 ## Podziękowania i licencja
 

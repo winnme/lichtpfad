@@ -1,4 +1,4 @@
-# Steinel Connect 4.2.3-101 and gateway 2.8.0
+# Steinel Connect 4.2.3-101 and gateway 2.9.0
 
 Evidence comes from the supplied STEINEL-MESH-PROTOKOLL.md, steinel-mesh-schema.json and steinel-mesh-vendor-properties.csv.
 APK SHA-256 `cdfdcc23a8bed1f1e9b284fb7638c8d354bf9f929dfe224df52023c69cadf753`.

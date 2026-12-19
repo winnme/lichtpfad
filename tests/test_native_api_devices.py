@@ -117,7 +117,7 @@ void emit(const DeviceInfoResponse &message) {
 int main() {
   for(unsigned count : {0,1,4,16,32}) {
     DeviceInfoResponse message;
-    message.name="gateway";message.friendly_name="Steinel Mesh Gateway";
+    message.name="gateway";message.friendly_name="Lichtpfad Gateway";
     std::array<std::string,32> names;
     for(unsigned i=0;i<count;++i){
       names[i]="Device "+std::to_string(i);
@@ -183,7 +183,7 @@ int main() {
     for index, count in enumerate((0, 1, 4, 16, 32)):
         assert len(after[index].devices) == count
         assert [device.device_id for device in after[index].devices] == list(range(100, 100+count))
-        assert after[index].friendly_name == "Steinel Mesh Gateway"
+        assert after[index].friendly_name == "Lichtpfad Gateway"
     assert [device.device_id for device in after[5].devices] == [800, 1500]
     assert len(after[6].devices) == 1 and after[6].devices[0].name == "Named device"
     target = directory / "api_pb2.cpp"

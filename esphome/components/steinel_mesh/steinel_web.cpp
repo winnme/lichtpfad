@@ -53,11 +53,11 @@ static constexpr size_t AUTO_UPDATE_REQUEST_OVERHEAD_BYTES = 256;
 static constexpr uint32_t AUTO_UPDATE_STAGE_TIMEOUT_MS = 7500;
 static constexpr uint32_t AUTO_UPDATE_ERROR_REBOOT_DELAY_MS = 20000;
 static const char *const RELEASE_DOWNLOAD_PREFIX =
-    "https://github.com/winnme/steinel-mesh-gateway/releases/download/v";
+    "https://github.com/winnme/lichtpfad/releases/download/v";
 #if CONFIG_IDF_TARGET_ESP32C3
-static const char *const RELEASE_ASSET_PREFIX = "steinel-mesh-esp32-c3-gateway-v";
+static const char *const RELEASE_ASSET_PREFIX = "lichtpfad-esp32-c3-gateway-v";
 #elif CONFIG_IDF_TARGET_ESP32
-static const char *const RELEASE_ASSET_PREFIX = "steinel-mesh-esp32-wroom-32-gateway-v";
+static const char *const RELEASE_ASSET_PREFIX = "lichtpfad-esp32-wroom-32-gateway-v";
 #else
 #error "Missing firmware release target"
 #endif

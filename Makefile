@@ -4,15 +4,15 @@ help:
 	@echo 'make lint | test | check | build | size-report | manager-check | manager-audit (ESPHome 2026.12.1, Node 24, npm ci in tests/)'
 lint:
 	ESPHOME="$(ESPHOME)" scripts/03_validate_all.sh
-	$(ESPHOME) config esphome/steinel-wroom-32.yaml
+	$(ESPHOME) config esphome/lichtpfad-wroom-32.yaml
 test:
 	bash scripts/11_test_mesh.sh
 	npm --prefix tests test
 	TEST_EMBEDDED=1 node tests/test_web.cjs
 check: lint test
 build:
-	$(ESPHOME) compile esphome/steinel-c3.yaml
-	$(ESPHOME) compile esphome/steinel-wroom-32.yaml
+	$(ESPHOME) compile esphome/lichtpfad-c3.yaml
+	$(ESPHOME) compile esphome/lichtpfad-wroom-32.yaml
 
 size-report: build
 	python3 tests/test_cloud_discovery.py
@@ -20,11 +20,11 @@ size-report: build
 
 .PHONY: manager-check manager-audit
 manager-check:
-	cd steinel_manager && ruff check server.py tests && ruff format --check server.py tests
-	cd steinel_manager && npm exec -- prettier --check src tests/browser.mjs index.html vite.config.ts tsconfig.json package.json
-	npm --prefix steinel_manager run build
-	cd steinel_manager && python3 -m pytest -q tests
-	npm --prefix steinel_manager run browser
+	cd lichtpfad_manager && ruff check server.py tests && ruff format --check server.py tests
+	cd lichtpfad_manager && npm exec -- prettier --check src tests/browser.mjs index.html vite.config.ts tsconfig.json package.json
+	npm --prefix lichtpfad_manager run build
+	cd lichtpfad_manager && python3 -m pytest -q tests
+	npm --prefix lichtpfad_manager run browser
 manager-audit:
-	npm --prefix steinel_manager audit
-	pip-audit -r steinel_manager/requirements.txt
+	npm --prefix lichtpfad_manager audit
+	pip-audit -r lichtpfad_manager/requirements.txt

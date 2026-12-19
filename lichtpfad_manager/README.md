@@ -1,6 +1,8 @@
 # Lichtpfad Manager
 
-Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 1.2.0-rc.1 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 2.7.0-rc.1. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
+Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 1.3.0-rc.1 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 2.7.0-rc.1. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
+
+For an existing installation, [export the previous manager configuration](../docs/migration.md) before changing the add-on ID.
 
 ## Home Assistant
 
@@ -29,9 +31,9 @@ Encrypted network recovery, safe node removal and guided publication and subscri
 Use Python 3.13 in a virtual environment and Node 24. From the repository root run
 
 ```sh
-python3 -m pip install -r steinel_manager/requirements.txt ruff==0.17.8 pytest==9.2.0 pip-audit
-npm --prefix steinel_manager ci
-(cd steinel_manager && npx playwright install chromium)
+python3 -m pip install -r lichtpfad_manager/requirements.txt ruff==0.17.8 pytest==9.2.0 pip-audit
+npm --prefix lichtpfad_manager ci
+(cd lichtpfad_manager && npx playwright install chromium)
 make manager-check manager-audit
 ```
 

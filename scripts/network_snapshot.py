@@ -53,7 +53,7 @@ def fingerprint(chip, read):
         len(image) == 0x1C0000
         and image[0] == 0xE9
         and image[32:36] == bytes.fromhex("3254cdab")
-        and image[80:112].split(b"\0")[0] == b"nightmatiq-gateway"
+        and image[80:112].split(b"\0")[0] in (b"lichtpfad-gateway", b"nightmatiq-gateway")
         and int.from_bytes(image[12:14], "little") == CHIPS[chip]
         and image[23] == 1
         and 1 <= image[1] <= 16,

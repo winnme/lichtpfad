@@ -346,7 +346,7 @@ h1{font-size:21px}
 <script>
 const PAGE_REVISION='__STEINEL_PAGE_REVISION__';
 const q=s=>document.querySelector(s),message=q('#message'),dot=q('#dot'),state=q('#state'),discover=q('#discover'),install=q('#install'),enable=q('#enable'),disable=q('#disable'),remove=q('#remove'),select=q('#network'),firmware=q('#firmware'),otaUpdate=q('#otaUpdate'),otaProgress=q('#otaProgress'),otaStatus=q('#otaStatus'),checkUpdate=q('#checkUpdate'),installAvailableUpdate=q('#installAvailableUpdate'),gatewayVersion=q('#gatewayVersion'),latestGatewayVersion=q('#latestGatewayVersion'),newPassword=q('#newPassword'),passwordConfirmation=q('#passwordConfirmation'),changePassword=q('#changePassword'),passwordInfo=q('#passwordInfo'),wifiSsid=q('#wifiSsid'),wifiPassword=q('#wifiPassword'),wifiInfo=q('#wifiInfo'),saveWifi=q('#saveWifi'),factoryReset=q('#factoryReset');let lastNetworks='',otaBusy=false,otaTransferred=false,wifiSsidEdited=false,lastStatus=null,availableRelease=null;
-const RELEASE_API='https://api.github.com/repos/winnme/steinel-mesh-gateway/releases/latest';
+const RELEASE_API='https://api.github.com/repos/winnme/lichtpfad/releases/latest';
 let releaseAssetPrefix='';
 const otaRestart=()=>{otaProgress.value=100;otaStatus.textContent='Upload received. The gateway is restarting and verifying the new firmware…';message.textContent='Firmware uploaded; waiting for startup verification';dot.className='dot'};
 const versionParts=value=>{const match=String(value).match(/^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-rc\.([1-9]\d*))?$/);if(!match||String(value).replace(/^v/,'').length>23)throw Error('Invalid firmware version');const parts=match.slice(1).map(part=>Number(part||0));if(parts.some(part=>part>65535))throw Error('Invalid firmware version');return parts};
@@ -689,7 +689,7 @@ async function gatewayBackup(file){
         records.push(...(await controlFetch(path+'?page='+page,{cache:'no-store'})).records);
       }
       const blob=new Blob([JSON.stringify({version:1,records,crc:archiveCRC(records)})],{type:'application/json'});
-      const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='steinel-gateway.json';a.click();
+      const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='lichtpfad-gateway.json';a.click();
       setTimeout(()=>URL.revokeObjectURL(a.href),30000);
     }else{
       if(file.size>300000)throw Error('Invalid backup');
@@ -1273,7 +1273,7 @@ q('#reportDownload').onclick=async()=>{
   }
   deviceReport.device.label_model=model.slice(0,64);
   const data=JSON.stringify(deviceReport,null,2),url=URL.createObjectURL(new Blob([data],{type:'application/json'}));
-  const link=document.createElement('a');link.href=url;link.download=`steinel-device-${meshAddress(deviceReport.device.product||0)}-report.json`;
+  const link=document.createElement('a');link.href=url;link.download=`lichtpfad-device-${meshAddress(deviceReport.device.product||0)}-report.json`;
   document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
   q('#reportDownload').disabled=false;
 };
@@ -1377,7 +1377,7 @@ q('#traceDownload').onclick=async()=>{
   }catch(error){trace.last_read_failed=true;trace.collection_stop_unconfirmed=!stopped;traceStatus(error.message)}
   finally{trace.running=false;traceSaving=false;q('#traceStart').disabled=false;q('#traceDownload').disabled=false}
   const url=URL.createObjectURL(new Blob([JSON.stringify(trace,null,2)],{type:'application/json'}));
-  const link=document.createElement('a');link.href=url;link.download='steinel-command-trace.json';
+  const link=document.createElement('a');link.href=url;link.download='lichtpfad-command-trace.json';
   document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
 window.addEventListener('beforeunload',event=>{if(commandTrace?.running){event.preventDefault();event.returnValue=''}});

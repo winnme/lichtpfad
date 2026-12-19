@@ -24,7 +24,7 @@ For SIG Light LC Setup use model 1310 and properties 43 through 60. Status width
 
 HTTP 202 indicates queue admission. HTTP 400 rejects malformed requests, 403 protects imported networks, 409 indicates missing evidence or conflicting state and 429 indicates a busy job or rate limit. The queue holds one job. Reads have a five-second admission interval and a ten-second queue deadline. Regular control runs first. Poll the matching job ID. A new accepted request replaces the last result.
 
-Local network creation requires action create and confirm CREATE_LOCAL_NETWORK. Provision and resume require the exact candidate or pending UUID as confirm. See [operating limits](../steinel_manager/README.md).
+Local network creation requires action create and confirm CREATE_LOCAL_NETWORK. Provision and resume require the exact candidate or pending UUID as confirm. See [operating limits](../lichtpfad_manager/README.md).
 
 ## Local enrollment and removal
 

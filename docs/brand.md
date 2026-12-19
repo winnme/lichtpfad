@@ -8,8 +8,8 @@ Das Signet zeigt einen Weg, der an einem leuchtenden Punkt endet. Die Form bleib
 
 | Element | Verwendung |
 |---|---|
-| [Signet als SVG](../steinel_manager/src/lichtpfad.svg) | App-Symbol und Navigation, quadratisch |
-| [Add-on-Symbol als PNG](../steinel_manager/icon.png) | Home Assistant, 128 × 128 Pixel mit transparenten Ecken |
+| [Signet als SVG](../lichtpfad_manager/src/lichtpfad.svg) | App-Symbol und Navigation, quadratisch |
+| [Add-on-Symbol als PNG](../lichtpfad_manager/icon.png) | Home Assistant, 128 × 128 Pixel mit transparenten Ecken |
 | [Banner als SVG](images/lichtpfad.svg) | Titelbild der vier Sprachfassungen |
 | Tiefes Petrol `#103B40` | Dunkle Flächen |
 | Tannengrün `#087566` | Signet und primäre Aktionen |

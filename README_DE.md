@@ -6,7 +6,7 @@
 
 Mit Lichtpfad steuerst du Leuchten und Sensoren aus Steinel Connect im eigenen Netz. Ein ESP32 verbindet dein Bluetooth Mesh mit dem Browser und auf Wunsch mit Home Assistant. Nach dem Import funktioniert die tägliche Steuerung lokal.
 
-[Demo ausprobieren](demo/README.md) · [Geräte prüfen](docs/DEVICE_COMPATIBILITY.md) · [Firmware herunterladen](https://github.com/winnme/steinel-mesh-gateway/releases/latest) · [Fehler melden](https://github.com/winnme/steinel-mesh-gateway/issues)
+[Demo ausprobieren](demo/README.md) · [Geräte prüfen](docs/DEVICE_COMPATIBILITY.md) · [Firmware herunterladen](https://github.com/winnme/lichtpfad/releases/latest) · [Fehler melden](https://github.com/winnme/lichtpfad/issues)
 
 ![Lichtpfad Gateway mit neun simulierten Geräten, Schaltern und Dimmern](docs/images/steinel-web-interface.png)
 
@@ -18,7 +18,9 @@ Starte mit Node.js 24 im Projektverzeichnis `node demo/serve.cjs`. Öffne die [l
 
 Du brauchst einen **ESP32-C3 oder ESP32-WROOM-32 mit 4 MB Flash**, ein USB-Datenkabel, 2,4-GHz-WLAN und Zugriff auf dein Steinel-Connect-Netz. Ein Gateway verwaltet ein Netz mit bis zu 16 importierten Geräten.
 
-1. Lade unter [Releases](https://github.com/winnme/steinel-mesh-gateway/releases/latest) die passende `-factory.bin` für dein Board. Installiere sie per USB über [ESPHome Web](https://web.esphome.io/). Fehlt das passende Abbild, kannst du die [Firmware selbst bauen](docs/guide.md).
+Du nutzt bereits eine ältere Version? Lies vor dem Update die [Anleitung zum Umstieg](docs/migration.md).
+
+1. Lade unter [Releases](https://github.com/winnme/lichtpfad/releases/latest) die passende `-factory.bin` für dein Board. Installiere sie per USB über [ESPHome Web](https://web.esphome.io/). Fehlt das passende Abbild, kannst du die [Firmware selbst bauen](docs/guide.md).
 2. Verbinde dich mit dem Zugangspunkt des Gateways über das Passwort `12345678` und wähle dein WLAN. Öffne die vom Router vergebene IP-Adresse. Melde dich mit `admin` und `12345678` an. Ändere das Passwort sofort unter **System → Administratorzugang**.
 3. Importiere unter **Mesh-Netzwerk** die aus der Steinel-App exportierte JSON-Datei oder melde dich bei der Steinel Cloud an. Bewahre die ursprüngliche Sicherung geschützt auf.
 4. Wähle unter **Geräte → Geräte auswählen** deine Geräte aus und bestätige den Neustart. Ein Klick auf den Gerätenamen öffnet Messwerte und Einstellungen.
@@ -32,11 +34,11 @@ Nutze dafür ein vertrauenswürdiges lokales Netz. HTTP und die ESPHome-API übe
 | Alle Leuchten der Einfahrt gemeinsam schalten | **Gruppen** im Lichtpfad Gateway |
 | Abendlicht speichern und bei Sonnenuntergang abrufen | **Szenen**, danach **Zeitpläne** |
 | Geräte in Home Assistant automatisieren | **ESPHome** mit der IP-Adresse des Gateways hinzufügen |
-| Mehrere Gateways verwalten und ihre Netze prüfen | [Lichtpfad Manager](steinel_manager/README.md), das optionale Home-Assistant-Add-on |
+| Mehrere Gateways verwalten und ihre Netze prüfen | [Lichtpfad Manager](lichtpfad_manager/README.md), das optionale Home-Assistant-Add-on |
 
 ## Entwicklungsstand
 
-Die Firmware **2.8.0** ist eine Entwicklungsversion. Die [Abnahme auf Hardware](docs/esp32-2.8.0.md) steht noch aus. Teste die Aufnahme neuer Geräte in einem separaten Netz. Weitere Details findest du in der [Mesh-API](docs/mesh-api-v2.md), der [Funktionsübersicht](docs/mesh-matrix.md) und im [Änderungsprotokoll](CHANGELOG.md).
+Die Firmware **2.9.0** ist eine Entwicklungsversion. Die [Abnahme auf Hardware](docs/esp32-2.9.0.md) steht noch aus. Teste die Aufnahme neuer Geräte in einem separaten Netz. Weitere Details findest du in der [Mesh-API](docs/mesh-api-v2.md), der [Funktionsübersicht](docs/mesh-matrix.md) und im [Änderungsprotokoll](CHANGELOG.md).
 
 ## Dank und Lizenz
 

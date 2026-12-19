@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-CONFIG="$ROOT_DIR/esphome/steinel-c3.yaml"
+CONFIG="$ROOT_DIR/esphome/lichtpfad-c3.yaml"
 FAIL=0
 IS_GIT_WORKTREE=0
 if git -C "$ROOT_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
@@ -44,8 +44,8 @@ for path in \
   "$ROOT_DIR/esphome/components/steinel_mesh/steinel_page.html" \
   "$ROOT_DIR/esphome/components/steinel_mesh/steinel_page.h" \
   "$ROOT_DIR/scripts/10_prepare_release.sh" \
-  "$ROOT_DIR/home-assistant/steinel-nightmatiq-package.yaml" \
-  "$ROOT_DIR/home-assistant/steinel-nightmatiq-popup.js" \
+  "$ROOT_DIR/home-assistant/lichtpfad-package.yaml" \
+  "$ROOT_DIR/home-assistant/lichtpfad-popup.js" \
   "$ROOT_DIR/docs/images/esp32-c3-super-mini.jpg" \
   "$ROOT_DIR/docs/images/steinel-web-interface.png" \
   "$ROOT_DIR/docs/images/home-assistant-device.png" \
@@ -58,8 +58,8 @@ for path in \
 done
 
 for marker in \
-  'project_version: "2.8.0"' \
-  '## 2.8.0'; do
+  'project_version: "2.9.0"' \
+  '## 2.9.0'; do
   if grep -Fq "$marker" "$CONFIG" "$ROOT_DIR/CHANGELOG.md"; then
     ok "release marker: $marker"
   else
@@ -199,7 +199,7 @@ for marker in (
 header_source = (root / "esphome/components/steinel_mesh/steinel_mesh.h").read_text(encoding="utf-8")
 web_source = (root / "esphome/components/steinel_mesh/steinel_web.cpp").read_text(encoding="utf-8")
 component_source = (root / "esphome/components/steinel_mesh/__init__.py").read_text(encoding="utf-8")
-config_source = (root / "esphome/steinel-c3.yaml").read_text(encoding="utf-8")
+config_source = (root / "esphome/lichtpfad-c3.yaml").read_text(encoding="utf-8")
 page_source = original
 for source, marker in (
     (header_source, "ADDRESS_POOL_TARGET_SIZE = 2048"),
@@ -229,7 +229,7 @@ for source, marker in (
     (mesh, "rssi_sensor_->publish_state"),
     (component_source, 'CONF_RSSI_SENSOR_ID = "rssi_sensor_id"'),
     (component_source, "var.set_rssi_sensor(rssi)"),
-    (config_source, 'friendly_name: "Steinel Mesh Gateway"'),
+    (config_source, 'friendly_name: "Lichtpfad Gateway"'),
     (config_source, "rssi_sensor_id: steinel_rssi"),
     (config_source, 'name: "Mesh Signal Strength"'),
     (config_source, "device_class: signal_strength"),

@@ -384,7 +384,7 @@ onMounted(() => load(0));
         </button>
         <template v-if="section === 9">
           <a
-            download="profiles.json"
+            download="lichtpfad-profiles.json"
             :href="
               'data:application/json,' +
               encodeURIComponent(JSON.stringify(config))

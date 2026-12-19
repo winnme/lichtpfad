@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
-[[ $# -eq 1 ]] || { echo "Usage: $0 IP_OR_HOSTNAME"; exit 1; }
+[[ $# -eq 1 || $# -eq 2 ]] || { echo "Usage: $0 IP_OR_HOSTNAME [c3|wroom-32]"; exit 1; }
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source=lib.sh
 source "$ROOT_DIR/scripts/lib.sh"
 TARGET="$1"
+select_lichtpfad_board "${2-c3}"
 ESPHOME_BIN="$(find_esphome)"
 
 cd "$ROOT_DIR/esphome"
-"$ESPHOME_BIN" clean steinel-c3.yaml
-"$ESPHOME_BIN" compile steinel-c3.yaml
+"$ESPHOME_BIN" clean "$BOARD_CONFIG"
+"$ESPHOME_BIN" compile "$BOARD_CONFIG"
 
-FIRMWARE="$(find .esphome/build -type f -name firmware.ota.bin -print -quit)"
+FIRMWARE="$BUILD_DIR/firmware.ota.bin"
 [[ -n "$FIRMWARE" && -f "$FIRMWARE" ]] || {
   echo 'Compiled firmware.ota.bin was not found.' >&2
   exit 1

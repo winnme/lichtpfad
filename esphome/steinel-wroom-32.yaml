@@ -1,14 +1,8 @@
+# Existing installations can keep their ESPHome identity during migration.
 packages:
-  gateway: !include steinel-c3.yaml
-
+  gateway: !include lichtpfad-wroom-32.yaml
 substitutions:
-  device_description: "Standalone multi-device Steinel Bluetooth Mesh gateway for ESP32-WROOM-32"
-
+  name: "nightmatiq-gateway"
+  project_name: "winnme.steinel_mesh_gateway"
 esphome:
   build_path: build/steinel-wroom-32
-
-esp32:
-  variant: esp32
-
-logger:
-  hardware_uart: UART0

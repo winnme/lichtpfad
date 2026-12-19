@@ -7,7 +7,7 @@ import jinja2
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-package = yaml.safe_load((ROOT / "home-assistant/steinel-nightmatiq-package.yaml").read_text())
+package = yaml.safe_load((ROOT / "home-assistant/lichtpfad-package.yaml").read_text())
 templates = package["template"][0]["sensor"]
 legacy_mode = "select.steinel_nightmatiq_plus_nightmatiq_mode"
 legacy_output = "binary_sensor.steinel_nightmatiq_plus_nightmatiq_actual_light_output"
@@ -85,11 +85,12 @@ check("włączony · Auto", "on · Auto", "mdi:lightbulb", True)
 attributes.clear()
 check("wyłączony", "off", "mdi:lightbulb-outline", False)
 device_models["second"] = "ar01v3_esp_rc01_gateway"
-device_models["nightmatiq-2"] = "steinel_mesh_gateway"
-attributes.clear()
-check("włączony · Auto", "on · Auto", "mdi:lightbulb", True)
+for model in ("lichtpfad", "steinel_mesh_gateway", "steinel_nightmatiq_gateway"):
+    device_models["nightmatiq-2"] = model
+    attributes.clear()
+    check("włączony · Auto", "on · Auto", "mdi:lightbulb", True)
 
-popup = (ROOT / "home-assistant/steinel-nightmatiq-popup.js").read_text()
+popup = (ROOT / "home-assistant/lichtpfad-popup.js").read_text()
 start = popup.index("  const LEGACY_ENTITIES")
 end = popup.index("  const ENTITIES", start)
 script = "const assert=require('node:assert/strict'); const window={};\n" + popup[start:end]
@@ -116,6 +117,9 @@ hass.entities['select.second_mode']={device_id:'second'};
 hass.entities['binary_sensor.second_output']={device_id:'second'};
 resolvedDevice=null;resolvedEntities=null;
 hass.devices={garden:{model:'steinel_mesh_gateway'},second:{model:'ar01v3_esp_rc01_gateway'}};
+assert.equal(resolveEntities(hass).mode,'select.garden_mode');
+hass.devices.garden.model='lichtpfad';
+resolvedDevice=null;resolvedEntities=null;
 assert.equal(resolveEntities(hass).mode,'select.garden_mode');
 delete hass.devices;
 hass.states['select.garden_mode'].state='unavailable';

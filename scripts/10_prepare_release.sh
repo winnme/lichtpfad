@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source=lib.sh
 source "$ROOT_DIR/scripts/lib.sh"
-CONFIG="$ROOT_DIR/esphome/steinel-c3.yaml"
+CONFIG="$ROOT_DIR/esphome/lichtpfad-c3.yaml"
 ESPHOME_BIN="$(find_esphome)"
 [[ $# -le 1 ]] || { echo 'Usage: 10_prepare_release.sh [version]' >&2; exit 1; }
 DEFAULT_VERSION="$(sed -n 's/^[[:space:]]*project_version:[[:space:]]*"\([^"]*\)"/\1/p' "$CONFIG")"
@@ -20,16 +20,15 @@ bash "$ROOT_DIR/scripts/00_self_test.sh"
 RELEASE_DIR="$ROOT_DIR/output/v$VERSION"
 mkdir -p "$RELEASE_DIR"
 files=()
-for board in steinel-c3 steinel-wroom-32; do
-  if [[ "$board" == steinel-c3 ]]; then
-    BUILD_DIR=".esphome/build/nightmatiq-gateway/build"
-    BASE_NAME="steinel-mesh-esp32-c3-gateway-v$VERSION"
+for board in c3 wroom-32; do
+  select_lichtpfad_board "$board"
+  if [[ "$board" == c3 ]]; then
+    BASE_NAME="lichtpfad-esp32-c3-gateway-v$VERSION"
   else
-    BUILD_DIR=".esphome/build/steinel-wroom-32/build"
-    BASE_NAME="steinel-mesh-esp32-wroom-32-gateway-v$VERSION"
+    BASE_NAME="lichtpfad-esp32-wroom-32-gateway-v$VERSION"
   fi
-  env -u IDF_PATH -u IDF_TOOLS_PATH -u IDF_PYTHON_ENV_PATH "$ESPHOME_BIN" -s project_version "$VERSION" clean "$board.yaml"
-  env -u IDF_PATH -u IDF_TOOLS_PATH -u IDF_PYTHON_ENV_PATH "$ESPHOME_BIN" -s project_version "$VERSION" compile "$board.yaml"
+  env -u IDF_PATH -u IDF_TOOLS_PATH -u IDF_PYTHON_ENV_PATH "$ESPHOME_BIN" -s project_version "$VERSION" clean "$BOARD_CONFIG"
+  env -u IDF_PATH -u IDF_TOOLS_PATH -u IDF_PYTHON_ENV_PATH "$ESPHOME_BIN" -s project_version "$VERSION" compile "$BOARD_CONFIG"
   cp "$BUILD_DIR/firmware.factory.bin" "$RELEASE_DIR/$BASE_NAME-factory.bin"
   cp "$BUILD_DIR/firmware.ota.bin" "$RELEASE_DIR/$BASE_NAME-ota.bin"
   files+=("$BASE_NAME-factory.bin" "$BASE_NAME-ota.bin")

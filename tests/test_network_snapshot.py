@@ -66,6 +66,16 @@ class Snapshot(unittest.TestCase):
             self.assertEqual(s.fingerprint("ESP32", read), digest)
             with self.assertRaises(ValueError):
                 s.fingerprint("ESP32-C3", read)
+            for project in (b"lichtpfad-gateway", b"unrelated"):
+                image[80:112] = project.ljust(32, b"\0")
+                image[128:160] = s.hashlib.sha256(image[:128]).digest()
+                if project == b"unrelated":
+                    with self.assertRaises(ValueError):
+                        s.fingerprint("ESP32", read)
+                else:
+                    self.assertEqual(s.fingerprint("ESP32", read), image[128:160])
+            image[80:112] = b"nightmatiq-gateway".ljust(32, b"\0")
+            image[128:160] = digest
             image[112] ^= 1
             with self.assertRaises(ValueError):
                 s.fingerprint("ESP32", read)

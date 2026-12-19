@@ -92,7 +92,7 @@ const demoScript = `<script>
   window.fetch = (input, options) => {
     const url = new URL(typeof input === 'string' ? input : input.url, location.href);
     if (url.origin !== location.origin) {
-      if (url.href === 'https://api.github.com/repos/winnme/steinel-mesh-gateway/releases/latest')
+      if (url.href === 'https://api.github.com/repos/winnme/lichtpfad/releases/latest')
         return realFetch('/demo/release', {cache: 'no-store'});
       return Promise.reject(Error('External connections are disabled in this local demo.'));
     }

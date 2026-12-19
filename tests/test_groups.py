@@ -9,7 +9,7 @@ component = Path(__file__).resolve().parents[1] / "esphome/components/steinel_me
 source = (component / "steinel_groups.cpp").read_text()
 backup = (component / "steinel_backup.cpp").read_text()
 schedules = (component / "steinel_schedules.cpp").read_text()
-yaml = (component.parents[1] / "steinel-c3.yaml").read_text()
+yaml = (component.parents[1] / "lichtpfad-c3.yaml").read_text()
 for i in range(16):
     assert f"recall_scene({i});" in yaml
 for entity in ("garage_light", "garage_mode", "garage_sync", "garage_motion", "garage_valid",
