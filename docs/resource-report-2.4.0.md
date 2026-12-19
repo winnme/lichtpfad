@@ -34,6 +34,19 @@ The local checks used `make check`, `make build size-report` and the documentati
 - The L840 installation simulation records a conditional match against captured traffic. In 96 of 2,400 simulated cases at least one lamp missed a command. An earlier 2.3.0-era run recorded the same count and conditional match. All model assertions passed. The simulation cannot establish radio reliability on a physical installation.
 - Gitleaks found no secrets in history or the current source tree. The locked npm development dependencies passed audit. A separate pip-audit scan reported 84 distinct package/advisory pairs in the isolated build environment after updating pip. ESPHome pins cryptography 49.0.0, filelock 3.29.0 and Pillow 12.3.0. PlatformIO constrains Starlette to a range that includes the installed 0.52.1. The suggested fixes exceed those constraints. Keep these tools isolated and recheck when upgrading ESPHome. These findings concern host dependencies. They do not determine the firmware's vulnerability status.
 
-## Hardware acceptance pending
+## WROOM installation on 2026-12-19
 
-After separate installation approval, stress both targets with simultaneous Mesh and browser traffic and repeated backups for 24 hours. Check the existing `httpStackFreeMin` against the 1,024-byte target. The only previous hardware reading was 344 bytes on WROOM. Monitor `heap`, `heapFreeMin`, `largest`, `fragmentationPct`, `allocationFailures`, `loopStackFreeMin`, `cloudStackFreeMin`, `nvsFree` and `nvsUsed` at `/api/health`. Stack and heap values use bytes. Loop samples are taken every five seconds. The cloud field records the last completed cloud or local import worker and starts at zero. Verify reconnection, schedules, radio traffic and reset reasons. No live migration or deployment was performed.
+The WROOM gateway confirmed its OTA boot into 2.4.0 (commit `f05822a`). All 61 native API object IDs and keys matched the pre-update snapshot. The authenticated web page matched the embedded build. Anonymous group requests returned HTTP 401. Group and scene definitions and schedules were unchanged.
+
+| Runtime measurement | Before update | After 533 seconds |
+|---|---:|---:|
+| Minimum free HTTP stack | 344 B | 1,268 B |
+| Free internal heap | 74,088 B | 77,028 B |
+| Largest free block | 65,536 B | 73,728 B |
+| Heap fragmentation | 12% | 5% |
+
+The HTTP stack reserve exceeded the 1,024-byte target during this short check. The two samples cover different uptimes. The gateway reported zero allocation failures and 124 Mesh timeouts after the update. Signal strength reached −99 dBm. After repeated reads, both lamps reported the same firmware (1.9.0), threshold (20 lux) and run time (120 seconds) as before installation.
+
+## Remaining hardware checks
+
+The C3 installation and the 24-hour load test on both boards remain pending. Exercise simultaneous Mesh and browser traffic with repeated backups and check that `httpStackFreeMin` stays at or above 1,024 bytes. Monitor `heap`, `heapFreeMin`, `largest`, `fragmentationPct`, `allocationFailures`, `loopStackFreeMin`, `cloudStackFreeMin`, `nvsFree` and `nvsUsed` at `/api/health`. Stack and heap values use bytes. Loop samples are taken every five seconds. The cloud field records the last completed cloud or local import worker and starts at zero. Verify reconnection, schedules, radio traffic and reset reasons.
