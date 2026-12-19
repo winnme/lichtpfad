@@ -27,6 +27,7 @@
 #include "esp_ble_mesh_time_scene_model_api.h"
 #include "esp_http_client.h"
 #include "mesh_protocol.h"
+#include "group_protocol.h"
 
 namespace esphome {
 namespace steinel_mesh {
@@ -76,6 +77,11 @@ class SteinelMesh final : public PollingComponent, public AsyncWebHandler {
   bool isRequestHandlerTrivial() const override { return false; }
   void handleBody(AsyncWebServerRequest *request, uint8_t *data, size_t len,
                   size_t index, size_t total) override;
+  struct GarageState { int output{-1},motion{-1},mode{-1}; bool valid{}; const char *sync{"Unknown"}; };
+  GarageState garage_state();
+  bool garage_mode(int mode);
+  bool recall_scene(uint8_t slot);
+  std::string scene_status(bool result);
   enum class NodeCommand : uint8_t { ONOFF, BRIGHTNESS, AUTO, THRESHOLD, RUN_TIME, MODE };
   bool queue_node_command(uint16_t address, NodeCommand command, uint32_t value);
 
@@ -236,6 +242,7 @@ class SteinelMesh final : public PollingComponent, public AsyncWebHandler {
   enum class AccessOperation : uint8_t {
     NONE,
     NODE,
+    GROUP,
     SENSOR_GET,
     REVISION_CATALOG_GET,
     THRESHOLD_GET,
@@ -315,6 +322,24 @@ class SteinelMesh final : public PollingComponent, public AsyncWebHandler {
     std::array<Entry, protocol::MAX_NODES> entries{};
   };
   static constexpr uint8_t NODE_QUEUE_SIZE = 16;
+  groups::Job editor_;
+  std::string preview_;
+  uint32_t token_{};
+  std::array<groups::Group,16> groups_{};
+  std::array<groups::Scene,33> scenes_{};
+  std::string last_recall_{"—"};
+  template<class T> bool record_(uint32_t key,T &value,bool save);
+  bool backup_(uint16_t address,int node,groups::Step step,groups::Backup &backup,bool save);
+  bool group_mode_(int mode);
+  bool run_scene_(uint8_t slot,groups::Action action,uint16_t targets);
+  void load_group_();
+  bool scan_group_();
+  void finish_editor_();
+  void advance_target_();
+  bool advance_group_(uint32_t now);
+  void group_done_(bool ok,bool timeout=false);
+  bool group_reply_(esp_ble_mesh_client_common_param_t *p, int family, const void *value,bool timeout);
+  void handle_groups_(AsyncWebServerRequest *request,bool scenes=false);
   ESPPreferenceObject catalog_preference_;
   ESPPreferenceObject import_guard_preference_;
   ESPPreferenceObject functions_preference_;

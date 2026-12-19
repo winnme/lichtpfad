@@ -41,6 +41,7 @@ class SteinelMesh {
   bool load_auto_update_() { return update_pending; }
   bool load_config_() { return has_config; }
   bool load_catalog_() { return catalog_valid_; }
+  void load_group_() {}
   void load_advertised_identity_() {}
   void load_retired_address_() {}
   void load_address_policy_() {}

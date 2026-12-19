@@ -954,6 +954,7 @@ void SteinelMesh::setup() {
   if (has_config) {
     this->load_device_key_();
     this->load_catalog_();
+    this->load_group_();
     if (!this->catalog_valid_ && (this->config_.flags & FLAG_DEVICE_CATALOG) && !auto_update_pending) {
       this->mesh_mode_enabled_ = false;
       this->set_status_("Stored device catalog is invalid. Import the network again.");
@@ -1312,6 +1313,9 @@ void SteinelMesh::config_callback(esp_ble_mesh_cfg_client_cb_event_t event,
   SteinelMesh *self = SteinelMesh::instance_;
   if (self == nullptr || param == nullptr)
     return;
+  if (self->access_operation_.load() == AccessOperation::GROUP &&
+      self->group_reply_(param->params, 0, &param->status_cb,
+                         param->error_code != 0 || event == ESP_BLE_MESH_CFG_CLIENT_TIMEOUT_EVT)) return;
   if (self->node_composition_event_(event, param)) return;
 
   self->composition_last_event_.store(static_cast<int32_t>(event));
@@ -1847,6 +1851,9 @@ void SteinelMesh::generic_callback(esp_ble_mesh_generic_client_cb_event_t event,
   SteinelMesh *self = SteinelMesh::instance_;
   if (self == nullptr || param == nullptr || param->params == nullptr)
     return;
+  if (self->access_operation_.load() == AccessOperation::GROUP &&
+      self->group_reply_(param->params, 1, &param->status_cb,
+                         param->error_code != 0 || event == ESP_BLE_MESH_GENERIC_CLIENT_TIMEOUT_EVT)) return;
   if (self->node_generic_event_(event, param)) return;
   if (!self->legacy_profile_ || param->params->ctx.addr != self->config_.onoff_address) return;
   if (event == ESP_BLE_MESH_GENERIC_CLIENT_TIMEOUT_EVT) {
@@ -1874,6 +1881,9 @@ void SteinelMesh::sensor_callback(esp_ble_mesh_sensor_client_cb_event_t event,
   SteinelMesh *self = SteinelMesh::instance_;
   if (self == nullptr || param == nullptr || param->params == nullptr)
     return;
+  if (self->access_operation_.load() == AccessOperation::GROUP &&
+      self->group_reply_(param->params, 2, &param->status_cb,
+                         param->error_code != 0 || event == ESP_BLE_MESH_SENSOR_CLIENT_TIMEOUT_EVT)) return;
   if (self->node_sensor_event_(event, param)) return;
   if (!self->legacy_profile_ || param->params->ctx.addr != self->config_.sensor_address) return;
   if (event == ESP_BLE_MESH_SENSOR_CLIENT_TIMEOUT_EVT) {
@@ -1956,6 +1966,9 @@ void SteinelMesh::light_callback(esp_ble_mesh_light_client_cb_event_t event,
   SteinelMesh *self = SteinelMesh::instance_;
   if (self == nullptr || param == nullptr || param->params == nullptr)
     return;
+  if (self->access_operation_.load() == AccessOperation::GROUP &&
+      self->group_reply_(param->params, 3, &param->status_cb,
+                         param->error_code != 0 || event == ESP_BLE_MESH_LIGHT_CLIENT_TIMEOUT_EVT)) return;
   if (self->node_light_event_(event, param)) return;
   if (!self->legacy_profile_ || param->params->ctx.addr != self->config_.lc_address) return;
   if (event == ESP_BLE_MESH_LIGHT_CLIENT_TIMEOUT_EVT) {
@@ -2018,6 +2031,9 @@ void SteinelMesh::scene_callback(esp_ble_mesh_time_scene_client_cb_event_t event
   SteinelMesh *self = SteinelMesh::instance_;
   if (self == nullptr || param == nullptr || param->params == nullptr)
     return;
+  if (self->access_operation_.load() == AccessOperation::GROUP &&
+      self->group_reply_(param->params, 4, &param->status_cb,
+                         param->error_code != 0 || event == ESP_BLE_MESH_TIME_SCENE_CLIENT_TIMEOUT_EVT)) return;
   if (self->node_scene_event_(event, param)) return;
   if (!self->legacy_profile_ || param->params->ctx.addr != self->config_.onoff_address) return;
   if (event == ESP_BLE_MESH_TIME_SCENE_CLIENT_TIMEOUT_EVT) {
@@ -2278,7 +2294,7 @@ void SteinelMesh::loop() {
   }
   this->expire_access_operation_(now);
   this->expire_diagnostic_groups_(now);
-  this->advance_nodes_(now);
+  if (!this->advance_group_(now)) this->advance_nodes_(now);
   this->update_radio_coexistence_();
   this->advance_address_recovery_(now);
   if (!this->legacy_profile_) return;
