@@ -1520,43 +1520,56 @@ bool SteinelMesh::canHandle(AsyncWebServerRequest *request) const {
           url == "/steinel/node" || url == "/steinel/import" || url == "/steinel/diagnostics" || url == "/api/state-trace");
 }
 
+// Keep JSON temporaries off the common dispatcher stack. The HTTP task also
+// runs digest authentication, NVS and response formatting on the same stack.
+void SteinelMesh::handle_metrics_(AsyncWebServerRequest *request, int metric) {
+  std::unique_lock<std::mutex> lock(node_mutex_);
+  auto &j = editor_;
+  std::string out;
+  char buffer[96];
+  auto append = [&](const char *format, auto... args) {
+    snprintf(buffer, sizeof(buffer), format, args...);
+    out += buffer;
+  };
+  append("{\"uptimeMs\":%lu", (unsigned long) millis());
+  if (metric == 0) {
+    const auto caps = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
+    unsigned free = heap_caps_get_free_size(caps), largest = heap_caps_get_largest_free_block(caps);
+    append(",\"heap\":%u,\"largest\":%u,\"fragmentationPct\":%u", free, largest,
+           free ? 100 - largest * 100 / free : 0);
+    append(",\"queue\":%u,\"capacity\":%u,\"timeouts\":%lu", unsigned(node_queue_count_),
+           unsigned(NODE_QUEUE_SIZE), (unsigned long) mesh_timeouts_.load());
+    append(",\"httpStackFreeMin\":%u,\"resetReason\":%d", unsigned(uxTaskGetStackHighWaterMark(nullptr)),
+           int(esp_reset_reason()));
+  } else if (metric == 1) {
+    out += ",\"events\":[";
+    for (size_t i = std::min<size_t>(j.events, j.history.size()); i; --i) {
+      auto &e = j.history[(j.events-i) % j.history.size()];
+      append("[%lu,%d,%d,%d]%s", (unsigned long)e.at, e.node, e.step, e.result, i == 1 ? "" : ",");
+    }
+    out += "]";
+  } else {
+    append(",\"busy\":%d,\"side\":%d,\"step\":%d,\"failed\":%d,\"results\":[",
+           int(j.busy()), j.side, int(j.step), int(j.failed));
+    for (auto &m : j.members) {
+      if (out.back() != '[') out += ",";
+      append("[%d,%d]",m.node,m.result);
+    }
+    out += "]";
+  }
+  out += "}";
+  lock.unlock();
+  send_json_(request, 200, out);
+}
+
 void SteinelMesh::handleRequest(AsyncWebServerRequest *request) {
   if (!this->authenticate_(request)) return;
   char url_buffer[AsyncWebServerRequest::URL_BUF_SIZE];
   const StringRef url = request->url_to(url_buffer);
   if (url == "/" || url == "/steinel") return this->handle_index_(request);
-  if (url == "/api/health" || url == "/api/events" || url == "/api/operations") {
-    using std::to_string;
-    std::unique_lock<std::mutex> lock(node_mutex_);
-    auto& j = editor_;
-    std::string out = "{\"uptimeMs\":" + to_string(millis());
-    if (url == "/api/health") {
-      const auto caps = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
-      auto free = heap_caps_get_free_size(caps), largest = heap_caps_get_largest_free_block(caps);
-      out += ",\"heap\":" + to_string(free) + ",\"largest\":" + to_string(largest) +
-          ",\"fragmentationPct\":" + to_string(free ? 100 - largest * 100 / free : 0) +
-          ",\"queue\":" + to_string(node_queue_count_) + ",\"capacity\":" + to_string(NODE_QUEUE_SIZE) +
-          ",\"timeouts\":" + to_string(mesh_timeouts_.load());
-    } else if (url == "/api/events") {
-      out += ",\"events\":[";
-      for (size_t i = std::min<size_t>(j.events, j.history.size()); i; --i) {
-        auto& e = j.history[(j.events-i) % j.history.size()];
-        out += "[" + to_string(e.at) + "," + to_string(e.node) + "," + to_string(e.step) +
-               "," + to_string(e.result) + "]" + (i == 1 ? "" : ",");
-      }
-      out += "]";
-    } else {
-      out += ",\"busy\":" + to_string(j.busy()) + ",\"side\":" + to_string(j.side) +
-          ",\"step\":" + to_string(j.step) + ",\"failed\":" + to_string(j.failed) + ",\"results\":[";
-      for (auto& m : j.members) {
-        if (out.back() != '[') out += ",";
-        out += "[" + to_string(m.node) + "," + to_string(m.result) + "]";
-      }
-      out += "]";
-    }
-    lock.unlock();
-    return send_json_(request, 200, out + "}");
-  }
+  if (url == "/api/health") return handle_metrics_(request, 0);
+  if (url == "/api/events") return handle_metrics_(request, 1);
+  if (url == "/api/operations") return handle_metrics_(request, 2);
   if (url == "/api/backup") return handle_backup_(request);
   if (url == "/api/schedules") return handle_schedules_(request);
   if (url == "/api/scenes") return this->handle_groups_(request, true);

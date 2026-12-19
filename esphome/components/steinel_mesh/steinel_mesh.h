@@ -333,6 +333,7 @@ class SteinelMesh final : public PollingComponent, public AsyncWebHandler {
   uint32_t last_minute_{}, tick_{};
   bool waiting_schedule_{};
   void schedules_tick_(uint32_t now);
+  void handle_metrics_(AsyncWebServerRequest *request, int metric);
   void handle_backup_(AsyncWebServerRequest *request);
   void handle_schedules_(AsyncWebServerRequest *request);
   struct GroupEntities;
