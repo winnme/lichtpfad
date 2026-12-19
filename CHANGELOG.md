@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented in this file.
 
+## 2.2.0 - 2026-12-19
+
+- Manage up to 16 groups with per-device roles, adoption, local removal and reversible Mesh changes.
+- Add protected scene registers, verified storage, recall and deletion, stable ESPHome buttons and result sensors.
+- Migrate 2.1 group backups and add four-language previews, device results and targeted retries.
+
+## 2.1.0 - 2026-12-19
+
+- Compare imported and live Mesh models, scene registers, automation and group membership.
+- Add confirmed Garage group commands, six Home Assistant entities and reversible sensor publication and subscription changes.
+
 ## 2.0.2 - 2026-11-16
 
 - Dispatch unacknowledged controls while a state GET is awaiting a reply, with independent read and write completions and bounded send spacing.
