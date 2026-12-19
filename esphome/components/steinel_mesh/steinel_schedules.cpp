@@ -45,7 +45,13 @@ std::string SteinelMesh::schedule_status() {
     enabled += schedules_[i].enabled;
     if (due_[i] && (!next || next > due_[i])) next = due_[i];
   }
-  return std::to_string(enabled) + " / 32 · " + (synced_.load() ? std::to_string(next) : "SNTP ?");
+  std::string status = std::to_string(enabled) + " / 32 · ";
+  if (!synced_.load()) return status + "SNTP ?";
+  tm local{};
+  if (!next || !local_clock(next, local)) return status + "—";
+  char stamp[24]{};
+  strftime(stamp, sizeof(stamp), "%Y-%m-%d %H:%M", &local);
+  return status + stamp;
 }
 
 void SteinelMesh::schedules_tick_(uint32_t now) {
@@ -55,14 +61,20 @@ void SteinelMesh::schedules_tick_(uint32_t now) {
   if (epoch < 1704067200) return;
   uint32_t minute = epoch / 60;
   std::unique_lock<std::mutex> lock(node_mutex_);
-  if (last_minute_ == minute) return;
+  if (last_minute_ == minute && !waiting_schedule_) return;
+  waiting_schedule_ = false;
   // First valid tick only arms future events, including after a reboot.
   bool armed = last_minute_ != 0;
   last_minute_ = minute;
   for (int i = 0; i < 32; ++i) {
     auto& s = schedules_[i];
-    if (!s.enabled || !s.valid() || (!s.kind && s.slot>=catalog_.count)) continue;
+    if (!s.enabled || !s.valid() || (!s.kind && s.slot >= catalog_.count)) continue;
     if (armed && due_[i] / 60 == minute && due_[i] > s.last) {
+      // Serialize simultaneous group and scene jobs inside their scheduled minute.
+      if (s.kind && editor_.busy() && epoch % 60 < 59) {
+        waiting_schedule_ = true;
+        continue;
+      }
       auto entry = s;
       entry.last = due_[i];
       entry.result = -1;

@@ -331,6 +331,7 @@ class SteinelMesh final : public PollingComponent, public AsyncWebHandler {
   std::array<Schedule,32> schedules_{};
   std::array<uint32_t,32> due_{};
   uint32_t last_minute_{}, tick_{};
+  bool waiting_schedule_{};
   void schedules_tick_(uint32_t now);
   void handle_backup_(AsyncWebServerRequest *request);
   void handle_schedules_(AsyncWebServerRequest *request);

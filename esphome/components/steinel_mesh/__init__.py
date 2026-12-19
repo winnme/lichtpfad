@@ -73,7 +73,7 @@ async def to_code(config):
     cg.add_define("USE_DEVICES")
     cg.add_define("ESPHOME_DEVICE_COUNT", 32)
     install_build_hook()
-    for platform, count in {"number": 64, "sensor": 16, "binary_sensor": 96,
+    for platform, count in {"switch": 16, "number": 64, "sensor": 16, "binary_sensor": 96,
                             "text_sensor": 128, "select": 48}.items():
         CORE.platform_counts[platform] += count
     cg.add_define("STEINEL_LUX_FIELDS", register_device_class("illuminance") |

@@ -10,6 +10,11 @@ template <class T>
 struct Attached : T {
   void attach(Device* device) { this->set_device_(device); }
 };
+struct PowerControl : Attached<switch_::Switch> {
+  SteinelMesh* gateway{};
+  uint8_t slot{};
+  void write_state(bool on) override { gateway->group_control(slot, on ? 1 : 2, 0); }
+};
 struct ModeControl : Attached<select::Select> {
   SteinelMesh* gateway{};
   uint8_t slot{};
@@ -29,6 +34,7 @@ using Flag = Attached<binary_sensor::BinarySensor>;
 }  // namespace
 struct SteinelMesh::GroupEntities {
   Device device;
+  PowerControl* power{};
   ModeControl* mode{};
   LevelControl* level{};
   Flag reachable, valid;
@@ -67,6 +73,11 @@ void SteinelMesh::setup_group_entities_() {
       flag(*e->motion, "Motion", STEINEL_MOTION_FIELDS);
     }
     if (mode) {
+      auto* p = e->power = new PowerControl{};
+      p->gateway = this;
+      p->slot = slot;
+      p->attach(&e->device);
+      App.register_switch(p, "Light", fnv1_hash("Light"), 0);
       auto* m = e->mode = new ModeControl{};
       m->gateway = this;
       m->slot = slot;
@@ -103,7 +114,7 @@ void SteinelMesh::publish_groups_(uint32_t now) {
     if (!e) continue;
     auto& g = groups_[slot];
     bool available = g.address != 0, valid = available, motion = false, unknown = false;
-    int mode = -2, level = -2;
+    int mode = -2, level = -2, output = -2;
     for (int i = 0; i < catalog_.count; ++i) {
       auto role = g.roles[i];
       if (!role) continue;
@@ -126,6 +137,7 @@ void SteinelMesh::publish_groups_(uint32_t now) {
         valid &=
             m.on_sub.has(g.address) &&
             (protocol::element_with(catalog_.nodes[i], protocol::LIGHTNESS) < 0 || m.dim_sub.has(g.address));
+        output = output == -2 || output == s.on ? s.on : -1;
         int v = s.automatic == 1 && m.om == 1 ? 0 : s.automatic == 0 && s.on >= 0 ? s.on ? 1 : 2 : -1;
         mode = mode == -2 || mode == v ? v : -1;
         int b = s.brightness_known ? s.brightness : -1;
@@ -140,13 +152,23 @@ void SteinelMesh::publish_groups_(uint32_t now) {
       else
         e->motion->publish_state(motion);
     }
+    if (e->power) {
+      if (available && valid && output >= 0)
+        e->power->publish_state(output);
+      else
+        e->power->set_has_state(false);
+    }
     if (e->mode) {
-      if (available && mode >= 0)
+      if (available && valid && mode >= 0)
         e->mode->publish_state(mode == 0 ? "Auto" : mode == 1 ? "Always On" : "Always Off");
       else
         e->mode->set_has_state(false);
     }
-    if (e->level) e->level->publish_state(available && level >= 0 ? level / 655.35f : NAN);
+    if (e->level) {
+      float percent = available && valid && level >= 0 ? level / 655.35f : NAN;
+      if (percent != e->level->state && !(std::isnan(percent) && std::isnan(e->level->state)))
+        e->level->publish_state(percent);
+    }
     const char* status = !available                                           ? "Offline"
                          : !valid                                             ? "Configuration"
                          : j.busy()                                           ? "Pending"
