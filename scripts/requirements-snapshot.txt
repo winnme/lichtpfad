@@ -1,0 +1,2 @@
+cryptography==51.0.1
+esptool==5.3.1

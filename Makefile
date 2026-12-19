@@ -1,7 +1,7 @@
 ESPHOME ?= esphome
 .PHONY: help lint test check build size-report
 help:
-	@echo 'make lint | test | check | build | size-report | manager-check | manager-audit (ESPHome 2026.7.3, Node 24, npm ci in tests/)'
+	@echo 'make lint | test | check | build | size-report | manager-check | manager-audit (ESPHome 2026.12.1, Node 24, npm ci in tests/)'
 lint:
 	ESPHOME="$(ESPHOME)" scripts/03_validate_all.sh
 	$(ESPHOME) config esphome/steinel-wroom-32.yaml
@@ -15,6 +15,7 @@ build:
 	$(ESPHOME) compile esphome/steinel-wroom-32.yaml
 
 size-report: build
+	python3 tests/test_cloud_discovery.py
 	python3 scripts/size_report.py
 
 .PHONY: manager-check manager-audit

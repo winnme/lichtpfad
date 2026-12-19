@@ -6,6 +6,7 @@
     "busy": false,
     "message": "Mesh client ready; polling selected devices",
     "gateway_version": "2.0.2",
+    "release_asset_prefix": "steinel-mesh-esp32-c3-gateway-v",
     "runtime_mode": "Bluetooth Mesh",
     "network": "Home",
     "local_address": "146C",

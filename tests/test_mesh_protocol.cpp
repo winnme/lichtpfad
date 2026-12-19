@@ -1,3 +1,5 @@
+#include "model_job.h"
+#include "vendor_catalog.h"
 #include "mesh_protocol.h"
 #include "group_protocol.h"
 #include "schedule.h"
@@ -9,6 +11,77 @@
 using namespace esphome::steinel_mesh::protocol;
 
 int main() {
+  {
+    using J = ModelJob;
+    J j{};
+    j.token = 7;
+    j.phase = J::READ;
+    assert(!j.apply(1,7,{1,800}));
+    j.observe(1,{2,900});
+    assert(!j.apply(2,8,{1,800}) && !j.apply(60002,7,{1,800}));
+    assert(!j.apply(2,7,{1,799}) && !j.apply(2,7,{1,20001}));
+    assert(j.apply(2,7,{1,800}) && !j.apply(2,7,{1,800}));
+    j.observe(3,j.desired);
+    assert(j.phase == J::VERIFY);
+    j.observe(4,{1,801});
+    assert(j.phase == J::MISMATCH && j.before[0] == 2);
+    assert(J::valid(J::HSL,{0,65535,0}) && !J::valid(J::HSL,{1,0,65536}));
+    assert(!J::valid(J::REGISTER,{}) && !J::valid(J::CLOCK,{0,64,37}));
+    j.kind = J::CLOCK;
+    j.phase = J::READY;
+    assert(j.apply(6,7,{100,64,292}));
+    j.set_at = 6;
+    j.observe(7,{});
+    assert(j.needs_delta());
+    j.observe(2000,{292});
+    assert(j.phase == J::VERIFY && !j.needs_delta());
+    j.observe(3006,{103,64});
+    assert(j.phase == J::CONFIRMED);
+    j.kind = J::SLOT;
+    j.slot = 3;
+    j.phase = J::READ;
+    J::Values v{2,100,4095,0,12,30,0,127,2,0,1};
+    j.observe(4000,v);
+    assert(j.phase == J::READ);
+    j.observe(4001,{3});
+    assert(!j.apply(4002,7,v));
+    v[0] = 3;
+    assert(j.apply(4002,7,v));
+    v[10] = 0;
+    assert(!J::valid(J::SLOT,v));
+    assert(J::required(J::CLOCK,true) == (TIME_SERVER | TIME_SETUP));
+  }
+  {
+    assert(matching_models(LC | VENDOR_LC | LC_SETUP, LC));
+    assert(!matching_models(LC | VENDOR_LC, SENSOR));
+    LocalAllocation allocation{};
+    std::array<uint8_t,16> uuid{1};
+    assert(!allocation.reserve({}));
+    for (unsigned block = 1; block <= 127; ++block) {
+      assert(allocation.reserve(uuid) && allocation.address == block * 256);
+      auto restarted = allocation;
+      assert(!restarted.reserve(uuid));
+      allocation.address = 0;
+    }
+    assert(!allocation.reserve(uuid));
+    Node n{};
+    n.element_count = 2;
+    n.elements[0].capabilities = LC;
+    assert(lc_properties(n));
+    n.elements[1].capabilities = LC_SETUP;
+    assert(!lc_properties(n));
+    n.elements[1].capabilities = 0;
+    n.elements[0].capabilities |= LC_SETUP_UNBOUND;
+    assert(possible_functions(n) == F_AUTO);
+    n.elements[0].capabilities = LC | LC_SETUP;
+    assert(lc_properties(n));
+    Catalog migrated{};
+    CatalogV1 old{};
+    old.count = 1;
+    old.nodes[0].scene = 88;
+    *static_cast<CatalogV1 *>(&migrated) = old;
+    assert(migrated.protected_scene(88) && !migrated.protected_scene(89));
+  }
   {
     using namespace esphome::steinel_mesh;
     groups::Identity id;
@@ -326,7 +399,43 @@ int main() {
   };
   assert(composition(lamp_composition, sizeof(lamp_composition), caps, count, true));
   assert(count == 4 && caps[0] == (ONOFF | LIGHTNESS | SCENE | SCHEDULER | SCENE_SETUP | TIME_SERVER | TIME_SETUP | SCHEDULER_SETUP) &&
-         caps[1] == (ONOFF | LC) && caps[2] == SENSOR && caps[3] == SENSOR);
+         caps[1] == (ONOFF | LC | LC_SETUP) && caps[2] == SENSOR && caps[3] == SENSOR);
+  ModelPage page;
+  page.length = sizeof(lamp_composition);
+  std::memcpy(page.bytes, lamp_composition, page.length);
+  unsigned models = 0, extensions = 0;
+  page.visit([&](uint8_t index, uint16_t cid, uint16_t mid) {
+    ++models;
+    if (cid == 0x0563 && mid == 0x1001) { assert(index == 1); ++extensions; }
+  });
+  assert(models == 31 && extensions == 1);
+  assert(vendor_property(7) && !vendor_property(0x24));
+  PropertyRead read{1, 200, 15, 7, PropertyRead::SENT};
+  const uint8_t status[] = {0xC7, 0x63, 0x05, 7, 0, 0x11, 0x22};
+  assert(!read.status(14, status + 3, 4));
+  assert(!read.status(15, status + 3, 1));
+  assert(!read.status(15, status + 4, 3));
+  assert(read.status(15, status + 3, 4) && read.length == 2 && read.bytes[1] == 0x22);
+  assert(!read.status(15, status + 3, 2));
+  read.state = PropertyRead::SENT;
+  assert(read.status(15, status + 3, 2) && read.state == PropertyRead::EMPTY && !read.length);
+  PropertyRead standard{3, 500, 101, 0x2E, PropertyRead::VALUE};
+  standard.standard = true;
+  standard.length = 2;
+  standard.bytes[1] = 1;
+  assert(standard.can_apply(650,3,101,0x2E,256,65535));
+  assert(!standard.can_apply(650,3,101,0x2E,255,1));
+  assert(!standard.can_apply(650,3,101,0x2E,256,65536));
+  assert(!standard.can_apply(60600,3,101,0x2E,256,1));
+  assert(!standard.can_apply(650,3,102,0x2E,256,1));
+  assert(!standard.can_apply(650,2,101,0x2E,256,1));
+  assert(!lc_writable(0x33,1) && !lc_writable(0x31,201));
+  standard.standard = false;
+  assert(!standard.can_apply(650,3,101,0x2E,256,1));
+  PropertyRead extra{2, 300, 16, 0, PropertyRead::SENT};
+  assert(extra.status(16, status, 7) && extra.length == 7);
+  assert(lc_width(0x2B)==3 && lc_width(0x2F)==2 && lc_width(0x31)==1 &&
+         lc_width(0x33)==4 && lc_width(0x3C)==3 && !lc_width(0x3D));
   const auto lamp_caps = caps;
   assert(!composition(lamp_composition, sizeof(lamp_composition) - 1, caps, count));
   assert(caps == lamp_caps && count == 4);

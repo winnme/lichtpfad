@@ -1,7 +1,6 @@
 """Exercise the production OTA request handler for RC-to-stable updates."""
 from pathlib import Path
 import os
-import re
 import subprocess
 import tempfile
 
@@ -15,8 +14,7 @@ def method(start, end):
     return source[a:source.index(end, a)]
 
 
-constants = '\n'.join(re.findall(
-    r'static const char \*const RELEASE_(?:DOWNLOAD|ASSET)_PREFIX\s*=\s*"[^"]+";', source))
+constants = method('static const char *const RELEASE_DOWNLOAD_PREFIX', '#ifdef USE_STEINEL_EXTENDED_DIAGNOSTICS')
 code = r'''
 #include "mesh_protocol.h"
 #include <array>
@@ -78,7 +76,7 @@ int main(){
       std::array<uint16_t,3>parsed{};assert(SteinelMesh::parse_version_(gateway.saved.target_version,parsed));
     }
   }
-  for(unsigned invalid=0;invalid<4;++invalid){
+  for(unsigned invalid=0;invalid<5;++invalid){
     SteinelMesh gateway;AsyncWebServerRequest request;
     request.args={{"version","2.0.1"},{"url",std::string(RELEASE_DOWNLOAD_PREFIX)+"2.0.1/"+RELEASE_ASSET_PREFIX+"2.0.1-ota.bin"},
                   {"size","1555000"},{"sha256",std::string(64,'a')}};
@@ -86,6 +84,10 @@ int main(){
     if(invalid==1)request.args["size"]="99999999";
     if(invalid==2)request.args["sha256"]="invalid";
     if(invalid==3)gateway.cloud_busy_=true;
+    if(invalid==4){
+      const char *other = CONFIG_IDF_TARGET_ESP32C3 ? "esp32-wroom-32" : "esp32-c3";
+      request.args["url"]=std::string(RELEASE_DOWNLOAD_PREFIX)+"2.0.1/steinel-mesh-"+other+"-gateway-v2.0.1-ota.bin";
+    }
     gateway.handle_auto_update_(&request);
     assert(request.status==(invalid==3?409:400)&&gateway.saves==0&&!gateway.reboot_pending_);
   }
@@ -94,7 +96,9 @@ int main(){
 '''
 with tempfile.TemporaryDirectory(prefix='steinel-update-versions-') as temporary:
     binary = str(Path(temporary) / 'versions')
-    subprocess.run([os.environ.get('CXX', 'c++'), '-std=c++17', '-Wall', '-Wextra', '-Werror',
-                    '-fsanitize=address,undefined', '-I', str(directory), '-x', 'c++', '-', '-o', binary],
-                   input=code, text=True, check=True)
-    subprocess.run([binary], check=True)
+    for c3 in (0, 1):
+        subprocess.run([os.environ.get('CXX', 'c++'), '-std=c++17', '-Wall', '-Wextra', '-Werror',
+                        f'-DCONFIG_IDF_TARGET_ESP32C3={c3}', f'-DCONFIG_IDF_TARGET_ESP32={1-c3}',
+                        '-fsanitize=address,undefined', '-I', str(directory), '-x', 'c++', '-', '-o', binary],
+                       input=code, text=True, check=True)
+        subprocess.run([binary], check=True)

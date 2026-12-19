@@ -28,6 +28,8 @@
 #include "esp_ble_mesh_time_scene_model_api.h"
 #include "esp_http_client.h"
 #include "mesh_protocol.h"
+#include "vendor_catalog.h"
+#include "model_job.h"
 #include "group_protocol.h"
 #include "schedule.h"
 
@@ -63,6 +65,8 @@ class SteinelMesh final : public PollingComponent, public AsyncWebHandler {
   }
   void set_web_credentials(const std::string &username, const std::string &password) {
     this->web_username_ = username;
+    // ESPHome WebServerBase retains the pointer across password changes.
+    this->web_password_.reserve(ADMIN_PASSWORD_MAX_LENGTH);
     this->web_password_ = password;
   }
 
@@ -248,6 +252,9 @@ class SteinelMesh final : public PollingComponent, public AsyncWebHandler {
   enum class AccessOperation : uint8_t {
     NONE,
     NODE,
+    PROPERTY,
+    MODEL,
+    COMMISSION,
     GROUP,
     SENSOR_GET,
     REVISION_CATALOG_GET,
@@ -276,6 +283,7 @@ class SteinelMesh final : public PollingComponent, public AsyncWebHandler {
   struct AutoUpdateContext;
   struct NodeEntities;
   struct NodeState {
+    std::shared_ptr<protocol::ModelPage> models{};
     uint32_t last_seen{0};
     // Per-value freshness: a live switch must not keep an old sensor value alive.
     std::array<uint32_t, 7> value_seen{};
@@ -372,6 +380,48 @@ class SteinelMesh final : public PollingComponent, public AsyncWebHandler {
   std::array<NodeState, protocol::MAX_NODES> node_states_{};
   std::array<NodeRequest, NODE_QUEUE_SIZE> node_queue_{};
   std::mutex node_mutex_;
+  protocol::PropertyRead property_read_{};
+  std::array<uint8_t, 3> lc_write_bytes_{};
+  net_buf_simple lc_write_buffer_{};
+  static constexpr uint16_t FLAG_LOCAL = 0x10;
+  ESPPreferenceObject allocation_preference_, removal_preference_;
+  struct Commission {
+    enum Step : uint8_t { IDLE, LINK, PAGE, KEY, BIND, SAVE, ERROR, RESET_NODE, JOURNAL, DELETE_NODE, WAIT_DELETE, FORGET };
+    struct Candidate {
+      std::array<uint8_t,16> uuid{};
+      esp_ble_mesh_bd_addr_t mac{};
+      esp_ble_mesh_addr_type_t type{};
+      uint32_t seen{};
+      int8_t rssi{};
+    };
+    std::array<Candidate, 8> candidates{};
+    protocol::LocalAllocation allocation{}, removal{};
+    uint32_t proof{}, preview_at{};
+    protocol::Node node{};
+    protocol::ModelPage page{};
+    Step step{IDLE};
+    uint16_t cursor{}, company{}, model{}, element{};
+    uint32_t sent{}, opcode{};
+  };
+  std::unique_ptr<Commission> commission_;
+  std::mutex commission_mutex_;
+  void commission_api_(AsyncWebServerRequest *request);
+  void commission_event_(esp_ble_mesh_prov_cb_event_t event, esp_ble_mesh_prov_cb_param_t *param);
+  void commission_reply_(esp_ble_mesh_cfg_client_cb_event_t event, esp_ble_mesh_cfg_client_cb_param_t *param);
+  void advance_commission_(uint32_t now);
+  protocol::ModelJob model_job_{};
+  std::atomic<uint8_t> model_ready_{0};
+  uint8_t model_tid_{};
+  void model_api_(AsyncWebServerRequest *request);
+  bool model_available_(const protocol::ModelJob &job, bool write, uint32_t now);
+  void advance_model_(uint32_t now);
+  bool model_reply_(const esp_ble_mesh_client_common_param_t *params, bool write,
+                    const protocol::ModelJob::Values &values);
+  bool vendor_initialized_{false};
+  std::atomic<bool> vendor_ready_{false};
+  void advance_property_(uint32_t now);
+  void property_api_(AsyncWebServerRequest *request, bool submit, bool apply = false);
+  static void vendor_callback(esp_ble_mesh_model_cb_event_t event, esp_ble_mesh_model_cb_param_t *param);
   uint8_t node_queue_count_{0};
   NodeRequest active_node_request_{};
   NodeRequest node_write_request_{};

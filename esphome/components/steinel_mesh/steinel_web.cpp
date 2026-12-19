@@ -13,7 +13,7 @@
 #include <string_view>
 #include <utility>
 
-#include "cJSON.h"
+#include <ArduinoJson.h>
 #include "esp_bt.h"
 #include "nvs.h"
 #include "esp_bt_main.h"
@@ -35,7 +35,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "mbedtls/base64.h"
-#include "mbedtls/sha256.h"
+#include "psa/crypto.h"
 
 namespace esphome::steinel_mesh {
 
@@ -53,9 +53,14 @@ static constexpr size_t AUTO_UPDATE_REQUEST_OVERHEAD_BYTES = 256;
 static constexpr uint32_t AUTO_UPDATE_STAGE_TIMEOUT_MS = 7500;
 static constexpr uint32_t AUTO_UPDATE_ERROR_REBOOT_DELAY_MS = 20000;
 static const char *const RELEASE_DOWNLOAD_PREFIX =
-    "https://github.com/supczinskib/steinel-mesh-gateway/releases/download/v";
-static const char *const RELEASE_ASSET_PREFIX =
-    "steinel-mesh-esp32-c3-gateway-v";
+    "https://github.com/winnme/steinel-mesh-gateway/releases/download/v";
+#if CONFIG_IDF_TARGET_ESP32C3
+static const char *const RELEASE_ASSET_PREFIX = "steinel-mesh-esp32-c3-gateway-v";
+#elif CONFIG_IDF_TARGET_ESP32
+static const char *const RELEASE_ASSET_PREFIX = "steinel-mesh-esp32-wroom-32-gateway-v";
+#else
+#error "Missing firmware release target"
+#endif
 
 #ifdef USE_STEINEL_EXTENDED_DIAGNOSTICS
 static const char *reset_reason_name(esp_reset_reason_t reason) {
@@ -81,7 +86,7 @@ struct SteinelMesh::AutoUpdateContext {
   esp_ota_handle_t ota_handle{0};
   size_t received{0};
   esp_err_t sink_error{ESP_OK};
-  mbedtls_sha256_context sha256{};
+  psa_hash_operation_t sha256 = PSA_HASH_OPERATION_INIT;
   std::string redirect_url;
   bool accept_firmware_data{false};
 };
@@ -183,20 +188,6 @@ struct SteinelMesh::CloudBody {
 };
 
 namespace {
-
-const cJSON *object_item(const cJSON *object, const char *name) {
-  return object == nullptr ? nullptr : cJSON_GetObjectItemCaseSensitive(object, name);
-}
-
-std::string json_string(const cJSON *object, const char *name) {
-  const cJSON *value = object_item(object, name);
-  return cJSON_IsString(value) && value->valuestring != nullptr ? value->valuestring : "";
-}
-
-uint32_t json_uint(const cJSON *object, const char *name, uint32_t fallback = 0) {
-  const cJSON *value = object_item(object, name);
-  return cJSON_IsNumber(value) && value->valuedouble >= 0 ? static_cast<uint32_t>(value->valuedouble) : fallback;
-}
 
 bool decode_hex(const char *text, uint8_t *output, size_t output_size) {
   if (text == nullptr) return false;
@@ -522,6 +513,7 @@ struct BackupNodeInfo {
 };
 
 struct BackupSummary {
+  protocol::SceneReservations reserved{};
   static constexpr size_t MAX_NODES = 64;
   static constexpr size_t MAX_KEYS = 16;
   std::array<BackupNode, MAX_NODES> nodes{};
@@ -574,11 +566,20 @@ bool read_model(FlashJsonReader &reader, size_t element_index, BackupNode &node,
         return reader.skip_value();
       })) return false;
   uint16_t model = 0;
+  if (binding_valid && element_index < protocol::MAX_ELEMENTS && std::strlen(model_id) == 8 &&
+      !std::strncmp(model_id, "0563", 4) && parse_hex_value(model_id + 4, model)) {
+    auto &element = node.details.elements[element_index];
+    if (model == 0x1001 || model == 0x1003) {
+      element.capabilities |= model == 0x1001 ? protocol::VENDOR_LC : protocol::VENDOR_SENSOR;
+      if (element.app_key == protocol::UNKNOWN_BINDING) element.app_key = binding;
+    }
+  }
   if (std::strlen(model_id) == 4 && parse_hex_value(model_id, model) &&
       element_index < protocol::MAX_ELEMENTS) {
-    const uint16_t cap = protocol::capability(model);
+    const uint16_t cap = protocol::binding_capability(model);
     auto &element = node.details.elements[element_index];
     if (binding_valid) element.capabilities |= cap;
+    else if (cap == protocol::LC_SETUP) element.capabilities |= protocol::LC_SETUP_UNBOUND;
     if (cap != 0 && binding_valid) {
       if (element.app_key == protocol::UNKNOWN_BINDING) element.app_key = binding;
       else if (element.app_key != binding) element.app_key = 0xFFFE;
@@ -693,6 +694,12 @@ bool read_net_key(FlashJsonReader &reader, BackupNetKey &net) {
   return ok;
 }
 
+bool optional_null(FlashJsonReader &reader) {
+  reader.skip_whitespace();
+  char first{};
+  return reader.peek(first) && first == 'n' && reader.skip_value();
+}
+
 bool read_node_info(FlashJsonReader &reader, BackupNodeInfo &info) {
   return read_object(reader, [&](const char *key) {
     uint32_t parsed = 0;
@@ -701,6 +708,7 @@ bool read_node_info(FlashJsonReader &reader, BackupNodeInfo &info) {
       info.address = static_cast<uint16_t>(parsed); info.address_valid = true; return true;
     }
     if (std::strcmp(key, "defaultSceneNumber") == 0) {
+      if (optional_null(reader)) return true;
       if (!reader.read_uint(parsed)) return false;
       if (parsed > 0 && parsed <= UINT16_MAX) info.scene = static_cast<uint16_t>(parsed);
       return true;
@@ -710,7 +718,28 @@ bool read_node_info(FlashJsonReader &reader, BackupNodeInfo &info) {
 }
 
 bool read_steinel(FlashJsonReader &reader, BackupSummary &summary) {
+  if (optional_null(reader)) return true;
   return read_object(reader, [&](const char *key) {
+    if (optional_null(reader)) return true;
+    if (!std::strcmp(key, "profiles") || !std::strcmp(key, "groupInfos") ||
+        !std::strcmp(key, "reservedSceneNumbers")) {
+      return read_array(reader, [&](size_t) {
+        auto reserve = [&]() {
+          uint32_t number{};
+          return optional_null(reader) ||
+                 (reader.read_uint(number) && number <= UINT16_MAX && summary.reserved.add(number));
+        };
+        char first{};
+        reader.skip_whitespace();
+        if (!reader.peek(first)) return false;
+        if (first != '{') return reserve();
+        return read_object(reader, [&](const char *field) {
+          if (!std::strcmp(field, "sceneNumber") || !std::strcmp(field, "defaultSceneNumber") ||
+              !std::strcmp(field, "sensorNightmaticSceneNumber")) return reserve();
+          return reader.skip_value();
+        });
+      });
+    }
     if (std::strcmp(key, "nodeInfos") != 0) return reader.skip_value();
     return read_array(reader, [&](size_t) {
       if (summary.node_info_count >= summary.node_infos.size()) return false;
@@ -1103,7 +1132,9 @@ void SteinelMesh::set_status_(const std::string &status, bool publish) {
 void SteinelMesh::send_json_(AsyncWebServerRequest *request, int code, std::string_view body) {
   // ESPHome's response wrapper maps 503 and 507 to 500 and copies the body.
   auto *raw = static_cast<httpd_req_t *>(*request);
-  const char *status = code == 200 ? "200 OK" : code == 400 ? "400 Bad Request" :
+  const char *status = code == 200 ? "200 OK" : code == 202 ? "202 Accepted" :
+                       code == 400 ? "400 Bad Request" : code == 403 ? "403 Forbidden" :
+                       code == 429 ? "429 Too Many Requests" :
                        code == 404 ? "404 Not Found" : code == 409 ? "409 Conflict" :
                        code == 503 ? "503 Service Unavailable" : code == 507 ? "507 Insufficient Storage" :
                        "500 Internal Server Error";
@@ -1279,8 +1310,8 @@ esp_err_t SteinelMesh::auto_update_http_event_(esp_http_client_event_t *event) {
   context->sink_error = esp_ota_write(context->ota_handle, event->data, length);
   if (context->sink_error != ESP_OK)
     return context->sink_error;
-  if (mbedtls_sha256_update(&context->sha256,
-                            static_cast<const unsigned char *>(event->data), length) != 0) {
+  if (psa_hash_update(&context->sha256,
+                            static_cast<const unsigned char *>(event->data), length) != PSA_SUCCESS) {
     context->sink_error = ESP_FAIL;
     return context->sink_error;
   }
@@ -1301,10 +1332,9 @@ void SteinelMesh::auto_update_task_(void *parameter) {
 
   AutoUpdateContext context{};
   context.owner = self;
-  mbedtls_sha256_init(&context.sha256);
-  if (mbedtls_sha256_starts(&context.sha256, 0) != 0 ||
+  if (psa_hash_setup(&context.sha256, PSA_ALG_SHA_256) != PSA_SUCCESS ||
       esp_ota_begin(partition, self->auto_update_.image_size, &context.ota_handle) != ESP_OK) {
-    mbedtls_sha256_free(&context.sha256);
+    psa_hash_abort(&context.sha256);
     self->fail_auto_update_("could not prepare inactive firmware partition");
     vTaskDelete(nullptr);
     return;
@@ -1341,7 +1371,7 @@ void SteinelMesh::auto_update_task_(void *parameter) {
                                    RELEASE_ASSET_REDIRECT_PREFIX) == 0;
   if (redirect_result != ESP_OK || !redirect_status_valid || !redirect_url_valid) {
     esp_ota_abort(context.ota_handle);
-    mbedtls_sha256_free(&context.sha256);
+    psa_hash_abort(&context.sha256);
     self->fail_auto_update_("invalid GitHub release redirect: result " +
                             std::to_string(static_cast<int32_t>(redirect_result)) +
                             ", HTTP " + std::to_string(redirect_status));
@@ -1371,10 +1401,11 @@ void SteinelMesh::auto_update_task_(void *parameter) {
     esp_http_client_cleanup(client);
 
   std::array<uint8_t, 32> digest{};
-  const int digest_result = mbedtls_sha256_finish(&context.sha256, digest.data());
-  mbedtls_sha256_free(&context.sha256);
+  size_t digest_size = 0;
+  const int digest_result = psa_hash_finish(&context.sha256, digest.data(), digest.size(), &digest_size);
+  psa_hash_abort(&context.sha256);
   if (result != ESP_OK || http_status != 200 || context.sink_error != ESP_OK ||
-      context.received != self->auto_update_.image_size || digest_result != 0 ||
+      context.received != self->auto_update_.image_size || digest_result != PSA_SUCCESS || digest_size != digest.size() ||
       digest != self->auto_update_.sha256) {
     esp_ota_abort(context.ota_handle);
     ESP_LOGE(WEB_TAG,
@@ -1403,7 +1434,7 @@ void SteinelMesh::auto_update_task_(void *parameter) {
       self->fail_auto_update_("download was incomplete: " +
                               std::to_string(context.received) + " of " +
                               std::to_string(self->auto_update_.image_size) + " bytes");
-    else if (digest_result != 0)
+    else if (digest_result != PSA_SUCCESS || digest_size != digest.size())
       self->fail_auto_update_("could not calculate firmware SHA-256");
     else if (digest != self->auto_update_.sha256)
       self->fail_auto_update_("SHA-256 verification failed");
@@ -1465,6 +1496,7 @@ static std::string_view route_path(AsyncWebServerRequest *request, char (&decode
 enum class Route : uint8_t {
   UNKNOWN,
   INDEX_PAGE,
+  API_MODEL, API_COMMISSION, API_CAPABILITIES, API_PROPERTIES, API_READ, API_LC_APPLY, API_JOBS,
   API_HEALTH,
   API_EVENTS,
   API_OPERATIONS,
@@ -1500,6 +1532,15 @@ static Route find_route(AsyncWebServerRequest *request) {
   static constexpr Endpoint endpoints[]{
       {"/steinel", Route::INDEX_PAGE, READ},
       {"/", Route::INDEX_PAGE, READ},
+      {"/api/v2/model", Route::API_MODEL, BOTH},
+      {"/api/v2/commission", Route::API_COMMISSION, BOTH},
+      {"/api/v2/capabilities", Route::API_CAPABILITIES, READ},
+      {"/api/v2/devices", Route::API_NODES, READ},
+      {"/api/v2/properties", Route::API_PROPERTIES, READ},
+      {"/api/v2/properties/read", Route::API_READ, WRITE},
+      {"/api/v2/lc/apply", Route::API_LC_APPLY, WRITE},
+      {"/api/v2/jobs", Route::API_JOBS, READ},
+      {"/api/v2/topology", Route::API_GROUPS, READ},
       {"/api/health", Route::API_HEALTH, READ},
       {"/api/events", Route::API_EVENTS, READ},
       {"/api/operations", Route::API_OPERATIONS, READ},
@@ -1592,8 +1633,49 @@ void SteinelMesh::handle_metrics_(AsyncWebServerRequest *request, int metric) {
 
 void SteinelMesh::handleRequest(AsyncWebServerRequest *request) {
   if (!this->authenticate_(request)) return;
-  switch (find_route(request)) {
+  const auto route = find_route(request);
+  if (using_factory_admin_password_ && request->method() == HTTP_POST &&
+      (route == Route::API_COMMISSION || route == Route::API_LC_APPLY ||
+       (route == Route::API_MODEL && std::string_view(request->arg("action").c_str()) == "apply")))
+    return send_json_(request, 403, R"({"error":"change_factory_password"})");
+  switch (route) {
     case Route::INDEX_PAGE: return this->handle_index_(request);
+    case Route::API_MODEL: return model_api_(request);
+    case Route::API_COMMISSION: return commission_api_(request);
+    case Route::API_CAPABILITIES:
+      return send_json_(request, 200, vendor_ready_.load() ?
+          R"({"api":2,"vendor_read":true,"vendor_write":false,"models":["ctl","hsl","time","register","slot"],"local_commission":true})" :
+          R"({"api":2,"vendor_read":false,"vendor_write":false,"models":["ctl","hsl","time","register","slot"],"local_commission":true})");
+    case Route::API_LC_APPLY: return property_api_(request, true, true);
+    case Route::API_READ: return property_api_(request, true);
+    case Route::API_JOBS: return property_api_(request, false);
+    case Route::API_PROPERTIES: {
+      auto *raw = static_cast<httpd_req_t *>(*request);
+      httpd_resp_set_type(raw, "application/json");
+      StatusJsonWriter json(raw);
+      json.append(R"({"version":1,"properties":[)");
+      bool first = true;
+      for (const auto &entry : protocol::VENDOR_V1) {
+        if (!first) json.append(",");
+        first = false;
+        json.number("{\"id\":", entry.id);
+        json.append(R"(,"name":")"); json.append(entry.name);
+        json.append(R"(","decoder":")"); json.append(entry.decoder); json.append("\"}");
+      }
+      protocol::PropertyRead last;
+      { std::lock_guard<std::mutex> lock(node_mutex_); last = property_read_; }
+      if (last.state == protocol::PropertyRead::VALUE) {
+        json.number("],\"last\":{\"address\":", last.address);
+        json.number(",\"property\":", last.property);
+        json.append(last.standard ? R"(,"model":"1310")" : last.property ? R"(,"model":"1001")" : R"(,"model":"1003")");
+        json.append(R"(,"raw":")");
+        for (size_t i = 0; i < last.length; ++i) {
+          char byte[3]; std::snprintf(byte, sizeof(byte), "%02x", last.bytes[i]); json.append(byte);
+        }
+        json.append("\"}}");
+      } else json.append("],\"last\":null}");
+      json.finish(); return;
+    }
     case Route::API_HEALTH: return handle_metrics_(request, 0);
     case Route::API_EVENTS: return handle_metrics_(request, 1);
     case Route::API_OPERATIONS: return handle_metrics_(request, 2);
@@ -1634,6 +1716,72 @@ void SteinelMesh::handle_index_(AsyncWebServerRequest *request) {
   request->send(response);
 }
 
+void SteinelMesh::property_api_(AsyncWebServerRequest *request, bool submit, bool apply) {
+  using Job = protocol::PropertyRead;
+  uint32_t address{}, property{};
+  const std::string model = request->arg("model").c_str();
+  const bool standard = model == "1310";
+  uint32_t proof{}, before{}, desired{};
+  if (apply && (!standard || request->arg("confirm").empty() ||
+      request->arg("before").empty() || request->arg("value").empty() ||
+      !parse_u32_(request->arg("confirm").c_str(), 1, UINT32_MAX, proof) ||
+      !parse_u32_(request->arg("before").c_str(), 0, 0xFFFFFE, before) ||
+      !parse_u32_(request->arg("value").c_str(), 0, 0xFFFFFE, desired)))
+    return send_json_(request, 400, "{}");
+  if (submit) {
+    const std::string a = request->arg("address").c_str(), p = request->arg("property").c_str();
+    if (!protocol::decimal_u32(a.data(), a.size(), 1, 0x7FFF, address) ||
+        !protocol::decimal_u32(p.data(), p.size(), 0, UINT16_MAX, property) ||
+        (standard ? !protocol::lc_width(property) :
+         property == 0 ? model != "1003" : (!model.empty() && model != "1001") || !protocol::vendor_property(property)))
+      return send_json_(request, 400, "{}");
+  }
+  Job snapshot;
+  int code = 200;
+  {
+    std::lock_guard<std::mutex> lock(node_mutex_);
+    auto &job = property_read_;
+    const uint32_t now = millis();
+    if (submit) {
+      bool eligible = false;
+      for (size_t i = 0; catalog_valid_ && i < catalog_.count; ++i) {
+        const auto &node = catalog_.nodes[i];
+        const auto &state = node_states_[i];
+        if (!node.selected || !state.composition_matches || !state.models || !state.last_seen ||
+            now - state.last_seen >= state.stale_after) continue;
+        state.models->visit([&](uint8_t index, uint16_t cid, uint16_t mid) {
+          if (index >= node.element_count || node.address + index != address ||
+              node.elements[index].app_key != config_.app_key_index) return;
+          const auto flag = standard ? protocol::LC_SETUP : property ? protocol::VENDOR_LC : protocol::VENDOR_SENSOR;
+          if (cid == (standard ? 0xFFFF : 0x0563) && mid == (standard ? 0x1310 : property ? 0x1001 : 0x1003) &&
+              (node.elements[index].capabilities & flag)) eligible = true;
+        });
+      }
+      if (!eligible || !mesh_ready_.load() || (!standard && !vendor_ready_.load()) || reboot_pending_.load()) code = 409;
+      else if (apply && !job.can_apply(now, proof, address, property, before, desired)) code = 409;
+      else if (job.busy() || (!apply && job.id && now - job.started < 5000)) code = 429;
+      else {
+        job = Job{esp_random() | 1U, now, uint16_t(address), uint16_t(property), Job::QUEUED};
+        job.standard = standard;
+        job.writing = apply;
+        job.desired = desired;
+        code = 202;
+      }
+    }
+    snapshot = job;
+  }
+  if (code >= 400) return send_json_(request, code, "{}");
+  static constexpr const char *states[] = {"idle", "queued", "sent", "value", "empty", "failed", "timeout"};
+  std::string body = "{\"id\":" + std::to_string(snapshot.id) + ",\"address\":" + std::to_string(snapshot.address) +
+      ",\"model\":\"" + (snapshot.standard ? "1310" : snapshot.property ? "1001" : "1003") + "\",\"property\":" + std::to_string(snapshot.property) + ",\"state\":\"" + states[snapshot.state] + "\",\"raw\":\"";
+  for (size_t i = 0; i < snapshot.length; ++i) {
+    char byte[3];
+    std::snprintf(byte, sizeof(byte), "%02x", snapshot.bytes[i]);
+    body += byte;
+  }
+  send_json_(request, code, body + "\"}");
+}
+
 void SteinelMesh::handle_nodes_(AsyncWebServerRequest *request) {
   std::unique_ptr<NodeState> snapshot(new (std::nothrow) NodeState{});
   if (!snapshot) return send_json_(request, 503, "{}");
@@ -1671,7 +1819,24 @@ void SteinelMesh::handle_nodes_(AsyncWebServerRequest *request) {
     json.number(",\"functions\":", state.supported & protocol::possible_functions(node));
     const int mode = state.mode.value;
     json.signed_number(",\"mode\":", mode);
-    json.number(",\"capabilities\":", caps);
+    json.number(",\"capabilities\":", caps & 0x3F);
+    json.append(R"(,"models":[)");
+    bool first_model = true;
+    if (state.models) state.models->visit([&](uint8_t index, uint16_t cid, uint16_t mid) {
+      if (!first_model) json.append(",");
+      first_model = false;
+      json.number("{\"element\":", node.address + index);
+      if (cid == 0xFFFF) json.append(R"(,"company":null)");
+      else json.number(",\"company\":", cid);
+      json.number(",\"model\":", mid);
+      const uint16_t flag = cid == 0xFFFF ? protocol::binding_capability(mid) :
+          cid != 0x0563 ? 0 : mid == 0x1001 ? protocol::VENDOR_LC : mid == 0x1003 ? protocol::VENDOR_SENSOR : 0;
+      if (index < node.element_count && (node.elements[index].capabilities & flag))
+        json.number(",\"imported_app_key\":", node.elements[index].app_key);
+      else json.append(R"(,"imported_app_key":null)");
+      json.append("}");
+    });
+    json.append("]");
     json.number(",\"elements\":", node.element_count);
     json.append(",\"selected\":"); json.append(node.selected ? "true" : "false");
     const uint32_t now = millis();
@@ -1689,6 +1854,9 @@ void SteinelMesh::handle_nodes_(AsyncWebServerRequest *request) {
     json.number(",\"threshold\":", state.threshold);
     json.number(",\"run_time\":", state.run_time);
     json.signed_number(",\"brightness\":", state.brightness_known ? state.brightness : -1);
+    json.number(",\"threshold_seen_ms\":", state.value_seen[3]);
+    json.number(",\"run_time_seen_ms\":", state.value_seen[4]);
+    json.number(",\"uptime_ms\":", now);
     json.number(",\"pending_controls\":", state.controls.pending);
     json.append(",\"pending_values\":[");
     for (size_t field = 0; field < state.controls.values.size(); ++field) {
@@ -2108,6 +2276,8 @@ void SteinelMesh::handle_status_(AsyncWebServerRequest *request) {
   body.append("\"");
   body.append(",\"gateway_version\":\"");
   body.append(ESPHOME_PROJECT_VERSION);
+  body.append("\",\"release_asset_prefix\":\"");
+  body.append(RELEASE_ASSET_PREFIX);
   body.append("\",\"web_revision\":\"");
   body.append(STEINEL_PAGE_REVISION);
   body.append("\",\"restarting\":");
@@ -2239,7 +2409,7 @@ void SteinelMesh::handle_status_(AsyncWebServerRequest *request) {
   }
   body.append("]}");
   if (!body.finish())
-    ESP_LOGW(WEB_TAG, "Could not send NightmatIQ status response");
+    ESP_LOGW(WEB_TAG, "Could not send gateway status response");
 }
 
 bool SteinelMesh::parse_u32_(const std::string &value, uint32_t minimum, uint32_t maximum, uint32_t &output) {
@@ -2262,7 +2432,7 @@ bool SteinelMesh::is_safe_uuid_(const std::string &value) {
 void SteinelMesh::handle_discover_(AsyncWebServerRequest *request) {
   if (this->cloud_busy_.load()) return send_json_(request, 409, "{\"message\":\"Another cloud request is running\"}");
   if (this->mesh_mode_enabled_)
-    return send_json_(request, 409, "{\"message\":\"Disable or remove NightmatIQ before cloud setup\"}");
+    return send_json_(request, 409, "{\"message\":\"Disable or remove Mesh before cloud setup\"}");
   if (this->reboot_pending_.load())
     return send_json_(request, 409, "{\"message\":\"Gateway restart is pending\"}");
   const std::string email = request->arg("email").c_str();
@@ -2297,32 +2467,32 @@ void SteinelMesh::handle_install_(AsyncWebServerRequest *request) {
 
 void SteinelMesh::handle_enable_(AsyncWebServerRequest *request) {
   if (this->cloud_busy_.load()) return send_json_(request, 409, "{\"message\":\"Cloud request in progress\"}");
-  if (!this->configured_) return send_json_(request, 409, "{\"message\":\"Install a NightmatIQ configuration first\"}");
+  if (!this->configured_) return send_json_(request, 409, "{\"message\":\"Import a Mesh network first\"}");
   if (this->catalog_valid_ && std::none_of(this->catalog_.nodes.begin(),
       this->catalog_.nodes.begin() + this->catalog_.count, [](const auto &node) { return node.selected; }))
     return send_json_(request, 409, "{\"message\":\"Select at least one supported device first\"}");
   if ((this->config_.flags & FLAG_REMOVE_PENDING) != 0)
     return send_json_(request, 409, "{\"message\":\"Configuration removal is already in progress\"}");
-  if (this->mesh_mode_enabled_) return send_json_(request, 200, "{\"message\":\"NightmatIQ is already enabled\"}");
+  if (this->mesh_mode_enabled_) return send_json_(request, 200, "{\"message\":\"Mesh is already enabled\"}");
   if (!this->save_enabled_(true)) return send_json_(request, 500, "{\"message\":\"Could not save the enabled state\"}");
-  this->set_status_("NightmatIQ enabled; rebooting into Bluetooth Mesh mode");
+  this->set_status_("Mesh enabled; rebooting into Bluetooth Mesh mode");
   this->reboot_at_ = millis() + 1500;
   this->reboot_pending_.store(true);
-  send_json_(request, 200, "{\"message\":\"NightmatIQ enabled; configuration preserved\"}");
+  send_json_(request, 200, "{\"message\":\"Mesh enabled; configuration preserved\"}");
 }
 
 void SteinelMesh::handle_disable_(AsyncWebServerRequest *request) {
   if (this->cloud_busy_.load()) return send_json_(request, 409, "{\"message\":\"Cloud request in progress\"}");
-  if (!this->configured_) return send_json_(request, 409, "{\"message\":\"No NightmatIQ configuration is installed\"}");
+  if (!this->configured_) return send_json_(request, 409, "{\"message\":\"No Mesh configuration is installed\"}");
   if ((this->config_.flags & FLAG_REMOVE_PENDING) != 0)
     return send_json_(request, 409, "{\"message\":\"Configuration removal is already in progress\"}");
-  if (!this->mesh_mode_enabled_) return send_json_(request, 200, "{\"message\":\"NightmatIQ is already disabled\"}");
+  if (!this->mesh_mode_enabled_) return send_json_(request, 200, "{\"message\":\"Mesh is already disabled\"}");
   if (!this->save_enabled_(false)) return send_json_(request, 500, "{\"message\":\"Could not save the disabled state\"}");
   this->force_actual_output_unavailable_();
-  this->set_status_("NightmatIQ disabled; rebooting into setup mode");
+  this->set_status_("Mesh disabled; rebooting into setup mode");
   this->reboot_at_ = millis() + 1500;
   this->reboot_pending_.store(true);
-  send_json_(request, 200, "{\"message\":\"NightmatIQ disabled; saved configuration preserved\"}");
+  send_json_(request, 200, "{\"message\":\"Mesh disabled; saved configuration preserved\"}");
 }
 
 void SteinelMesh::handle_remove_(AsyncWebServerRequest *request) {
@@ -2347,9 +2517,9 @@ void SteinelMesh::handle_remove_(AsyncWebServerRequest *request) {
   } else {
     this->clear_config_();
     this->cloud_ble_resume_pending_.store(true);
-    this->set_status_("No NightmatIQ configuration; gateway ready for setup");
+    this->set_status_("No Mesh configuration; gateway ready for setup");
   }
-  send_json_(request, 200, "{\"message\":\"NightmatIQ configuration removed\"}");
+  send_json_(request, 200, "{\"message\":\"Mesh configuration removed\"}");
 }
 
 void SteinelMesh::handle_factory_reset_(AsyncWebServerRequest *request) {
@@ -2399,7 +2569,7 @@ void SteinelMesh::handle_refresh_(AsyncWebServerRequest *request) {
   if (this->cloud_busy_.load() || this->reboot_pending_.load())
     return send_json_(request, 409, "{\"message\":\"Gateway is busy\"}");
   this->web_refresh_pending_.store(true);
-  send_json_(request, 200, "{\"message\":\"Refreshing NightmatIQ state\"}");
+  send_json_(request, 200, "{\"message\":\"Refreshing device states\"}");
 }
 
 void SteinelMesh::handle_password_(AsyncWebServerRequest *request) {
@@ -2600,20 +2770,22 @@ bool SteinelMesh::discover_networks_(const std::string &email, const std::string
   // Skip translation sync while fetching all owned networks.
   if (!this->cloud_get_("/changes?since=4102444800&force_full_personal_sync=true&force_full_translation_sync=false",
                         email, password, false, body, status, error)) return false;
-  cJSON *root = cJSON_ParseWithLength(reinterpret_cast<const char *>(body.memory), body.length);
-  const cJSON *changed = object_item(object_item(root, "networks"), "changed");
-  if (!cJSON_IsArray(changed)) { cJSON_Delete(root); error = "Cloud response contains no networks"; return false; }
+  JsonDocument root;
+  if (deserializeJson(root, body.memory, body.length) ||
+      !root["networks"]["changed"].is<JsonArray>()) {
+    error = "Cloud response contains no networks";
+    return false;
+  }
   std::vector<NetworkChoice> choices;
-  const cJSON *item = nullptr;
-  cJSON_ArrayForEach(item, changed) {
+  const auto changed = root["networks"]["changed"].as<JsonArrayConst>();
+  for (JsonObjectConst item : changed) {
     NetworkChoice choice;
-    choice.id = json_string(item, "id");
-    choice.name = json_string(item, "name");
-    choice.last_update = json_string(item, "lastUpdate");
-    choice.nodes = static_cast<uint16_t>(std::min<uint32_t>(json_uint(item, "nodes"), UINT16_MAX));
+    choice.id = item["id"] | "";
+    choice.name = item["name"] | "";
+    choice.last_update = item["lastUpdate"] | "";
+    choice.nodes = static_cast<uint16_t>(std::min<uint32_t>(item["nodes"] | 0U, UINT16_MAX));
     if (is_safe_uuid_(choice.id) && choice.nodes > 0) choices.push_back(std::move(choice));
   }
-  cJSON_Delete(root);
   if (choices.empty()) { error = "No usable Steinel network was found"; return false; }
   {
     std::lock_guard<std::mutex> lock(this->state_mutex_);
@@ -2734,6 +2906,7 @@ bool SteinelMesh::parse_backup_(const CloudBody &body, uint32_t requested_iv_ind
   // The caller already owns an unpublished, freshly initialized staging catalog.
   auto *catalog = &output_catalog;
   catalog->mesh_uuid = summary->mesh_uuid;
+  catalog->reserved = summary->reserved;
   for (size_t i = 0; i < summary->node_count; ++i) {
     const auto &source = summary->nodes[i];
     if (!source.address_valid || !source.device_key_valid) continue;
@@ -2748,7 +2921,7 @@ bool SteinelMesh::parse_backup_(const CloudBody &body, uint32_t requested_iv_ind
     // Keep elements with incompatible AppKey bindings visible but not controllable.
     for (auto &element : node.elements)
       if (element.app_key != config.app_key_index) {
-        element.capabilities = 0; element.sensor_group = 0;
+        element.capabilities &= protocol::LC_SETUP_UNBOUND; element.sensor_group = 0;
       }
     node.nightmatiq = node.nightmatiq && protocol::element_with(node, protocol::ONOFF) == 0 &&
                      protocol::element_with(node, protocol::LC) == 1 &&
@@ -3008,7 +3181,7 @@ void SteinelMesh::cloud_task_(void *parameter) {
                       : args->owner->install_network_(args->email, args->password, args->network_id,
                                                       args->iv_index, args->node_address, error);
   if (ok && args->job == CloudJob::DISCOVER) {
-    args->owner->set_status_("Select a network containing NightmatIQ", false);
+    args->owner->set_status_("Select a Steinel network", false);
     args->owner->schedule_cloud_session_reboot_(CLOUD_DISCOVER_SESSION_TIMEOUT_MS);
   }
   if (ok && args->job == CloudJob::INSTALL) {

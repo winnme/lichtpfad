@@ -35,7 +35,10 @@ def run():
         assert actual == reference, f"Compatibility model list differs in {name}"
     for name in ["README.md", "README_PL.md", "README_DE.md", "README_FR.md"]:
         assert "docs/DEVICE_COMPATIBILITY.md" in documents[name]
-        assert "docs/releases/v2.0.2.md" in documents[name]
+        assert "docs/esp32-2.8.0.md" in documents[name]
+        assert "https://github.com/winnme/steinel-mesh-gateway/issues" in documents[name]
+        assert "winnme.steinel_mesh_gateway" in documents[name]
+        assert "Copyright (C) 2026 Bartosz Supcziński." in documents[name]
         assert "esphome compile esphome/steinel-c3.yaml" in documents[name], name
         assert "esphome/components/steinel_mesh/" in documents[name], name
         assert "esphome/nightmatiq-c3.yaml" not in documents[name], name
@@ -51,7 +54,7 @@ def run():
             "## 5. Connect Steinel Mesh", "## 6. Updating over Wi-Fi",
             "## 7. Home Assistant integration", "## 8. Optional compact Home Assistant dialog",
             "## Multiple gateways", "## Fallback access point", "## Troubleshooting",
-            "## Related project", "## License", "## Credits and support"),
+            "## License", "## Credits and support"),
         "README_PL.md": (
             "## Dlaczego powstał ten projekt", "## Zrzuty ekranu", "## Co zapewnia projekt",
             "## Sprzęt i kompatybilność", "### Urządzenia i zgodność",
@@ -63,7 +66,7 @@ def run():
             "## 6. Aktualizacja przez Wi-Fi", "## 7. Integracja z Home Assistant",
             "## 8. Opcjonalne zwarte okno Home Assistant", "## Wiele bramek",
             "## Awaryjny punkt dostępowy", "## Rozwiązywanie problemów",
-            "## Powiązany projekt", "## Licencja", "## Autor i wsparcie"),
+            "## Licencja", "## Wsparcie"),
         "README_DE.md": (
             "## Funktionsweise", "## Abbildungen", "## Funktionen",
             "## Hardware und Kompatibilität", "### Geräte und Kompatibilität",
@@ -73,7 +76,7 @@ def run():
             "## Firmware über WLAN aktualisieren", "## Zurücksetzen auf Werkseinstellungen",
             "## Home Assistant", "## Optionaler Home-Assistant-Steuerdialog",
             "## Mehrere Gateways", "## Fallback-Zugangspunkt", "## Fehlerbehebung",
-            "## Verwandtes Projekt", "## Lizenz", "## Support"),
+            "## Lizenz", "## Support"),
         "README_FR.md": (
             "## Fonctionnement", "## Captures d’écran", "## Fonctions",
             "## Matériel et compatibilité", "### Appareils et compatibilité",
@@ -83,7 +86,7 @@ def run():
             "## Connexion à Steinel Mesh", "## Mise à jour du micrologiciel par Wi-Fi",
             "## Réinitialisation d’usine", "## Home Assistant",
             "## Fenêtre de contrôle Home Assistant facultative", "## Plusieurs passerelles",
-            "## Point d’accès de secours", "## Dépannage", "## Projet associé",
+            "## Point d’accès de secours", "## Dépannage",
             "## Licence", "## Assistance"),
     }
     repository_headings = {
@@ -91,7 +94,7 @@ def run():
         "README_DE.md": "Repository-Struktur", "README_FR.md": "Structure du dépôt",
     }
     repository_paths = {
-        "esphome/steinel-c3.yaml", "esphome/components/steinel_mesh/",
+        "esphome/steinel-c3.yaml", "esphome/steinel-wroom-32.yaml", "esphome/components/steinel_mesh/",
         "esphome/components/steinel_mesh/mesh_protocol.h",
         "esphome/components/steinel_mesh/steinel_nodes.cpp", "scripts/", "tests/",
         "home-assistant/", "docs/images/", "docs/DEVICE_COMPATIBILITY.md",
@@ -127,7 +130,7 @@ def run():
                        "05_upload_ota.sh", "00_self_test.sh", "11_test_mesh.sh",
                        "10_prepare_release.sh"):
             assert f"scripts/{script}" in text, f"Missing {script} instructions in {name}"
-        for detail in ("2026.7.3", "303a:1001", "/dev/ttyACM0", "12345678",
+        for detail in ("2026.12.1", "303a:1001", "/dev/ttyACM0", "12345678",
                        "60", "2025.7", "SHA-256", "npm test", "target_entities",
                        "window.steinelNightmatiqEntities", "?v=200"):
             assert detail in text, f"Missing setup detail {detail} in {name}"

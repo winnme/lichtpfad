@@ -1,7 +1,16 @@
 import esphome.codegen as cg
 import esphome.config_validation as cv
+from esphome.components.esphome import ota as esphome_ota
+from esphome.components.web_server_base import CONF_WEB_SERVER_BASE_ID
+from esphome.const import CONF_ID
+from esphome.core.entity_helpers import (
+    register_device_class,
+    register_unit_of_measurement,
+)
+
 from esphome.components import (
     binary_sensor,
+    esp32,
     esp32_ble,
     number,
     select,
@@ -9,11 +18,7 @@ from esphome.components import (
     text_sensor,
     web_server_base,
 )
-from esphome.components.esphome import ota as esphome_ota
-from esphome.components.web_server_base import CONF_WEB_SERVER_BASE_ID
-from esphome.const import CONF_ID
-from esphome.core import CORE
-from esphome.core.entity_helpers import register_device_class, register_unit_of_measurement
+
 from .native_api_devices import install_build_hook
 
 CODEOWNERS = []
@@ -69,13 +74,16 @@ CONFIG_SCHEMA = cv.Schema(
 
 
 async def to_code(config):
+    esp32.request_software_coexistence()
+    esp32.request_http_client()
+    esp32.require_certificate_bundle()
     # Reserve native API entity capacity before discovery.
     cg.add_define("USE_DEVICES")
     cg.add_define("ESPHOME_DEVICE_COUNT", 32)
     install_build_hook()
-    for platform, count in {"switch": 16, "number": 64, "sensor": 16, "binary_sensor": 96,
+    for platform, count in {"button": 0, "switch": 16, "number": 64, "sensor": 16, "binary_sensor": 96,
                             "text_sensor": 128, "select": 48}.items():
-        CORE.platform_counts[platform] += count
+        cg.add_define(f"STEINEL_EXTRA_{platform.upper()}", count)
     cg.add_define("STEINEL_LUX_FIELDS", register_device_class("illuminance") |
                   (register_unit_of_measurement("lx") << 8))
     cg.add_define("STEINEL_PERCENT_FIELDS", register_unit_of_measurement("%") << 8)

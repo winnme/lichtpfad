@@ -65,7 +65,7 @@ for name, address in [('sc-near', 0x18), ('c-near', 0x0c), ('sc-far', 0x12)]:
     std::array<uint16_t,protocol::MAX_ELEMENTS> caps{{}};uint8_t count=0;
     assert(protocol::composition(composition,sizeof(composition),caps,count)&&count==node.element_count);
     assert(protocol::le16(composition)==node.company_id&&protocol::le16(composition+2)==node.product_id);
-    for(size_t i=0;i<count;++i)assert(caps[i]==node.elements[i].capabilities);
+    for(size_t i=0;i<count;++i)assert(caps[i]==(node.elements[i].capabilities | (i==1 ? protocol::LC_SETUP : 0)));
 '''
     pending = None
     for event in report['events']:

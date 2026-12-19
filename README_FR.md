@@ -1,20 +1,18 @@
-# Passerelle Steinel Mesh pour ESP32-C3
+# Passerelle Steinel Mesh pour ESP32-C3 et ESP32-WROOM-32
 
 [English](README.md) · [Polski](README_PL.md) · [Deutsch](README_DE.md)
 
-> **Passerelle Bluetooth Mesh autonome sur ESP32-C3 pour le contrôle local des appareils Steinel, le diagnostic, les mises à jour et l’intégration Home Assistant.**
+> **Passerelle Bluetooth Mesh autonome sur ESP32 pour le contrôle local des appareils Steinel, le diagnostic, les mises à jour et l’intégration Home Assistant.**
 
 ```text
-Appareils Steinel <-> Bluetooth Mesh <-> Passerelle ESP32-C3 -> Home Assistant
+Appareils Steinel <-> Bluetooth Mesh <-> Passerelle ESP32 -> Home Assistant
 ```
 
-Passerelle Bluetooth Mesh autonome pour les installations Steinel, avec interface web locale et intégration Home Assistant par l’API native ESPHome. La version **2.4.0** prend en charge plusieurs appareils d’un même réseau.
+Passerelle Bluetooth Mesh autonome pour les installations Steinel, avec interface web locale et intégration Home Assistant par l’API native ESPHome. La version **2.8.0** prend en charge plusieurs appareils d’un même réseau.
 
-[2.3.0 · Programmes locaux, sauvegarde et diagnostic radio](docs/releases/v2.3.0.md)
+Pour le WROOM, utilisez `esphome compile esphome/steinel-wroom-32.yaml`. Les scripts d’installation ci-dessous ciblent le C3.
 
-[2.2.0 · Groupes, scènes et restauration](docs/releases/v2.2.0.md)
-
-Auteur et responsable : **Bartosz Supcziński** — <bartek@env.pl>
+[Historique](CHANGELOG.md) · [Micrologiciel et restauration](docs/esp32-2.8.0.md)
 
 ## Fonctionnement
 
@@ -90,16 +88,16 @@ L’API native ESPHome fournit les commandes sans intégration personnalisée, c
 
 ### Matériel requis
 
-- ESP32-C3 Super Mini avec 4 Mo de flash ;
-- connexion USB/JTAG native pour la première installation ou la récupération ;
+- ESP32-C3 Super Mini ou ESP32-WROOM-32 avec 4 Mo de flash ;
+- connexion série USB/JTAG (C3) ou USB-UART (WROOM) pour la première installation ou la récupération ;
 - réseau Wi-Fi 2,4 GHz ;
 - installation Steinel Connect Mesh avec accès à son compte cloud ou à une sauvegarde exportée par l’application.
 
-L’interface USB apparaît normalement comme un périphérique Espressif USB JTAG/serial (`303a:1001`) et comme `/dev/ttyACM*` sous Linux.
+L’interface USB du C3 apparaît normalement comme un périphérique Espressif USB JTAG/serial (`303a:1001`) et comme `/dev/ttyACM*` sous Linux.
 
 ### Plateforme prise en charge
 
-Le micrologiciel utilise ESP-IDF sur ESP32-C3. Les fonctions Bluetooth 5 étendues sont désactivées car Bluetooth Mesh utilise les annonces BLE 4.2. La configuration tient compte de la RAM limitée de l’ESP32-C3.
+Les deux cartes utilisent ESP-IDF. Les fonctions Bluetooth 5 étendues sont désactivées car Bluetooth Mesh utilise les annonces BLE 4.2. La configuration tient compte de la RAM limitée de l’ESP32-C3.
 
 ### Fonctions prises en charge
 
@@ -133,7 +131,7 @@ La compatibilité dépend des modèles réels et du micrologiciel, pas uniquemen
 
 Chaque entrée exige une sauvegarde valide du réseau Connect, Company ID `0x0563`, des modèles pris en charge associés à l’AppKey importée et le respect des limites ci-dessous. Les anciennes versions Bluetooth propriétaires, variantes non connectées, produits uniquement Z-Wave/KNX/DALI et boutons uniquement clients ne sont pas inclus. La conversion Mesh peut être irréversible et modifier la compatibilité avec les anciens appareils ; consulter la [FAQ Steinel Connect](https://www.steinel-shop.de/service/produktinfos-beratung/faq/faq-connect-app/) avant une mise à jour.
 
-Voir les [détails de compatibilité](docs/DEVICE_COMPATIBILITY.md) et la [description de la version 2.0.2](docs/releases/v2.0.2.md).
+Voir les [détails de compatibilité](docs/DEVICE_COMPATIBILITY.md).
 
 ## Identité et découverte des fonctions
 
@@ -184,7 +182,8 @@ Pour les retards de commande, ouvrez **Réseau Mesh > Diagnostic de la passerell
 
 | Chemin | Rôle |
 |---|---|
-| `esphome/steinel-c3.yaml` | Configuration principale du micrologiciel ESPHome |
+| `esphome/steinel-c3.yaml` | Configuration ESPHome pour ESP32-C3 |
+| `esphome/steinel-wroom-32.yaml` | Configuration ESPHome pour ESP32-WROOM-32 |
 | `esphome/components/steinel_mesh/` | Bluetooth Mesh, catalogue, import Steinel Cloud et interface web |
 | `esphome/components/steinel_mesh/mesh_protocol.h` | Fonctions portables de protocole et de validation |
 | `esphome/components/steinel_mesh/steinel_nodes.cpp` | Entités des appareils et ordonnanceur des transactions |
@@ -200,7 +199,9 @@ Pour les retards de commande, ouvrez **Réseau Mesh > Diagnostic de la passerell
 
 La première installation recommandée ne nécessite pas de compiler ESPHome :
 
-1. Téléchargez le dernier fichier `steinel-mesh-esp32-c3-gateway-vX.Y.Z-factory.bin` depuis [GitHub Releases](https://github.com/supczinskib/steinel-mesh-gateway/releases/latest).
+Choisissez le fichier adapté à votre carte. Si la version publiée ne le propose pas, compilez le micrologiciel depuis les sources.
+
+1. Téléchargez le dernier fichier `steinel-mesh-esp32-c3-gateway-vX.Y.Z-factory.bin` (C3) / `steinel-mesh-esp32-wroom-32-gateway-vX.Y.Z-factory.bin` (WROOM) depuis [GitHub Releases](https://github.com/winnme/steinel-mesh-gateway/releases/latest).
 2. Ouvrez [ESPHome Web](https://web.esphome.io/) dans un navigateur compatible WebSerial et connectez l’ESP32-C3 par USB.
 3. Sélectionnez la carte, choisissez **Install** et sélectionnez le fichier `-factory.bin`.
 4. Continuez avec **Connexion au Wi-Fi** et **Connexion à Steinel Mesh** ci-dessous.
@@ -209,9 +210,9 @@ ESPHome Web traite le fichier localement. L’image `-factory.bin` sert à la pr
 
 ## Compilation depuis les sources
 
-Linux ou macOS, Python 3.12–3.14, accès USB pour la première installation et accès réseau à l’ESP32-C3 sont nécessaires. Internet est requis pour l’import cloud ; Home Assistant est facultatif.
+Linux ou macOS, Python 3.12–3.15, accès USB pour la première installation et accès réseau à l’ESP32-C3 sont nécessaires. Internet est requis pour l’import cloud ; Home Assistant est facultatif.
 
-L’installateur crée un environnement isolé et reproductible avec ESPHome `2026.7.3`, sans modification du package ESPHome installé. Il utilise apt sous Debian/Ubuntu. Sous macOS, utilisez un environnement virtuel Python 3.12–3.14 avec cette version d’ESPHome. Les scripts acceptent aussi la variable `ESPHOME` indiquant le chemin de son exécutable.
+L’installateur crée un environnement isolé et reproductible avec ESPHome `2026.12.1`, sans modification du package ESPHome installé. Il utilise apt sous Debian/Ubuntu. Sous macOS, utilisez un environnement virtuel Python 3.12–3.15 avec cette version d’ESPHome. Les scripts acceptent aussi la variable `ESPHOME` indiquant le chemin de son exécutable.
 
 Clonez ou téléchargez ce dépôt, ouvrez son répertoire et préparez l’environnement :
 
@@ -360,10 +361,6 @@ Si le réseau Wi-Fi configuré reste inaccessible pendant 60 secondes, la passer
 - Utilisez la mise à jour depuis le navigateur sur un LAN de confiance.
 - Récupérez l’appareil par USB natif s’il ne se connecte plus au Wi-Fi.
 
-## Projet associé
-
-Les fonctions Steinel NightmatIQ Plus sont également disponibles comme intégration facultative dans la [passerelle AR01V3 RF/IR, ESP-RC01 et Steinel NightmatIQ Plus](https://github.com/supczinskib/athom-ar01v3-esp-rc01-gateway). Choisissez ce projet pour ajouter NightmatIQ à une passerelle multifonction AR01V3 existante, ou ce dépôt pour une petite passerelle ESP32-C3 dédiée.
-
 ## Licence
 
 Copyright (C) 2026 Bartosz Supcziński.
@@ -372,8 +369,8 @@ Ce projet est distribué sous la GNU General Public License version 3 uniquement
 
 ## Assistance
 
-- Auteur et responsable : **Bartosz Supcziński**, <bartek@env.pl>.
-- Identifiant du projet ESPHome : `envpl.steinel_mesh_gateway`.
+- [Signaler un problème](https://github.com/winnme/steinel-mesh-gateway/issues)
+- Identifiant du projet ESPHome : `winnme.steinel_mesh_gateway`.
 
 Pour signaler un problème, indiquez la version du micrologiciel, la version d’ESPHome, la cause du redémarrage et les journaux pertinents. Retirez les mots de passe, clés, en-têtes d’autorisation, sauvegardes privées et identifiants réseau avant de partager les diagnostics.
 

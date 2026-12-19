@@ -6,10 +6,11 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_IDF = Path.home() / 'Library/Caches/esphome/idf/frameworks/5.5.5'
+DEFAULT_IDF = Path.home() / ("Library/Caches" if sys.platform == "darwin" else ".cache") / "esphome/idf/frameworks/6.1.1"
 
 
 def function(source, name):

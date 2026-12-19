@@ -76,11 +76,11 @@ def run():
         assert parse(encoded) == "1:Garden/7648/3/49443/11;"  # skip Config Server's unrelated binding
         # Time Server must not authorize Scene Recall; Scene Server must be bound.
         node["elements"][0]["models"].append(model("1200"))
-        assert parse(json.dumps(backup)).endswith("/11;")
+        assert parse(json.dumps(backup)).endswith("/139;")
         node["elements"][0]["models"].append(model("1203", key=3))
-        assert parse(json.dumps(backup)).endswith("/27;")
+        assert parse(json.dumps(backup)).endswith("/155;")
         node["elements"][0]["models"][-1]["bind"] = []
-        assert parse(json.dumps(backup)).endswith("/11;")
+        assert parse(json.dumps(backup)).endswith("/139;")
         del node["elements"][0]["models"][-2:]
         assert parse(encoded + "garbage") == "invalid"
         assert parse(encoded[:-1]) == "invalid"

@@ -637,7 +637,7 @@ bool SteinelMesh::group_reply_(esp_ble_mesh_client_common_param_t* p, int family
              protocol::le16(buf->data) == 0x0563 &&
              (!n.product_id || protocol::le16(buf->data + 2) == n.product_id);
         for (int i = 0; i < n.element_count; i++)
-          if ((m.caps[i] & n.elements[i].capabilities) != n.elements[i].capabilities) ok = false;
+          if (!protocol::matching_models(n.elements[i].capabilities, m.caps[i])) ok = false;
         m.identity = ok;
         if (ok) {
           auto& state = node_states_[m.node];
@@ -810,7 +810,7 @@ bool SteinelMesh::run_scene_(uint8_t slot, Action action, uint16_t targets) {
   if (!targets || j.busy() || !mesh_ready_.load() || reboot_pending_.load() || slot >= scenes_.size())
     return false;
   auto& s = scenes_[slot];
-  if (targets & ~s.targets) return false;
+  if (targets & ~s.targets || (action != RECALL && catalog_.protected_scene(s.number))) return false;
   uint16_t remaining = targets;
   for (auto& m : j.members)
     if (remaining & (1u << m.node)) {
@@ -948,7 +948,7 @@ void SteinelMesh::handle_groups_(AsyncWebServerRequest* request, bool scenes) {
         }
         if (action == "rename" || action == "create") {
           bool create = action == "create";
-          if (name.empty() || (create && (index >= 16 || s.number || value <= 3))) return false;
+          if (name.empty() || (create && (index >= 16 || s.number || catalog_.protected_scene(value)))) return false;
           if (s.number && (s.number != value || s.targets != targets)) return false;
           if (!s.number && !create && index < 16) return false;
           for (auto& other : scenes_)

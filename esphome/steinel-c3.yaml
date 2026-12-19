@@ -2,8 +2,8 @@ substitutions:
   name: "nightmatiq-gateway"
   friendly_name: "Steinel Mesh Gateway"
   device_description: "Standalone multi-device Steinel Bluetooth Mesh gateway for ESP32-C3"
-  project_name: "envpl.steinel_mesh_gateway"
-  project_version: "2.4.0"
+  project_name: "winnme.steinel_mesh_gateway"
+  project_version: "2.8.0"
   factory_username: "admin"
   factory_password: "12345678"
 
@@ -12,7 +12,7 @@ esphome:
   friendly_name: "${friendly_name}"
   comment: "${device_description}"
   name_add_mac_suffix: true
-  min_version: 2026.7.3
+  min_version: 2026.12.1
   project:
     name: "${project_name}"
     version: "${project_version}"
@@ -58,6 +58,10 @@ esp32:
       CONFIG_BLE_MESH_GENERIC_ONOFF_CLI: y
       CONFIG_BLE_MESH_SENSOR_CLI: y
       CONFIG_BLE_MESH_SCENE_CLI: y
+      CONFIG_BLE_MESH_TIME_CLI: y
+      CONFIG_BLE_MESH_SCHEDULER_CLI: y
+      CONFIG_BLE_MESH_LIGHT_CTL_CLI: y
+      CONFIG_BLE_MESH_LIGHT_HSL_CLI: y
       CONFIG_BLE_MESH_LIGHT_LC_CLI: y
       CONFIG_BLE_MESH_LIGHT_LIGHTNESS_CLI: y
       CONFIG_BLE_MESH_HEALTH_SRV: n
@@ -86,16 +90,10 @@ esp32:
       CONFIG_MBEDTLS_X509_CSR_PARSE_C: n
       CONFIG_MBEDTLS_ECDSA_DETERMINISTIC: n
       CONFIG_MBEDTLS_KEY_EXCHANGE_ECDHE_ECDSA: n
-      CONFIG_MBEDTLS_KEY_EXCHANGE_ECDH_ECDSA: n
-      CONFIG_MBEDTLS_KEY_EXCHANGE_ECDH_RSA: n
       CONFIG_MBEDTLS_KEY_EXCHANGE_RSA: n
       CONFIG_MBEDTLS_ECP_DP_BP256R1_ENABLED: n
       CONFIG_MBEDTLS_ECP_DP_BP384R1_ENABLED: n
       CONFIG_MBEDTLS_ECP_DP_BP512R1_ENABLED: n
-      CONFIG_MBEDTLS_ECP_DP_SECP192K1_ENABLED: n
-      CONFIG_MBEDTLS_ECP_DP_SECP192R1_ENABLED: n
-      CONFIG_MBEDTLS_ECP_DP_SECP224K1_ENABLED: n
-      CONFIG_MBEDTLS_ECP_DP_SECP224R1_ENABLED: n
       CONFIG_MBEDTLS_ECP_DP_SECP256K1_ENABLED: n
       CONFIG_MBEDTLS_ECP_DP_SECP384R1_ENABLED: n
       CONFIG_MBEDTLS_ECP_DP_SECP521R1_ENABLED: n
@@ -166,6 +164,9 @@ mdns:
   disabled: false
 
 web_server:
+  # The gateway serves its own embedded UI at / and /steinel.
+  local: false
+  js_url: ""
   port: 80
   version: 3
   auth:

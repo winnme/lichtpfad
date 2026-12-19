@@ -74,6 +74,7 @@ static esp_ble_mesh_client_t scene_client{};
 static esp_ble_mesh_client_t light_lc_client{};
 static esp_ble_mesh_client_t lightness_client{};
 
+static esp_ble_mesh_client_t ctl_client{}, hsl_client{}, clock_client{}, scheduler_client{};
 static esp_ble_mesh_model_t root_models[] = {
     ESP_BLE_MESH_MODEL_CFG_SRV(&config_server),
     ESP_BLE_MESH_MODEL_CFG_CLI(&config_client),
@@ -82,10 +83,105 @@ static esp_ble_mesh_model_t root_models[] = {
     ESP_BLE_MESH_MODEL_SCENE_CLI(nullptr, &scene_client),
     ESP_BLE_MESH_MODEL_LIGHT_LC_CLI(nullptr, &light_lc_client),
     ESP_BLE_MESH_MODEL_LIGHT_LIGHTNESS_CLI(nullptr, &lightness_client),
+    ESP_BLE_MESH_MODEL_LIGHT_CTL_CLI(nullptr, &ctl_client),
+    ESP_BLE_MESH_MODEL_LIGHT_HSL_CLI(nullptr, &hsl_client),
+    ESP_BLE_MESH_MODEL_TIME_CLI(nullptr, &clock_client),
+    ESP_BLE_MESH_MODEL_SCHEDULER_CLI(nullptr, &scheduler_client),
 };
 
+static constexpr uint32_t VENDOR_GET = ESP_BLE_MESH_MODEL_OP_3(0xC4, 0x0563);
+static constexpr uint32_t VENDOR_STATUS = ESP_BLE_MESH_MODEL_OP_3(0xC7, 0x0563);
+static constexpr uint32_t SENSOR_EXTENSION_GET = ESP_BLE_MESH_MODEL_OP_3(0xDC, 0x0563);
+static constexpr uint32_t SENSOR_EXTENSION_STATUS = ESP_BLE_MESH_MODEL_OP_3(0xDD, 0x0563);
+static esp_ble_mesh_client_op_pair_t vendor_pairs[] = {
+    {VENDOR_GET, VENDOR_STATUS}, {SENSOR_EXTENSION_GET, SENSOR_EXTENSION_STATUS}};
+static esp_ble_mesh_client_t vendor_client{};
+static esp_ble_mesh_model_op_t vendor_ops[] = {
+    ESP_BLE_MESH_MODEL_OP(VENDOR_STATUS, 2), ESP_BLE_MESH_MODEL_OP(SENSOR_EXTENSION_STATUS, 0),
+    ESP_BLE_MESH_MODEL_OP_END};
+static esp_ble_mesh_model_t vendor_models[] = {
+    ESP_BLE_MESH_VENDOR_MODEL(0x0563, 0x1000, vendor_ops, nullptr, &vendor_client),
+};
+
+void SteinelMesh::vendor_callback(esp_ble_mesh_model_cb_event_t event, esp_ble_mesh_model_cb_param_t *param) {
+  auto *self = instance_;
+  if (!self || !param || event != ESP_BLE_MESH_MODEL_OPERATION_EVT) return;
+  const auto &op = param->model_operation;
+  if (op.model != vendor_models || !op.ctx ||
+      op.ctx->app_idx != self->config_.app_key_index || op.ctx->net_idx != self->config_.net_key_index) return;
+  std::lock_guard<std::mutex> lock(self->node_mutex_);
+  const bool property = self->property_read_.property != 0;
+  if (op.opcode == (property ? VENDOR_STATUS : SENSOR_EXTENSION_STATUS) &&
+      self->access_operation_.load() == AccessOperation::PROPERTY &&
+      self->property_read_.status(op.ctx->addr, op.msg, op.length))
+    self->complete_access_operation_(property ? VENDOR_GET : SENSOR_EXTENSION_GET, true);
+}
+
+void SteinelMesh::advance_property_(uint32_t now) {
+  using Job = protocol::PropertyRead;
+  esp_ble_mesh_msg_ctx_t ctx{};
+  uint8_t payload[2]{};
+  uint32_t opcode{};
+  {
+    std::lock_guard<std::mutex> lock(node_mutex_);
+    auto &job = property_read_;
+    if (job.state == Job::SENT && access_operation_.load() != AccessOperation::PROPERTY) {
+      // A missed Set Status does not prove that the write failed. Verify by GET.
+      job.state = job.writing ? Job::QUEUED : Job::TIMEOUT;
+      job.writing = false;
+    }
+    if (job.state != Job::QUEUED) return;
+    if (now - job.started >= 10000) { job.state = Job::TIMEOUT; return; }
+    opcode = job.writing ? ESP_BLE_MESH_MODEL_OP_LIGHT_LC_PROPERTY_SET :
+             job.standard ? ESP_BLE_MESH_MODEL_OP_LIGHT_LC_PROPERTY_GET :
+             job.property ? VENDOR_GET : SENSOR_EXTENSION_GET;
+    if (node_queue_count_ || node_write_pending_ || editor_.busy() || device_diagnostics_.running ||
+        access_operation_.load() != AccessOperation::NONE || (!job.standard && !vendor_ready_.load()) ||
+        reboot_pending_.load() || !begin_access_operation_(AccessOperation::PROPERTY, opcode)) return;
+    access_deadline_.store(now + 1500 + 750);
+    job.state = Job::SENT;
+    ctx.net_idx = config_.net_key_index;
+    ctx.app_idx = config_.app_key_index;
+    ctx.addr = job.address;
+    ctx.send_ttl = MESSAGE_TTL;
+    payload[0] = job.property & 255;
+    payload[1] = job.property >> 8;
+    if (job.writing) {
+      for (size_t i = 0; i < lc_write_bytes_.size(); ++i) lc_write_bytes_[i] = job.desired >> (8 * i);
+      lc_write_buffer_.data = lc_write_buffer_.__buf = lc_write_bytes_.data();
+      lc_write_buffer_.size = lc_write_buffer_.len = protocol::lc_width(job.property);
+    }
+  }
+  esp_err_t result = ESP_FAIL;
+  if (opcode == ESP_BLE_MESH_MODEL_OP_LIGHT_LC_PROPERTY_SET) {
+    esp_ble_mesh_client_common_param_t common{};
+    esp_ble_mesh_light_client_set_state_t set{};
+    if (set_common_(common, light_lc_client.model, opcode, ctx.addr)) {
+      common.msg_timeout = 1500;
+      set.lc_property_set.property_id = protocol::le16(payload);
+      set.lc_property_set.property_value = &lc_write_buffer_;
+      result = esp_ble_mesh_light_client_set_state(&common, &set);
+    }
+  } else if (opcode == ESP_BLE_MESH_MODEL_OP_LIGHT_LC_PROPERTY_GET) {
+    esp_ble_mesh_client_common_param_t common{};
+    esp_ble_mesh_light_client_get_state_t get{};
+    if (set_common_(common, light_lc_client.model, opcode, ctx.addr)) {
+      common.msg_timeout = 1500;
+      get.lc_property_get.property_id = protocol::le16(payload);
+      result = esp_ble_mesh_light_client_get_state(&common, &get);
+    }
+  } else {
+    result = esp_ble_mesh_client_model_send_msg(vendor_models, &ctx, opcode,
+        opcode == VENDOR_GET ? 2 : 0, payload, 1500, true, ROLE_PROVISIONER);
+  }
+  if (!record_access_send_result_(AccessOperation::PROPERTY, opcode, result)) {
+    std::lock_guard<std::mutex> lock(node_mutex_);
+    property_read_.state = Job::FAILED;
+  }
+}
+
 static esp_ble_mesh_elem_t elements[] = {
-    ESP_BLE_MESH_ELEMENT(0, root_models, ESP_BLE_MESH_MODEL_NONE),
+    ESP_BLE_MESH_ELEMENT(0, root_models, vendor_models),
 };
 
 static esp_ble_mesh_comp_t composition{};
@@ -544,6 +640,11 @@ bool SteinelMesh::initialize_mesh_() {
     return false;
   }
 
+  model_ready_.store(0);
+  vendor_ready_.store(false);
+  vendor_client.op_pair_size = 2;
+  vendor_client.op_pair = vendor_pairs;
+  const auto callback_result = esp_ble_mesh_register_custom_model_callback(SteinelMesh::vendor_callback);
   esp_ble_mesh_register_prov_callback(SteinelMesh::provisioning_callback);
   esp_ble_mesh_register_config_client_callback(SteinelMesh::config_callback);
   esp_ble_mesh_register_generic_client_callback(SteinelMesh::generic_callback);
@@ -562,6 +663,9 @@ bool SteinelMesh::initialize_mesh_() {
   }
   // Deinitialize the Mesh core on any subsequent startup failure.
   this->mesh_started_ = true;
+  vendor_initialized_ = callback_result == ESP_OK && esp_ble_mesh_client_model_init(vendor_models) == ESP_OK;
+  if (!vendor_initialized_)
+    ESP_LOGW(TAG, "Vendor diagnostic client unavailable");
   // Restored NVS bindings can overwrite the Config Client's DeviceKey binding.
   // Restore its mandatory SIG binding after settings load.
   if (config_client.model != nullptr)
@@ -601,6 +705,10 @@ bool SteinelMesh::deinitialize_mesh_(bool erase_flash) {
 
   // Deinitialize client models before the core-owned configuration server.
   esp_err_t first_error = ESP_OK;
+  model_ready_.store(0);
+  vendor_ready_.store(false);
+  if (vendor_initialized_) esp_ble_mesh_client_model_deinit(vendor_models);
+  vendor_initialized_ = false;
   for (size_t index = 1; index < sizeof(root_models) / sizeof(root_models[0]); index++) {
     const esp_err_t error = esp_ble_mesh_client_model_deinit(&root_models[index]);
     if (error != ESP_OK) {
@@ -661,6 +769,7 @@ bool SteinelMesh::restore_target_node_() {
 }
 
 esp_ble_mesh_model_t *SteinelMesh::node_model_(uint8_t kind) {
+  if (kind >= 240 && kind < 244) return &root_models[7 + kind - 240];
   if (kind == 0) return &root_models[1];
   if (kind == 1 || kind == 7) return &root_models[2];
   if (kind == 6 || kind == 12 || kind == 13) return &root_models[3];
@@ -916,8 +1025,8 @@ bool SteinelMesh::save_admin_password_(const std::string &password) {
 }
 
 void SteinelMesh::apply_admin_credentials_() {
-  this->base_->set_auth_username(this->web_username_);
-  this->base_->set_auth_password(this->web_password_);
+  this->base_->set_auth_username(this->web_username_.c_str());
+  this->base_->set_auth_password(this->web_password_.c_str());
   if (this->ota_ != nullptr)
     this->ota_->set_auth_password(this->web_password_);
 }
@@ -926,7 +1035,7 @@ void SteinelMesh::setup() {
   heap_caps_register_failed_alloc_callback([](size_t, uint32_t, const char *) {
     allocation_failures_.fetch_add(1, std::memory_order_relaxed);
   });
-  ESP_LOGCONFIG(TAG, "Setting up NightmatIQ cloud and Bluetooth Mesh client");
+  ESP_LOGCONFIG(TAG, "Setting up Steinel Mesh Gateway");
   this->instance_ = this;
   this->config_preference_ = global_preferences->make_preference<StoredConfig>(0x4E4D5101U);
   this->device_key_preference_ = global_preferences->make_preference<StoredDeviceKey>(0x4E4D5102U);
@@ -943,6 +1052,8 @@ void SteinelMesh::setup() {
       global_preferences->make_preference<StoredAdminCredentials>(0x4E4D5108U);
   this->auto_update_preference_ =
       global_preferences->make_preference<StoredAutoUpdate>(0x4E4D5109U);
+  this->removal_preference_ = global_preferences->make_preference<protocol::LocalAllocation>(0x4E4D5114U);
+  this->allocation_preference_ = global_preferences->make_preference<protocol::LocalAllocation>(0x4E4D5113U);
   this->catalog_preference_ = global_preferences->make_preference<protocol::Catalog>(0x4E4D5110U);
   this->import_guard_preference_ = global_preferences->make_preference<bool>(0x4E4D5111U);
   this->functions_preference_ = global_preferences->make_preference<StoredFunctions>(0x4E4D5112U);
@@ -1009,7 +1120,7 @@ void SteinelMesh::setup() {
 }
 
 void SteinelMesh::dump_config() {
-  ESP_LOGCONFIG(TAG, "NightmatIQ Bluetooth Mesh:");
+  ESP_LOGCONFIG(TAG, "Steinel Mesh Gateway:");
   ESP_LOGCONFIG(TAG, "  Configuration: %s", YESNO(this->configured_));
   if (!this->configured_)
     return;
@@ -1019,9 +1130,9 @@ void SteinelMesh::dump_config() {
   ESP_LOGCONFIG(TAG, "  Node: %s", this->config_.node_name);
   ESP_LOGCONFIG(TAG, "  Initial IV Index: %" PRIu32, this->config_.iv_index);
   ESP_LOGCONFIG(TAG, "  Local address: 0x%04X", this->config_.local_address);
-  ESP_LOGCONFIG(TAG, "  NightmatIQ elements: OnOff=0x%04X LC=0x%04X Sensor=0x%04X",
+  ESP_LOGCONFIG(TAG, "  Configured elements: OnOff=0x%04X LC=0x%04X Sensor=0x%04X",
                 this->config_.onoff_address, this->config_.lc_address, this->config_.sensor_address);
-  ESP_LOGCONFIG(TAG, "  Nightmatic scene: %u", this->config_.scene_number);
+  ESP_LOGCONFIG(TAG, "  Configured scene: %u", this->config_.scene_number);
   ESP_LOGCONFIG(TAG, "  DeviceKey available for authenticated identity: %s", YESNO(this->device_key_valid_));
   if (this->advertised_identity_valid_.load()) {
     ESP_LOGCONFIG(TAG, "  Device-reported firmware: %u.%u.%u", this->advertised_firmware_major_.load(),
@@ -1157,7 +1268,7 @@ void SteinelMesh::mark_ready_() {
   this->address_recovery_attempted_this_boot_ = false;
   this->ready_publish_pending_.store(true);
   this->set_status_("Mesh client ready; polling selected devices");
-  ESP_LOGI(TAG, "NightmatIQ mesh keys imported and all client models bound");
+  ESP_LOGI(TAG, "Mesh keys imported and core client models bound");
   if (this->device_key_valid_ && this->legacy_profile_) {
     this->composition_query_attempts_.store(0);
     this->composition_query_failures_.store(0);
@@ -1210,6 +1321,11 @@ void SteinelMesh::provisioning_callback(esp_ble_mesh_prov_cb_event_t event,
     return;
 
   switch (event) {
+    case ESP_BLE_MESH_PROVISIONER_RECV_UNPROV_ADV_PKT_EVT:
+    case ESP_BLE_MESH_PROVISIONER_DELETE_NODE_WITH_ADDR_COMP_EVT:
+    case ESP_BLE_MESH_PROVISIONER_PROV_COMPLETE_EVT:
+      self->commission_event_(event, param);
+      break;
     case ESP_BLE_MESH_PROVISIONER_SET_PRIMARY_ELEM_ADDR_COMP_EVT: {
       const int address_error = param->provisioner_set_primary_elem_addr_comp.err_code;
       if (address_error != 0) {
@@ -1314,8 +1430,18 @@ void SteinelMesh::provisioning_callback(esp_ble_mesh_prov_cb_event_t event,
         self->bind_model_(ESP_BLE_MESH_MODEL_ID_LIGHT_LC_CLI);
       else if (binding.model_id == ESP_BLE_MESH_MODEL_ID_LIGHT_LC_CLI)
         self->bind_model_(ESP_BLE_MESH_MODEL_ID_LIGHT_LIGHTNESS_CLI);
-      else if (binding.model_id == ESP_BLE_MESH_MODEL_ID_LIGHT_LIGHTNESS_CLI)
+      else if (binding.model_id == ESP_BLE_MESH_MODEL_ID_LIGHT_LIGHTNESS_CLI) {
         self->keys_bound_();
+        for (size_t i = 7; i < 11; ++i) self->bind_model_(root_models[i].model_id);
+        if (self->vendor_initialized_) esp_ble_mesh_provisioner_bind_app_key_to_local_model(esp_ble_mesh_get_primary_element_address(),
+            self->config_.app_key_index, 0x1000, 0x0563);
+      } else if (binding.company_id == ESP_BLE_MESH_CID_NVAL &&
+                 binding.app_idx == self->config_.app_key_index && binding.element_addr == self->config_.local_address) {
+        for (size_t i = 7; i < 11; ++i)
+          if (root_models[i].model_id == binding.model_id) self->model_ready_.fetch_or(1U << (i-7));
+      } else if (binding.model_id == 0x1000 && binding.company_id == 0x0563 &&
+                 binding.app_idx == self->config_.app_key_index && binding.element_addr == self->config_.local_address)
+        self->vendor_ready_.store(true);
       break;
     }
     default:
@@ -1331,6 +1457,10 @@ void SteinelMesh::config_callback(esp_ble_mesh_cfg_client_cb_event_t event,
   if (self->access_operation_.load() == AccessOperation::GROUP &&
       self->group_reply_(param->params, 0, &param->status_cb,
                          param->error_code != 0 || event == ESP_BLE_MESH_CFG_CLIENT_TIMEOUT_EVT)) return;
+  if (self->access_operation_.load() == AccessOperation::COMMISSION) {
+    self->commission_reply_(event, param);
+    return;
+  }
   if (self->node_composition_event_(event, param)) return;
 
   self->composition_last_event_.store(static_cast<int32_t>(event));
@@ -1981,9 +2111,52 @@ void SteinelMesh::light_callback(esp_ble_mesh_light_client_cb_event_t event,
   SteinelMesh *self = SteinelMesh::instance_;
   if (self == nullptr || param == nullptr || param->params == nullptr)
     return;
+  if (self->access_operation_.load() == AccessOperation::MODEL && !param->error_code &&
+      (event == ESP_BLE_MESH_LIGHT_CLIENT_GET_STATE_EVT || event == ESP_BLE_MESH_LIGHT_CLIENT_SET_STATE_EVT)) {
+    const bool write = event == ESP_BLE_MESH_LIGHT_CLIENT_SET_STATE_EVT;
+    if (param->params->ctx.recv_op == ESP_BLE_MESH_MODEL_OP_LIGHT_CTL_STATUS) {
+      const auto &v = param->status_cb.ctl_status;
+      if (self->model_reply_(param->params, write, {v.present_ctl_lightness, v.present_ctl_temperature})) return;
+    } else if (param->params->ctx.recv_op == ESP_BLE_MESH_MODEL_OP_LIGHT_HSL_STATUS) {
+      const auto &v = param->status_cb.hsl_status;
+      if (self->model_reply_(param->params, write, {v.hsl_lightness,v.hsl_hue,v.hsl_saturation})) return;
+    }
+  }
   if (self->access_operation_.load() == AccessOperation::GROUP &&
       self->group_reply_(param->params, 3, &param->status_cb,
                          param->error_code != 0 || event == ESP_BLE_MESH_LIGHT_CLIENT_TIMEOUT_EVT)) return;
+  if (self->access_operation_.load() == AccessOperation::PROPERTY &&
+      !param->error_code && param->params->opcode == self->access_opcode_.load() &&
+      ((event == ESP_BLE_MESH_LIGHT_CLIENT_GET_STATE_EVT &&
+        param->params->opcode == ESP_BLE_MESH_MODEL_OP_LIGHT_LC_PROPERTY_GET) ||
+       (event == ESP_BLE_MESH_LIGHT_CLIENT_SET_STATE_EVT &&
+        param->params->opcode == ESP_BLE_MESH_MODEL_OP_LIGHT_LC_PROPERTY_SET)) &&
+      param->params->ctx.recv_op == ESP_BLE_MESH_MODEL_OP_LIGHT_LC_PROPERTY_STATUS &&
+      param->params->ctx.app_idx == self->config_.app_key_index &&
+      param->params->ctx.net_idx == self->config_.net_key_index) {
+    std::lock_guard<std::mutex> lock(self->node_mutex_);
+    auto &job = self->property_read_;
+    const auto &status = param->status_cb.lc_property_status;
+    if (job.standard && job.state == protocol::PropertyRead::SENT &&
+        job.address == param->params->ctx.addr && job.property == status.property_id) {
+      if (job.writing) {
+        job.writing = false;
+        job.state = protocol::PropertyRead::QUEUED;
+        self->complete_access_operation_(param->params->opcode, true);
+        return;
+      }
+      const auto *value = status.property_value;
+      if (!value || !value->len) job.state = protocol::PropertyRead::EMPTY;
+      else if (!value->data || value->len != protocol::lc_width(job.property)) job.state = protocol::PropertyRead::FAILED;
+      else {
+        job.length = value->len;
+        std::memcpy(job.bytes, value->data, job.length);
+        job.state = protocol::PropertyRead::VALUE;
+      }
+      self->complete_access_operation_(param->params->opcode, job.state != protocol::PropertyRead::FAILED);
+      return;
+    }
+  }
   if (self->node_light_event_(event, param)) return;
   if (!self->legacy_profile_ || param->params->ctx.addr != self->config_.lc_address) return;
   if (event == ESP_BLE_MESH_LIGHT_CLIENT_TIMEOUT_EVT) {
@@ -2046,6 +2219,25 @@ void SteinelMesh::scene_callback(esp_ble_mesh_time_scene_client_cb_event_t event
   SteinelMesh *self = SteinelMesh::instance_;
   if (self == nullptr || param == nullptr || param->params == nullptr)
     return;
+  if (self->access_operation_.load() == AccessOperation::MODEL && !param->error_code &&
+      (event == ESP_BLE_MESH_TIME_SCENE_CLIENT_GET_STATE_EVT || event == ESP_BLE_MESH_TIME_SCENE_CLIENT_SET_STATE_EVT)) {
+    const bool write = event == ESP_BLE_MESH_TIME_SCENE_CLIENT_SET_STATE_EVT;
+    const auto op = param->params->ctx.recv_op;
+    if (op == ESP_BLE_MESH_MODEL_OP_TAI_UTC_DELTA_STATUS) {
+      if (self->model_reply_(param->params, write, {uint32_t(param->status_cb.tai_utc_delta_status.tai_utc_delta_curr)})) return;
+    } else if (op == ESP_BLE_MESH_MODEL_OP_TIME_STATUS) {
+      const auto &t = param->status_cb.time_status;
+      uint32_t seconds = 0;
+      for (int i = 0; i < 4; ++i) seconds |= uint32_t(t.tai_seconds[i]) << (8*i);
+      if (!t.tai_seconds[4] && self->model_reply_(param->params, write, {seconds,t.time_zone_offset})) return;
+    } else if (op == ESP_BLE_MESH_MODEL_OP_SCHEDULER_STATUS) {
+      if (self->model_reply_(param->params, write, {param->status_cb.scheduler_status.schedules})) return;
+    } else if (op == ESP_BLE_MESH_MODEL_OP_SCHEDULER_ACT_STATUS) {
+      const auto &v = param->status_cb.scheduler_act_status;
+      if (self->model_reply_(param->params, write, {uint32_t(v.index),uint32_t(v.year),uint32_t(v.month),uint32_t(v.day),uint32_t(v.hour),uint32_t(v.minute),
+            uint32_t(v.second),uint32_t(v.day_of_week),uint32_t(v.action),uint32_t(v.trans_time),uint32_t(v.scene_number)})) return;
+    }
+  }
   if (self->access_operation_.load() == AccessOperation::GROUP &&
       self->group_reply_(param->params, 4, &param->status_cb,
                          param->error_code != 0 || event == ESP_BLE_MESH_TIME_SCENE_CLIENT_TIMEOUT_EVT)) return;
@@ -2208,7 +2400,7 @@ void SteinelMesh::request_refresh() {
     if (!this->configured_)
       this->set_status_("Configuration required");
     else if (!this->mesh_mode_enabled_)
-      this->set_status_("NightmatIQ disabled; gateway in setup mode");
+      this->set_status_("Mesh disabled; gateway in setup mode");
     else
       this->set_status_("Mesh is still synchronizing");
     return;
@@ -2317,6 +2509,9 @@ void SteinelMesh::loop() {
   schedules_tick_(now);
   publish_groups_(now);
   if (!this->advance_group_(now)) this->advance_nodes_(now);
+  if (config_.flags & FLAG_LOCAL) advance_commission_(now);
+  this->advance_property_(now);
+  this->advance_model_(now);
   this->update_radio_coexistence_();
   this->advance_address_recovery_(now);
   if (!this->legacy_profile_) return;

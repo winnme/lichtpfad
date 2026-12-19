@@ -39,6 +39,10 @@ constexpr size_t MAX_GROUPS = 16;
 constexpr uint16_t ONOFF = 1;
 constexpr uint16_t LIGHTNESS = 2;
 constexpr uint16_t LC = 4;
+constexpr uint16_t COLOR_CTL = 0x4000, COLOR_HSL = 0x8000;
+constexpr uint16_t VENDOR_LC = 4096, VENDOR_SENSOR = 8192;
+constexpr uint16_t LC_SETUP = 1024;
+constexpr uint16_t LC_SETUP_UNBOUND = 2048;  // Import evidence only, never a live model.
 constexpr uint16_t SENSOR = 8;
 constexpr uint16_t SCENE = 16;
 constexpr uint16_t SCENE_SETUP = 64;
@@ -197,6 +201,7 @@ inline uint16_t capability(uint16_t model) {
     case 0x1000: return ONOFF;
     case 0x1300: return LIGHTNESS;
     case 0x130F: return LC;
+    case 0x1310: return LC_SETUP;
     case 0x1100: return SENSOR;
     case 0x1203: return SCENE;  // 0x1200 is Time Server, not Scene Server.
     case 0x1206: return SCHEDULER;
@@ -204,6 +209,36 @@ inline uint16_t capability(uint16_t model) {
   }
 }
 
+inline uint16_t binding_capability(uint16_t model) {
+  switch (model) {
+    case 0x1200: return TIME_SERVER;
+    case 0x1201: return TIME_SETUP;
+    case 0x1204: return SCENE_SETUP;
+    case 0x1207: return SCHEDULER_SETUP;
+    case 0x1303: return COLOR_CTL;
+    case 0x1307: return COLOR_HSL;
+    default: return capability(model);
+  }
+}
+inline bool matching_models(uint16_t imported, uint16_t live) {
+  // Setup and vendor capabilities are additional evidence. They must never
+  // invalidate the mandatory SIG controls of a legacy composition report.
+  return (imported & (ONOFF | LIGHTNESS | LC | SENSOR | SCENE | SCHEDULER) & ~live) == 0;
+}
+struct LocalAllocation {
+  std::array<uint8_t,16> network{}, pending{};
+  uint16_t next{0x100}, address{};
+  bool reserve(const std::array<uint8_t,16> &uuid) {
+    // One whole block per attempt covers even the maximum 255 elements
+    // advertised by an incompatible peer before its composition is known.
+    if (address || next < 0x100 || next > 0x7F00 || (next & 255) ||
+        uuid == std::array<uint8_t,16>{}) return false;
+    pending = uuid;
+    address = next;
+    next += 0x100;
+    return true;
+  }
+};
 struct Element {
   uint16_t capabilities{0};
   uint16_t app_key{UNKNOWN_BINDING};
@@ -222,12 +257,31 @@ struct Node {
   bool nightmatiq{false};
   uint16_t scene{6};
 };
-struct Catalog {
+struct CatalogV1 {
   uint32_t magic{0x534D4331};
   uint16_t version{1};
   uint16_t count{0};
   std::array<uint8_t, 16> mesh_uuid{};
   std::array<Node, MAX_NODES> nodes{};
+};
+struct SceneReservations {
+  std::array<uint16_t, 64> numbers{};
+  bool add(uint16_t number) {
+    if (!number) return true;
+    for (auto &entry : numbers) {
+      if (entry == number) return true;
+      if (!entry) { entry = number; return true; }
+    }
+    return false;
+  }
+};
+struct Catalog : CatalogV1 {
+  SceneReservations reserved{};
+  bool protected_scene(uint16_t number) const {
+    if (number <= 3 || number == 6) return true;
+    for (size_t i = 0; i < count; ++i) if (nodes[i].scene == number) return true;
+    return std::find(reserved.numbers.begin(), reserved.numbers.end(), number) != reserved.numbers.end();
+  }
 };
 inline int element_with(const Node &node, uint16_t cap) {
   for (size_t i = 0; i < node.element_count && i < MAX_ELEMENTS; ++i)
@@ -239,11 +293,19 @@ inline int output_element(const Node &node) {
     if ((node.elements[i].capabilities & (ONOFF | LIGHTNESS)) == (ONOFF | LIGHTNESS)) return int(i);
   return element_with(node, ONOFF);
 }
+inline bool lc_properties(const Node &node) {
+  const int server = element_with(node, LC);
+  if (server < 0) return false;
+  // Older exports omit Setup entirely. Never infer a binding across elements.
+  return element_with(node, LC_SETUP | LC_SETUP_UNBOUND) < 0 ||
+         (node.elements[server].capabilities & LC_SETUP) != 0;
+}
 inline uint16_t possible_functions(const Node &node) {
   uint16_t functions = 0;
   if (element_with(node, ONOFF) >= 0) functions |= F_OUTPUT;
   if (element_with(node, LIGHTNESS) >= 0) functions |= F_BRIGHTNESS;
-  if (element_with(node, LC) >= 0) functions |= F_AUTO | F_THRESHOLD | F_RUN_TIME;
+  if (element_with(node, LC) >= 0) functions |= F_AUTO;
+  if (lc_properties(node)) functions |= F_THRESHOLD | F_RUN_TIME;
   if (element_with(node, SENSOR) >= 0) functions |= F_LUX | F_MOTION;
   if (node.nightmatiq && (functions & (F_OUTPUT | F_AUTO)) == (F_OUTPUT | F_AUTO) &&
       element_with(node, SCENE) >= 0) functions |= F_MODE;
@@ -508,6 +570,22 @@ template<typename Consumer> bool sensor_records(const uint8_t *data, size_t size
   return walk(false) && walk(true);
 }
 
+// Only constructed after validating the complete page. Snapshots can outlive
+// the node lock while streaming HTTP responses.
+struct ModelPage {
+  uint16_t length{};
+  uint8_t bytes[512]{};
+  template<class Visitor> void visit(Visitor visitor) const {
+    size_t off = 10;
+    for (uint8_t element = 0; off + 4 <= length; ++element) {
+      const auto sig = bytes[off + 2], vendor = bytes[off + 3];
+      off += 4;
+      if (off + 2 * sig + 4 * vendor > length) return;
+      for (int i = 0; i < sig; ++i, off += 2) visitor(element, 0xFFFF, le16(bytes + off));
+      for (int i = 0; i < vendor; ++i, off += 4) visitor(element, le16(bytes + off), le16(bytes + off + 2));
+    }
+  }
+};
 inline bool composition(const uint8_t *data, size_t size, std::array<uint16_t, MAX_ELEMENTS> &caps,
                         uint8_t &count, bool include_setup = false) {
   if (data == nullptr || size < 10) return false;

@@ -1,2 +1,3 @@
+# Compatibility entry point for existing C3 configurations.
 packages:
   gateway: !include steinel-c3.yaml

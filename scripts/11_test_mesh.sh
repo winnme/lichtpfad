@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+# Use the interpreter that owns the installed native API encoder.
+if [[ -z "${PYTHON:-}" ]]; then
+  source "$ROOT_DIR/scripts/lib.sh"
+  esphome_path="$(find_esphome)"
+  interpreter="$(python3 -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve().with_name("python3"))' "$esphome_path")"
+  if [[ -x "$interpreter" ]]; then PYTHON="$interpreter"; fi
+fi
 TEST_DIR="$(mktemp -d -t steinel-mesh-tests.XXXXXXXX)"
 trap 'rm -f "$TEST_DIR/protocol"; rmdir "$TEST_DIR"' EXIT
 "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined \
@@ -8,6 +15,9 @@ trap 'rm -f "$TEST_DIR/protocol"; rmdir "$TEST_DIR"' EXIT
   "$ROOT_DIR/tests/test_mesh_protocol.cpp" -o "$TEST_DIR/protocol"
 "$TEST_DIR/protocol"
 "${PYTHON:-python3}" "$ROOT_DIR/tests/test_groups.py"
+"${PYTHON:-python3}" "$ROOT_DIR/tests/test_commission.py"
+"${PYTHON:-python3}" "$ROOT_DIR/tests/test_network_snapshot.py"
+"${PYTHON:-python3}" "$ROOT_DIR/tests/test_property_api.py"
 "${PYTHON:-python3}" "$ROOT_DIR/tests/test_resources.py"
 "${PYTHON:-python3}" "$ROOT_DIR/tests/test_update_versions.py"
 "${PYTHON:-python3}" "$ROOT_DIR/tests/test_backup_parser.py"

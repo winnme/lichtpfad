@@ -9,22 +9,26 @@ const html = fs.readFileSync(path.join(component, 'steinel_page.html'), 'utf8').
   '<!-- STEINEL_I18N -->', '<script>' + fs.readFileSync(path.join(component, 'steinel_i18n.js'), 'utf8') + '</script>');
 const web = fs.readFileSync(path.join(component, 'steinel_web.cpp'), 'utf8');
 const packager = fs.readFileSync(path.join(root, 'scripts/10_prepare_release.sh'), 'utf8');
-const repository = 'supczinskib/steinel-mesh-gateway';
+const repository = 'winnme/steinel-mesh-gateway';
 const api = `https://api.github.com/repos/${repository}/releases/latest`;
+assert.ok(fs.readFileSync(path.join(root, 'demo/serve.cjs'), 'utf8').includes(api));
+assert.ok(fs.readFileSync(path.join(root, 'repository.yaml'), 'utf8').includes(`url: https://github.com/${repository}\n`));
 const downloadPrefix = web.match(/RELEASE_DOWNLOAD_PREFIX\s*=\s*"([^"]+)"/)[1];
-const assetPrefix = web.match(/RELEASE_ASSET_PREFIX\s*=\s*"([^"]+)"/)[1];
+const [assetPrefix, wroomPrefix] = Array.from(web.matchAll(/RELEASE_ASSET_PREFIX\s*=\s*"([^"]+)"/g), match => match[1]);
+assert.equal(wroomPrefix, 'steinel-mesh-esp32-wroom-32-gateway-v');
+assert.ok(packager.includes('BASE_NAME="' + wroomPrefix + '$VERSION"'));
 assert.equal(downloadPrefix, `https://github.com/${repository}/releases/download/v`);
 assert.equal(assetPrefix, 'steinel-mesh-esp32-c3-gateway-v');
 assert.ok(packager.includes('BASE_NAME="' + assetPrefix + '$VERSION"'));
 assert.ok(!packager.includes('LEGACY_NAME'));
-assert.equal((packager.match(/^cp /gm) || []).length, 2);
+assert.equal((packager.match(/^  cp /gm) || []).length, 2);
 for (const file of ['README.md', 'README_PL.md', 'README_DE.md', 'README_FR.md']) {
   const text = fs.readFileSync(path.join(root, file), 'utf8');
   assert.ok(text.includes(`https://github.com/${repository}/releases/latest`), file);
 }
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-async function boot(release, installedVersion = '1.9.2') {
+async function boot(release, installedVersion = '1.9.2', prefix = assetPrefix) {
   const errors = [], calls = [];
   const console = new VirtualConsole();
   console.on('jsdomError', error => errors.push(error));
@@ -36,7 +40,7 @@ async function boot(release, installedVersion = '1.9.2') {
         calls.push({url, options});
         let data;
         if (url === '/steinel/status') data = {configured:true, enabled:true, mesh_ready:true,
-          gateway_version:installedVersion, networks:[], local_address:'7000'};
+          gateway_version:installedVersion, release_asset_prefix:prefix, networks:[], local_address:'7000'};
         else if (url === '/api/nodes') data = {nodes:[]};
         else if (url === api) data = release;
         else if (url === '/steinel/update') data = {message:'Update scheduled'};
@@ -70,7 +74,19 @@ async function boot(release, installedVersion = '1.9.2') {
   assert.equal(t.errors.length, 0);
   t.dom.window.close();
 
+  const wroomAsset = {...asset, name:asset.name.replace(assetPrefix,wroomPrefix),
+    browser_download_url:asset.browser_download_url.replace(assetPrefix,wroomPrefix)};
+  t = await boot({...release,assets:[asset,wroomAsset]}, '1.9.2', wroomPrefix);
+  t.document.getElementById('installAvailableUpdate').click();
+  await wait(20);
+  assert.equal(t.calls.find(call => call.url === '/steinel/update').options.body.get('url'), wroomAsset.browser_download_url);
+  t.dom.window.close();
+  t = await boot(release, '1.9.2', '');
+  assert.ok(t.document.getElementById('installAvailableUpdate').classList.contains('hidden'));
+  assert.equal(t.errors.length, 0);
+  t.dom.window.close();
   for (const invalid of [
+    wroomAsset,
     {...asset, digest:''},
     {...asset, size:0},
     {...asset, name:`${assetPrefix}${version}-factory.bin`},

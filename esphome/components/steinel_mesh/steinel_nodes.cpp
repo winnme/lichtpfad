@@ -145,7 +145,12 @@ struct SteinelMesh::NodeEntities {
 };
 
 bool SteinelMesh::load_catalog_() {
-  this->catalog_valid_ = this->catalog_preference_.load(&this->catalog_) &&
+  bool loaded = this->catalog_preference_.load(&this->catalog_);
+  if (!loaded) {
+    this->catalog_.reserved = {};
+    loaded = this->catalog_preference_.load(static_cast<protocol::CatalogV1 *>(&this->catalog_));
+  }
+  this->catalog_valid_ = loaded &&
                         protocol::valid_catalog(this->catalog_) &&
                         this->catalog_.mesh_uuid == this->config_.mesh_uuid;
   // Migrate the 1.x configuration into the device catalog.
@@ -463,6 +468,8 @@ bool SteinelMesh::send_node_request_(const NodeRequest &request) {
   const bool writing = is_write(request.kind);
   if (writing && this->node_write_pending_) return false;
   const auto &node = this->catalog_.nodes[request.node];
+  if ((request.kind == THRESHOLD || request.kind == RUN || request.kind == SET_THRESHOLD ||
+       request.kind == SET_RUN) && !protocol::lc_properties(node)) return false;
   if (request.element >= node.element_count ||
       (request.diagnostic ? !this->diagnostic_request_allowed_(request) : !node.selected)) return false;
   if (is_write(request.kind)) {
@@ -1043,6 +1050,14 @@ bool SteinelMesh::node_composition_event_(esp_ble_mesh_cfg_client_cb_event_t eve
     std::lock_guard<std::mutex> lock(this->node_mutex_);
     const auto &node = this->catalog_.nodes[this->active_node_request_.node];
     auto &state = this->node_states_[this->active_node_request_.node];
+    state.models.reset();
+    if (buffer->len <= sizeof(protocol::ModelPage::bytes)) {
+      state.models.reset(new (std::nothrow) protocol::ModelPage);
+      if (state.models) {
+        state.models->length = buffer->len;
+        std::memcpy(state.models->bytes, buffer->data, buffer->len);
+      }
+    }
     const bool identity_changed = state.composition_checked &&
         (state.company != protocol::le16(buffer->data) || state.product != protocol::le16(buffer->data + 2) ||
          state.composition_version != protocol::le16(buffer->data + 4));
@@ -1054,7 +1069,8 @@ bool SteinelMesh::node_composition_event_(esp_ble_mesh_cfg_client_cb_event_t eve
     state.composition_matches = count == node.element_count && state.company == 0x0563 &&
                                 (node.product_id == 0 || node.product_id == state.product);
     for (size_t i = 0; i < node.element_count; ++i)
-      if ((caps[i] & node.elements[i].capabilities) != node.elements[i].capabilities) state.composition_matches = false;
+      if (!protocol::matching_models(node.elements[i].capabilities, caps[i]))
+        state.composition_matches = false;
     uint8_t major, minor, patch;
     if (state.composition_matches && protocol::firmware_from_vid(state.company, state.product,
         state.composition_version, major, minor, patch))

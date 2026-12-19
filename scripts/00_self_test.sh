@@ -12,7 +12,7 @@ fi
 ok() { printf 'OK: %s\n' "$1"; }
 fail() { printf 'ERROR: %s\n' "$1" >&2; FAIL=$((FAIL + 1)); }
 
-printf '%s\n' '=== Steinel Mesh ESP32-C3 Gateway self-test ==='
+printf '%s\n' '=== Steinel Mesh Gateway self-test ==='
 
 for script in "$ROOT_DIR"/scripts/*.sh; do
   if bash -n "$script"; then
@@ -58,8 +58,8 @@ for path in \
 done
 
 for marker in \
-  'project_version: "2.4.0"' \
-  '## 2.4.0'; do
+  'project_version: "2.8.0"' \
+  '## 2.8.0'; do
   if grep -Fq "$marker" "$CONFIG" "$ROOT_DIR/CHANGELOG.md"; then
     ok "release marker: $marker"
   else
@@ -281,7 +281,11 @@ for source, marker in (
     (web_source, "esp_ota_set_boot_partition"),
     (web_source, "firmware_pending_validation"),
     (web_source, "ESP_OTA_IMG_PENDING_VERIFY"),
-    (web_source, "mbedtls_sha256_update"),
+    (web_source, "psa_hash_update"),
+    (web_source, "psa_hash_setup(&context.sha256, PSA_ALG_SHA_256)"),
+    (web_source, "psa_hash_finish("),
+    (web_source, "digest_size != digest.size()"),
+    (web_source, "psa_hash_abort("),
     (web_source, '"/steinel/update"'),
     (web_source, '"/steinel/factory-reset"'),
     (web_source, "handle_factory_reset_"),
@@ -291,7 +295,7 @@ for source, marker in (
     (web_source, r'\"mode_known\"'),
     (web_source, 'send_json_(request, 200, "{\\\"message\\\":\\\"Changing NightmatIQ mode\\\"}")'),
     (web_source, 'send_json_(request, 200, "{\\\"message\\\":\\\"Changing twilight threshold\\\"}")'),
-    (web_source, 'send_json_(request, 200, "{\\\"message\\\":\\\"Refreshing NightmatIQ state\\\"}")'),
+    (web_source, 'send_json_(request, 200, "{\\\"message\\\":\\\"Refreshing device states\\\"}")'),
     (page_source, "Device details"),
     (page_source, "/steinel/node"),
     (page_source, "refreshDevices"),
@@ -389,7 +393,7 @@ control_handlers = web_source.split("void SteinelMesh::handle_mode_", 1)[1].spli
     "bool SteinelMesh::cloud_get_", 1
 )[0]
 if "send_json_(request, 202" in control_handlers:
-    errors.append("NightmatIQ web controls must use an HTTP status supported by web_server_idf")
+    errors.append("Mesh web controls must use an HTTP status supported by web_server_idf")
 
 if errors:
     for error in errors:

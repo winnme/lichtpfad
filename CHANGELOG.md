@@ -2,6 +2,30 @@
 
 All notable changes to this project are documented in this file.
 
+## 2.8.0 - Unreleased
+
+- Use winnme/steinel-mesh-gateway for firmware updates and package separate C3 and WROOM images. Remove the previous project’s website, analytics and sponsorship settings.
+- Upgrade the firmware toolchain to ESPHome 2026.12.1 and ESP-IDF 6.1.1. Retain startup discovery for Mesh entities, migrate OTA verification to PSA SHA-256 and use ArduinoJson for cloud network selection.
+- Read, confirm and verify combined CTL, HSL, Mesh time and scheduler changes through the authenticated model API. Device schedule writes are local-only.
+- Bind supported Setup models, protect administrative changes with a custom password and require an acknowledged Node Reset before retiring a local device.
+- Add an encrypted USB maintenance snapshot for the full gateway NVS with checks for matching firmware, empty destination and readback.
+
+## 2.7.0-rc.1 - Unreleased
+
+- Add experimental local network creation, PB-ADV discovery and model binding on empty test gateways.
+
+## 2.6.0 - Unreleased
+
+- Add standard Light LC property diagnostics and timestamps for profile verification.
+
+## 2.5.0 - Unreleased
+
+- Add authenticated composition inventory and bounded vendor property reads.
+
+## 2.4.1 - Unreleased
+
+- Separate Light LC Setup bindings and protect imported scene reservations.
+
 ## 2.4.0 - Unreleased
 
 - Stream group responses, allocate diagnostic buffers on demand and expose resource metrics.

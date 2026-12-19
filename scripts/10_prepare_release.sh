@@ -17,31 +17,29 @@ VERSION="${1:-$DEFAULT_VERSION}"
 cd "$ROOT_DIR/esphome"
 python3 "$ROOT_DIR/scripts/generate_steinel_page.py"
 bash "$ROOT_DIR/scripts/00_self_test.sh"
-env -u IDF_PATH -u IDF_TOOLS_PATH -u IDF_PYTHON_ENV_PATH "$ESPHOME_BIN" -s project_version "$VERSION" clean steinel-c3.yaml
-env -u IDF_PATH -u IDF_TOOLS_PATH -u IDF_PYTHON_ENV_PATH "$ESPHOME_BIN" -s project_version "$VERSION" compile steinel-c3.yaml
-
-FACTORY_SOURCE="$(find .esphome/build -type f -name firmware.factory.bin -print -quit)"
-OTA_SOURCE="$(find .esphome/build -type f -name firmware.ota.bin -print -quit)"
-[[ -n "$FACTORY_SOURCE" && -f "$FACTORY_SOURCE" ]] || {
-  echo 'Compiled firmware.factory.bin was not found.' >&2
-  exit 1
-}
-[[ -n "$OTA_SOURCE" && -f "$OTA_SOURCE" ]] || {
-  echo 'Compiled firmware.ota.bin was not found.' >&2
-  exit 1
-}
-
 RELEASE_DIR="$ROOT_DIR/output/v$VERSION"
-BASE_NAME="steinel-mesh-esp32-c3-gateway-v$VERSION"
 mkdir -p "$RELEASE_DIR"
-cp "$FACTORY_SOURCE" "$RELEASE_DIR/$BASE_NAME-factory.bin"
-cp "$OTA_SOURCE" "$RELEASE_DIR/$BASE_NAME-ota.bin"
+files=()
+for board in steinel-c3 steinel-wroom-32; do
+  if [[ "$board" == steinel-c3 ]]; then
+    BUILD_DIR=".esphome/build/nightmatiq-gateway/build"
+    BASE_NAME="steinel-mesh-esp32-c3-gateway-v$VERSION"
+  else
+    BUILD_DIR=".esphome/build/steinel-wroom-32/build"
+    BASE_NAME="steinel-mesh-esp32-wroom-32-gateway-v$VERSION"
+  fi
+  env -u IDF_PATH -u IDF_TOOLS_PATH -u IDF_PYTHON_ENV_PATH "$ESPHOME_BIN" -s project_version "$VERSION" clean "$board.yaml"
+  env -u IDF_PATH -u IDF_TOOLS_PATH -u IDF_PYTHON_ENV_PATH "$ESPHOME_BIN" -s project_version "$VERSION" compile "$board.yaml"
+  cp "$BUILD_DIR/firmware.factory.bin" "$RELEASE_DIR/$BASE_NAME-factory.bin"
+  cp "$BUILD_DIR/firmware.ota.bin" "$RELEASE_DIR/$BASE_NAME-ota.bin"
+  files+=("$BASE_NAME-factory.bin" "$BASE_NAME-ota.bin")
+done
 
 cd "$RELEASE_DIR"
 if command -v sha256sum >/dev/null 2>&1; then
-  sha256sum "$BASE_NAME-factory.bin" "$BASE_NAME-ota.bin" > SHA256SUMS
+  sha256sum "${files[@]}" > SHA256SUMS
 else
-  shasum -a 256 "$BASE_NAME-factory.bin" "$BASE_NAME-ota.bin" > SHA256SUMS
+  shasum -a 256 "${files[@]}" > SHA256SUMS
 fi
 
 printf 'Release files prepared in %s\n' "$RELEASE_DIR"

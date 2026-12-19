@@ -1,15 +1,16 @@
 """Validate device discovery on the wire with the installed native API encoder."""
 import importlib.util
 import os
-from pathlib import Path
 import subprocess
 import tempfile
+from pathlib import Path
 from unittest.mock import patch
 
 import esphome.components.api
-from esphome import writer
-from esphome.core import CORE
 from aioesphomeapi.api_pb2 import DeviceInfoResponse as WireResponse
+from esphome.core import CORE
+
+from esphome import writer
 
 ROOT = Path(__file__).resolve().parents[1]
 component = ROOT / "esphome/components/steinel_mesh"
@@ -24,7 +25,7 @@ assert adapter.patch_device_info(patched) == patched
 assert patched.count("if (it.device_id == 0 && it.name.empty()) continue;") == 2
 assert source.count("if (it.device_id == 0 && it.name.empty()) continue;") == 0
 try:
-    adapter.patch_device_info(source.replace("this->devices)", "this->changed_devices)"))
+    adapter.patch_device_info(source.replace("msg.devices)", "msg.changed_devices)"))
 except RuntimeError:
     pass
 else:
@@ -55,6 +56,8 @@ harness = r'''
 #define PROTO_ENCODE_DEBUG_PARAM
 #define PROTO_ENCODE_DEBUG_ARG
 using StringRef = std::string_view;
+using ProgmemStringRef = StringRef;
+namespace enums { using DeviceRelation = uint32_t; }
 struct ProtoMessage {};
 struct ProtoWriteBuffer {
   uint8_t *pos;
@@ -78,22 +81,26 @@ uint32_t calc_message_force(uint32_t tag_size,uint32_t size) {
 }
 }
 namespace ProtoEncode {
-void encode_uint32(uint8_t *__restrict__ &pos,uint32_t field,uint32_t value) {
+uint8_t *encode_uint32(uint8_t *pos,uint32_t field,uint32_t value) {
   if(value){varint(pos,field<<3);varint(pos,value);}
+  return pos;
 }
-void encode_short_string_force(uint8_t *__restrict__ &pos,uint8_t tag,StringRef value) {
+uint8_t *encode_short_string_force(uint8_t *pos,uint8_t tag,StringRef value) {
   assert(value.size()<128);
   *pos++=tag;
   varint(pos,value.size());
   if(!value.empty())std::memcpy(pos,value.data(),value.size());
-  pos+=value.size();
+  return pos+value.size();
+}
+uint8_t *encode_short_progmem_string_force(uint8_t *pos,uint8_t tag,StringRef value) {
+  return encode_short_string_force(pos,tag,value);
 }
 template<class T>
-void encode_sub_message(uint8_t *__restrict__ &pos,ProtoWriteBuffer &,uint32_t field,const T &value) {
+uint8_t *encode_sub_message(uint8_t *pos,uint32_t field,const T &value) {
   varint(pos,(field<<3)|2);
   varint(pos,value.calculate_size());
   ProtoWriteBuffer nested{pos};
-  pos=value.encode(nested);
+  return value.encode(nested);
 }
 }
 '''
@@ -133,8 +140,8 @@ int main() {
 
 def wire_messages(text, directory, label):
     production = "\n".join(method(text, name) for name in (
-        "DeviceInfo::encode(", "DeviceInfo::calculate_size(",
-        "DeviceInfoResponse::encode(", "DeviceInfoResponse::calculate_size("))
+        "DeviceInfo::encode_msg(", "DeviceInfo::calc_size_msg(",
+        "DeviceInfoResponse::encode_msg(", "DeviceInfoResponse::calc_size_msg("))
     declarations = declaration("DeviceInfo") + declaration("DeviceInfoResponse")
     binary = str(directory / label)
     subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17", "-Wall", "-Wextra", "-Werror",
@@ -146,6 +153,29 @@ def wire_messages(text, directory, label):
 
 with tempfile.TemporaryDirectory(prefix="steinel-native-api-") as temporary:
     directory = Path(temporary)
+    registry = directory / "registry"
+    # Compile the actual startup list with static YAML entries and maximum Mesh occupancy.
+    subprocess.run(
+        [os.environ.get("CXX", "c++"), "-std=c++20", "-Wall", "-Wextra", "-Werror",
+         "-fsanitize=address,undefined", "-I", str(component), "-x", "c++", "-", "-o", str(registry)],
+        input=r"""
+#include "runtime_list.h"
+#include <cassert>
+using namespace esphome::steinel_mesh;
+int main() {
+  int values[130]{};
+  int *const fixed[] = {values,values+1};
+  using Entities = RuntimeList<int,2,128>;
+  using Devices = RuntimeList<int,0,32>;
+  assert(Entities::view(fixed).data()==fixed && Devices::view(nullptr).empty());
+  for (int i=2;i<130;++i) Entities::append(fixed,values+i);
+  for (int i=0;i<32;++i) Devices::append(nullptr,values+i);
+  assert(Entities::view(fixed).size()==130 && Devices::view(nullptr).size()==32);
+  int index=0;
+  for (auto *entity : Entities::view(fixed)) assert(entity==values+index++);
+}
+""",text=True,check=True)
+    subprocess.run([registry], check=True)
     before = wire_messages(source, directory, "before")
     assert len(before[1].devices) == 32
     assert sum(device.device_id == 0 and not device.name for device in before[1].devices) == 31
@@ -160,6 +190,9 @@ with tempfile.TemporaryDirectory(prefix="steinel-native-api-") as temporary:
     target.write_text(source)
     adapter.patch_build(target)
     assert target.read_text() == patched
+    app_path = directory / "application.h"
+    app_source = (api_dir.parents[1] / "core/application.h").read_text()
+    app_path.write_text(app_source)
     copies = []
 
     def copy_sources():
@@ -167,7 +200,7 @@ with tempfile.TemporaryDirectory(prefix="steinel-native-api-") as temporary:
         target.write_text(source)
 
     with patch.object(writer, "copy_src_tree", copy_sources), \
-            patch.object(CORE, "relative_src_path", return_value=str(target)):
+            patch.object(CORE, "relative_src_path", side_effect=lambda name: directory / Path(name).name):
         adapter.install_build_hook()
         hook = writer.copy_src_tree
         adapter.install_build_hook()
@@ -176,6 +209,9 @@ with tempfile.TemporaryDirectory(prefix="steinel-native-api-") as temporary:
         assert target.read_text() == patched
         writer.copy_src_tree()
         assert target.read_text() == patched and len(copies) == 2
+    assert app_path.read_text() == adapter.patch_application(app_source)
+    assert app_path.read_text() != app_source
+    assert (api_dir.parents[1] / "core/application.h").read_text() == app_source
     assert (api_dir / "api_pb2.cpp").read_text() == source
     adapter.patch_build(target)
     assert target.read_text() == patched

@@ -1,0 +1,174 @@
+"""Offline recovery of a quiescent Steinel ESP32 gateway. Never resets into the app."""
+
+import argparse
+import getpass
+import hashlib
+import importlib.metadata
+import os
+import struct
+import zlib
+from pathlib import Path
+
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
+
+TABLE = "45e2c4086233cc7a1167262b7ad6d44288e6b131e7b7f0061ddd2438997b807d"
+CHIPS = {"ESP32-C3": 5, "ESP32": 0}
+BASE, SIZE = 0x390000, 0x70000
+EMPTY = b"\xff" * SIZE
+MAGIC = b"SMNVS001"
+HEADER = struct.Struct("<8s16s12s")
+PAYLOAD = struct.Struct("<6s32s")
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def active_slot(read):
+    slots = []
+    for index in range(2):
+        data = read(0x9000 + index * 4096, 32)
+        seq, state, crc = struct.unpack("<I20xII", data)
+        if data == b"\xff" * 32:
+            continue
+        require(
+            0 < seq < 0xFFFFFFFF
+            and state in (2, 0xFFFFFFFF)
+            and zlib.crc32(data[:4], 0xFFFFFFFF) == crc,
+            "Unconfirmed or damaged OTA selection",
+        )
+        slots.append(seq)
+    return (max(slots, default=1) - 1) % 2
+
+
+def fingerprint(chip, read):
+    require(chip in CHIPS, "Unsupported chip")
+    require(hashlib.sha256(read(0x8000, 3072)).hexdigest() == TABLE, "Layout mismatch")
+    offset = 0x10000 + active_slot(read) * 0x1C0000
+    image = read(offset, 0x1C0000)
+    require(
+        len(image) == 0x1C0000
+        and image[0] == 0xE9
+        and image[32:36] == bytes.fromhex("3254cdab")
+        and image[80:112].split(b"\0")[0] == b"nightmatiq-gateway"
+        and int.from_bytes(image[12:14], "little") == CHIPS[chip]
+        and image[23] == 1
+        and 1 <= image[1] <= 16,
+        "Wrong gateway image",
+    )
+    # An OTA slot can retain unrelated bytes beyond the current image.
+    end = 24
+    for _ in range(image[1]):
+        require(end + 8 <= len(image), "Truncated segment")
+        end += 8 + struct.unpack_from("<I", image, end + 4)[0]
+    end = (end // 16 + 1) * 16
+    require(end + 32 <= len(image), "Truncated image")
+    digest = hashlib.sha256(image[:end]).digest()
+    require(digest == image[end : end + 32], "Damaged firmware")
+    return digest
+
+
+def cipher(password, salt):
+    require(len(password) >= 16, "At least 16 characters required")
+    return AESGCM(
+        Scrypt(salt=salt, length=32, n=65536, r=8, p=1).derive(password.encode())
+    )
+
+
+def seal(password, mac, firmware, data):
+    require(len(data) == SIZE and data != EMPTY, "Missing NVS")
+    salt, nonce = os.urandom(16), os.urandom(12)
+    header = HEADER.pack(MAGIC, salt, nonce)
+    return header + cipher(password, salt).encrypt(
+        nonce, PAYLOAD.pack(mac, firmware) + data, header
+    )
+
+
+def unseal(password, blob):
+    require(len(blob) == HEADER.size + PAYLOAD.size + SIZE + 16, "Wrong file size")
+    header = blob[: HEADER.size]
+    magic, salt, nonce = HEADER.unpack(header)
+    require(magic == MAGIC, "Unknown snapshot format")
+    plain = cipher(password, salt).decrypt(nonce, blob[HEADER.size :], header)
+    return (*PAYLOAD.unpack_from(plain), plain[PAYLOAD.size :])
+
+
+def restore(snapshot, firmware, read, write, confirm):
+    source, expected, data = snapshot
+    require(expected == firmware, "Firmware slot differs from source")
+    require(read(BASE, SIZE) == EMPTY, "Destination NVS is occupied")
+    phrase = f"RESTORE LATEST {source.hex()} SOURCE OFFLINE"
+    require(confirm(phrase) == phrase, "Restore cancelled")
+    write(BASE, data)
+    require(read(BASE, SIZE) == data, "Verification failed. Keep gateway offline")
+
+
+def main():
+    import esptool
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=["backup", "restore"])
+    parser.add_argument("port")
+    parser.add_argument("file", type=Path)
+    args = parser.parse_args()
+    require(
+        importlib.metadata.version("cryptography") == "51.0.1"
+        and importlib.metadata.version("esptool") == "5.3.1",
+        "Use the isolated scripts/requirements-snapshot.txt environment",
+    )
+    password = getpass.getpass("Snapshot passphrase: ")
+    if args.action == "restore":
+        with args.file.open("rb") as stream:
+            snapshot = unseal(password, stream.read(SIZE + 128))
+    else:
+        require(not args.file.exists(), "File exists")
+        require(
+            len(password) >= 16 and password == getpass.getpass("Repeat: "),
+            "Invalid passphrase",
+        )
+    esp = esptool.detect_chip(port=args.port)
+    try:
+        require(not esp.get_flash_encryption_enabled(), "Encrypted flash unsupported")
+        esp = esptool.run_stub(esp)
+        esptool.attach_flash(esp)
+        esp.change_baud(460800)
+
+        def read(offset, length):
+            return esptool.read_flash(esp, offset, length, no_progress=True)
+
+        firmware = fingerprint(esp.CHIP_NAME, read)
+        if args.action == "backup":
+            blob = seal(password, bytes(esp.read_mac()), firmware, read(BASE, SIZE))
+            with os.fdopen(
+                os.open(args.file, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb"
+            ) as stream:
+                stream.write(blob)
+                stream.flush()
+                os.fsync(stream.fileno())
+            require(args.file.read_bytes() == blob, "File verification failed")
+            print("Backup verified. Keep the source offline for recovery.")
+        else:
+            restore(
+                snapshot,
+                firmware,
+                read,
+                lambda addr, data: esptool.write_flash(esp, [(addr, data)]),
+                lambda phrase: input(
+                    f"Only if the source has never run since backup, type {phrase}\n"
+                ),
+            )
+            print("NVS verified. Retire the source before starting this gateway.")
+    finally:
+        esp._port.close()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except InvalidTag:
+        raise SystemExit("Authentication failed") from None
+    except (ValueError, OSError) as exc:
+        raise SystemExit(str(exc)) from None

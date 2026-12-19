@@ -11,13 +11,13 @@ apt-get install -y python3 python3-venv python3-pip git curl build-essential lib
 
 python3 - <<'PY'
 import sys
-if not ((3, 12) <= sys.version_info[:2] < (3, 15)):
-    raise SystemExit(f"Python >=3.12 and <3.15 is required; detected {sys.version.split()[0]}")
+if not ((3, 12) <= sys.version_info[:2] < (3, 16)):
+    raise SystemExit(f"Python >=3.12 and <3.16 is required; detected {sys.version.split()[0]}")
 print("Python OK:", sys.version.split()[0])
 PY
 
 VENV=/opt/esphome-steinel
 python3 -m venv --clear "$VENV"
 "$VENV/bin/python" -m pip install --upgrade pip wheel
-"$VENV/bin/python" -m pip install --upgrade "esphome==2026.7.3"
+"$VENV/bin/python" -m pip install --upgrade "esphome==2026.12.1"
 "$VENV/bin/esphome" version

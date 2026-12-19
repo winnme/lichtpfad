@@ -1,24 +1,24 @@
-# Steinel Mesh Gateway for ESP32-C3
+# Steinel Mesh Gateway for ESP32-C3 and ESP32-WROOM-32
 
 [Polski](README_PL.md) · [Deutsch](README_DE.md) · [Français](README_FR.md)
 
-> **Standalone ESP32-C3 Bluetooth Mesh gateway for local Steinel control, diagnostics, firmware updates and Home Assistant integration.**
+> **Standalone ESP32 Bluetooth Mesh gateway for local Steinel control, diagnostics, firmware updates and Home Assistant integration.**
 
 ```text
-Steinel devices <-> Bluetooth Mesh <-> ESP32-C3 gateway -> Home Assistant
+Steinel devices <-> Bluetooth Mesh <-> ESP32 gateway -> Home Assistant
 ```
 
-A standalone Bluetooth Mesh gateway for Steinel installations, with a local web interface and Home Assistant integration through the standard ESPHome API. Version **2.4.0** supports multiple devices from one network.
+A standalone Bluetooth Mesh gateway for Steinel installations, with a local web interface and Home Assistant integration through the standard ESPHome API. The **2.8.0** development build supports one network per ESP32-C3 or ESP32-WROOM-32. [Hardware acceptance and offline recovery](docs/esp32-2.8.0.md) cover both targets.
 
-Use ESPHome 2026.7.3 and Node 24. Run `npm --prefix tests ci --ignore-scripts` before `make check` (lint and tests). After editing the UI, regenerate the embedded page with `python3 scripts/generate_steinel_page.py`.
+See the [experimental Mesh Manager](steinel_manager/README.md), [authenticated API](docs/mesh-api-v2.md) and [app comparison matrix](docs/mesh-matrix.md) for the current development branch.
 
-Run `make build size-report` with GNU binutils available to compile both boards, compare RAM and OTA images with 2.3.0 and inspect the largest ELF symbols and compiler stack frames. CI requires lower static RAM on both boards and at most 95% OTA usage. See the [memory and recovery decision](docs/decisions/ADR-20261219-resource-optimization.md) and [2.4.0 measurements](docs/resource-report-2.4.0.md).
+Use ESPHome 2026.12.1 and Node 24. Run `npm --prefix tests ci --ignore-scripts` before `make check` (lint and tests). After editing the UI, regenerate the embedded page with `python3 scripts/generate_steinel_page.py`.
 
-[2.3.0 · Local schedules, gateway backup and radio diagnostics](docs/releases/v2.3.0.md)
+Run `make build size-report` with GNU binutils available to compile both boards, compare RAM and OTA images with 2.3.0 and inspect the largest ELF symbols and compiler stack frames. CI requires lower static RAM on both boards and at most 95% OTA usage. See the [memory and recovery decision](docs/decisions/ADR-20261219-resource-optimization.md) and [current measurements](docs/esp32-2.8.0.md).
 
-[2.2.0 · Groups, scenes and recovery](docs/releases/v2.2.0.md)
+Build the WROOM variant with `esphome compile esphome/steinel-wroom-32.yaml`. The installation scripts below target the C3.
 
-Author and maintainer: **Bartosz Supcziński** — <bartek@env.pl>
+[Changelog](CHANGELOG.md) · [Firmware and recovery](docs/esp32-2.8.0.md)
 
 ## Why this project exists
 
@@ -94,16 +94,16 @@ The native ESPHome integration provides the controls without a custom integratio
 
 ### Required hardware
 
-- ESP32-C3 Super Mini with 4 MB flash;
-- native USB/JTAG serial connection for the first installation or recovery;
+- ESP32-C3 Super Mini or ESP32-WROOM-32 with 4 MB flash;
+- serial connection via USB/JTAG (C3) or USB-to-UART (WROOM) for the first installation or recovery;
 - 2.4 GHz Wi-Fi network;
 - a Steinel Connect Mesh installation and access to its cloud or app-exported network backup;
 
-The USB interface normally appears as an Espressif USB JTAG/serial device (`303a:1001`) and as `/dev/ttyACM*` on Linux.
+The C3 USB interface normally appears as an Espressif USB JTAG/serial device (`303a:1001`) and as `/dev/ttyACM*` on Linux.
 
 ### Supported target
 
-The firmware is designed for the ESP32-C3 and ESP-IDF. Bluetooth 5 extended features are disabled because Bluetooth Mesh uses the BLE 4.2 advertising path. The configuration is intentionally sized for the limited RAM of the ESP32-C3.
+Both targets use ESP-IDF. Bluetooth 5 extended features are disabled because Bluetooth Mesh uses the BLE 4.2 advertising path. The configuration is intentionally sized for the limited RAM of the ESP32-C3.
 
 ### Supported functions
 
@@ -137,7 +137,7 @@ Compatibility depends on the actual models and firmware, not the commercial name
 
 All entries require a valid Connect network backup, Company ID `0x0563`, supported models bound to the imported AppKey, and the limits below. Older proprietary Bluetooth firmware, ordinary non-connected variants, Z-Wave/KNX/DALI-only products and client-only buttons are not covered. Mesh conversion can be irreversible and affect compatibility with older devices; consult [Steinel's Connect FAQ](https://www.steinel-shop.de/service/produktinfos-beratung/faq/faq-connect-app/) before updating a lamp.
 
-See [compatibility details](docs/DEVICE_COMPATIBILITY.md) and the [2.0.2 release description](docs/releases/v2.0.2.md).
+See [compatibility details](docs/DEVICE_COMPATIBILITY.md).
 
 ## Device identity and discovery
 
@@ -190,7 +190,8 @@ For command delays, open **Mesh network > Gateway diagnostics > Command trace**.
 
 | Path | Purpose |
 |---|---|
-| `esphome/steinel-c3.yaml` | Main ESPHome firmware configuration |
+| `esphome/steinel-c3.yaml` | ESPHome configuration for ESP32-C3 |
+| `esphome/steinel-wroom-32.yaml` | ESPHome configuration for ESP32-WROOM-32 |
 | `esphome/components/steinel_mesh/` | Bluetooth Mesh, device catalog, Steinel Cloud import and local web component |
 | `esphome/components/steinel_mesh/mesh_protocol.h` | Portable wire-format and validation helpers |
 | `esphome/components/steinel_mesh/steinel_nodes.cpp` | Device entities and transaction scheduler |
@@ -206,7 +207,9 @@ For command delays, open **Mesh network > Gateway diagnostics > Command trace**.
 
 The recommended first installation does not require compiling ESPHome:
 
-1. Download the latest `steinel-mesh-esp32-c3-gateway-vX.Y.Z-factory.bin` from [GitHub Releases](https://github.com/supczinskib/steinel-mesh-gateway/releases/latest).
+Choose the image for your board. If a release has no matching image, build from source.
+
+1. Download the latest `steinel-mesh-esp32-c3-gateway-vX.Y.Z-factory.bin` (C3) / `steinel-mesh-esp32-wroom-32-gateway-vX.Y.Z-factory.bin` (WROOM) from [GitHub Releases](https://github.com/winnme/steinel-mesh-gateway/releases/latest).
 2. Open [ESPHome Web](https://web.esphome.io/) in a WebSerial-capable browser and connect the ESP32-C3 by USB.
 3. Select the board, choose **Install**, and select the downloaded `-factory.bin` file.
 4. After installation, continue with **Connect Wi-Fi** and **Connect Steinel Mesh** below.
@@ -218,14 +221,14 @@ The file is processed locally by ESPHome Web. The `-factory.bin` image is for a 
 ## Requirements
 
 - Linux or macOS host;
-- Python 3.12–3.14 and a supported ESPHome environment;
+- Python 3.12–3.15 and a supported ESPHome environment;
 - USB access for the first installation;
 - network access to the ESP32-C3; internet access when using Steinel Cloud during setup;
 - Home Assistant is optional.
 
-The supplied installer creates an isolated, reproducible environment using unmodified ESPHome `2026.7.3`. No patch is applied to the installed ESPHome package.
+The supplied installer creates an isolated, reproducible environment using unmodified ESPHome `2026.12.1`. No patch is applied to the installed ESPHome package.
 
-The supplied installer uses apt on Debian/Ubuntu. On macOS, use a Python 3.12–3.14 virtual environment with ESPHome `2026.7.3`. The helper scripts also accept an `ESPHOME` environment variable pointing to its executable.
+The supplied installer uses apt on Debian/Ubuntu. On macOS, use a Python 3.12–3.15 virtual environment with ESPHome `2026.12.1`. The helper scripts also accept an `ESPHOME` environment variable pointing to its executable.
 
 ## 1. Download and prepare the project
 
@@ -381,10 +384,6 @@ If the configured Wi-Fi network is unavailable for 60 seconds, the gateway start
 - Use the browser updater from a trusted LAN.
 - Recover through native USB if the device no longer reaches Wi-Fi.
 
-## Related project
-
-The same Steinel NightmatIQ Plus functionality is also available as an optional integration in the [AR01V3 RF/IR, ESP-RC01 & Steinel NightmatIQ Plus Gateway](https://github.com/supczinskib/athom-ar01v3-esp-rc01-gateway). Choose that project when NightmatIQ should be added to an existing multifunction AR01V3 gateway; choose this repository for a small, dedicated ESP32-C3 installation.
-
 ## License
 
 Copyright (C) 2026 Bartosz Supcziński.
@@ -393,8 +392,8 @@ This project is licensed under the GNU General Public License version 3 only (`G
 
 ## Credits and support
 
-- Author and maintainer: **Bartosz Supcziński**, <bartek@env.pl>.
-- ESPHome project identifier: `envpl.steinel_mesh_gateway`.
+- [Report an issue](https://github.com/winnme/steinel-mesh-gateway/issues)
+- ESPHome project identifier: `winnme.steinel_mesh_gateway`.
 
 When reporting a problem, include the firmware version, ESPHome version, reset reason and relevant logs. Remove passwords, keys, authorization headers, private backups and network identifiers before sharing diagnostics.
 

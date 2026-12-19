@@ -38,6 +38,10 @@ int main(int argc,char **argv){
   if(!gateway.parse_backup_(body,0,requested,config,key,policy,catalog,error)){
     std::cout<<"invalid:"<<error;return 0;
   }
+  if(input.find("reservedSceneNumbers")!=std::string::npos){
+    for(auto number:{6,17,18,19,20,21}) assert(catalog.protected_scene(number));
+    assert(!catalog.protected_scene(22));
+  }
   if(input.size()>16384)assert(parser_yields>0);
   std::cout<<config.app_key_index<<':'<<catalog.count<<':';
   for(size_t i=0;i<catalog.count;++i){
@@ -81,6 +85,14 @@ def run():
                                   capture_output=True, check=True).stdout
 
         models = node["elements"][0]["models"]
+        models[:] = [model("130F", [3]), model("1310", [4])]
+        for metadata in [None, {"nodeInfos": None}, {"nodeInfos": [{"nodeAddress": 1, "defaultSceneNumber": None}]},
+                         {"reservedSceneNumbers": [17, {"sceneNumber": 18}],
+                          "profiles": [{"sceneNumber": 19, "sensorNightmaticSceneNumber": 20}],
+                          "groupInfos": [{"defaultSceneNumber": 21}]}]:
+            backup["steinel"] = metadata
+            assert result() == "3:1:2052/3/0,;"
+        del backup["steinel"]
         models[:] = [model("1000", [3]), model("1100", [3])]
         assert result() == "3:1:9/3/49443,;"
         models[1]["bind"] = [4]
@@ -171,7 +183,7 @@ def run():
             "appKeys": [{"index": k, "boundNetKey": 0, "key": "02" * 16} for k in range(3)],
             "netKeys": [{"index": 0, "key": "03" * 16}],
             "provisioners": [{"allocatedUnicastRange": [{"lowAddress": "0001", "highAddress": "7FFF"}]}]}
-        lamp_catalog = "51/0/0,5/0/0,8/0/0,8/0/0,;"
+        lamp_catalog = "1011/0/0,5125/0/0,8200/0/0,8/0/0,;"
         assert result() == "0:2:" + lamp_catalog * 2
         assert result(0x200) == "0:2:" + lamp_catalog * 2
         backup["nodes"].reverse()

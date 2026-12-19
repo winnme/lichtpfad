@@ -42,7 +42,7 @@ controller/Wi-Fi coexistence or the RF channel.
 
 ## Optional installed SDK checks
 
-After compiling the firmware, the installed ESP-IDF 5.5.5 client functions can
+After compiling the firmware, the installed ESP-IDF 6.1.1 client functions can
 be exercised through host clock, queue and radio boundaries:
 
 ```sh
