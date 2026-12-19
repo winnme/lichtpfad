@@ -13,3 +13,12 @@ The server renders the actual gateway HTML and translations with a local, in-mem
 The fixture contains an example installation with NightmatIQ Plus, L 830 SC, L 820 SC, L 42 SC, IS 180, L 810 SC, L 810 C, GL 80 SC and XLED home 2 SC. Readings, device availability and gateway diagnostics are simulated, not live measurements. Product names use the firmware mappings where available; other devices retain their backup names.
 
 Device selection, remembered language and supported controls can be exercised locally. Firmware installation, imports, diagnostic collection and administration changes require real hardware and are disabled in the demo.
+
+## Try the workflows
+
+1. Filter **Devices** by lights or sensors. Switch and dim a light, then open its name for the full controls.
+2. Select **Groups** and adjust the Garage brightness. Use **Scenes** to save and recall a lighting state.
+3. In **Schedules**, create an entry, check its preview and save. Entries stay in memory. The demo has no clock worker and does not execute schedules.
+4. Use **System** to inspect the separate firmware, password, Wi-Fi and reset views. Hardware operations, backups and low-level model changes are unavailable.
+
+The demo badge identifies the simulated installation. Run `node tests/test_demo.cjs` to validate it on a separate local port.

@@ -30,7 +30,7 @@ Chmura służy do konfiguracji. Codzienne sterowanie i odczyty odbywają się lo
 
 ### Lokalny interfejs WWW
 
-Wbudowana strona umożliwia konfigurację, sterowanie, diagnostykę i aktualizację firmware z przeglądarki.
+W sekcji **Urządzenia** wyszukaj lampę, włącz ją lub zmień jasność. Kliknij nazwę, aby otworzyć ustawienia i diagnostykę. **Wybierz urządzenia** zmienia wybór dla Home Assistant po potwierdzeniu i restarcie. Grupy, sceny i harmonogramy mają osobne widoki.
 
 ![Lokalny interfejs WWW bramki Steinel Mesh](docs/images/steinel-web-interface.png)
 
@@ -210,12 +210,10 @@ Przy opóźnieniach poleceń otwórz **Sieć Mesh > Diagnostyka bramy > Ślad po
 
 ## Instalacja gotowego firmware
 
-Zalecana pierwsza instalacja nie wymaga kompilowania ESPHome:
-
 Wybierz plik odpowiedni dla płytki. Jeśli nie ma go w wydaniu, skompiluj oprogramowanie ze źródeł.
 
 1. Pobierz najnowszy plik `steinel-mesh-esp32-c3-gateway-vX.Y.Z-factory.bin` (C3) / `steinel-mesh-esp32-wroom-32-gateway-vX.Y.Z-factory.bin` (WROOM) z [wydań GitHub](https://github.com/winnme/steinel-mesh-gateway/releases/latest).
-2. Otwórz [ESPHome Web](https://web.esphome.io/) w przeglądarce obsługującej WebSerial i podłącz ESP32-C3 przez USB.
+2. Otwórz [ESPHome Web](https://web.esphome.io/) w przeglądarce obsługującej WebSerial i podłącz płytkę przez USB.
 3. Wybierz płytkę, użyj **Install** i wskaż pobrany plik `-factory.bin`.
 4. Po instalacji przejdź do sekcji **Połączenie z Wi-Fi** i **Połączenie z siecią Steinel Mesh** poniżej.
 
@@ -303,7 +301,7 @@ Początkowy adres urządzenia jest opcjonalny; pozostaw wybór automatyczny, je�
 
 Wybór można później zmienić w tym samym panelu. Po zmianie urządzeń lub kluczy w aplikacji Steinel wyłącz Mesh i zaimportuj świeży backup. Poprzedni wybór jest zachowywany według tożsamości urządzeń, jeśli to możliwe.
 
-WWW obsługuje **angielski, polski, niemiecki i francuski**. Domyślny jest angielski; przełącznik pamięta wybór w tej przeglądarce. Nazwy urządzeń, dane konta i wartości poleceń API nie są tłumaczone.
+WWW obsługuje **angielski, polski, niemiecki i francuski**. Strona korzysta z obsługiwanego języka przeglądarki i zapamiętuje wybór. Nazwy urządzeń, dane konta i wartości poleceń API nie są tłumaczone.
 
 ## 6. Aktualizacja przez Wi-Fi
 

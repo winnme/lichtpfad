@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## 2.8.0 - Unreleased
 
+- Redesign the embedded interface with direct device controls, search, separate setup and automation views, and a responsive menu. Include simulated group, scene and schedule workflows in the local demo.
+
 - Use winnme/steinel-mesh-gateway for firmware updates and package separate C3 and WROOM images. Remove the previous project’s website, analytics and sponsorship settings.
 - Upgrade the firmware toolchain to ESPHome 2026.12.1 and ESP-IDF 6.1.1. Retain startup discovery for Mesh entities, migrate OTA verification to PSA SHA-256 and use ArduinoJson for cloud network selection.
 - Read, confirm and verify combined CTL, HSL, Mesh time and scheduler changes through the authenticated model API. Device schedule writes are local-only.

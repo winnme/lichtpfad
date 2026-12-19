@@ -30,7 +30,7 @@ Cloud-Zugriff dient der Einrichtung. Der tägliche Betrieb erfolgt lokal über B
 
 ### Lokale Weboberfläche
 
-Die integrierte Seite bietet Einrichtung, Steuerung, Diagnose und Firmware-Aktualisierungen im Browser.
+Unter **Geräte** suchen, schalten und dimmen Sie Leuchten. Ein Klick auf den Namen öffnet Einstellungen und Diagnose. Mit **Geräte auswählen** ändern Sie nach Bestätigung und Neustart die Auswahl für Home Assistant. **Gruppen**, **Szenen** und **Zeitpläne** führen zur gemeinsamen Steuerung und Automatisierung.
 
 ![Lokale Steinel-Mesh-Gateway-Weboberfläche](docs/images/steinel-web-interface.png)
 
@@ -201,12 +201,10 @@ Bei Befehlsverzögerungen **Mesh-Netzwerk > Gateway-Diagnose > Befehlsaufzeichnu
 
 ## Installation eines fertigen Firmware-Abbilds
 
-Die empfohlene Erstinstallation erfordert keine ESPHome-Kompilierung:
-
 Wählen Sie das Abbild für Ihr Board. Fehlt es im Release, kompilieren Sie die Firmware aus dem Quellcode.
 
 1. Laden Sie die aktuelle Datei `steinel-mesh-esp32-c3-gateway-vX.Y.Z-factory.bin` (C3) / `steinel-mesh-esp32-wroom-32-gateway-vX.Y.Z-factory.bin` (WROOM) von [GitHub Releases](https://github.com/winnme/steinel-mesh-gateway/releases/latest) herunter.
-2. Öffnen Sie [ESPHome Web](https://web.esphome.io/) in einem WebSerial-fähigen Browser und verbinden Sie den ESP32-C3 über USB.
+2. Öffnen Sie [ESPHome Web](https://web.esphome.io/) in einem WebSerial-fähigen Browser und verbinden Sie das Board über USB.
 3. Wählen Sie das Board, anschließend **Install**, und öffnen Sie die heruntergeladene `-factory.bin`-Datei.
 4. Fahren Sie danach mit **WLAN verbinden** und **Steinel Mesh verbinden** fort.
 
@@ -268,7 +266,7 @@ Die anfängliche Geräteadresse ist optional und kann automatisch bestimmt werde
 
 Die Auswahl lässt sich jederzeit im selben Panel ändern. Nach Änderungen an Geräten oder Schlüsseln Mesh deaktivieren und neu importieren. Vorherige Auswahlen werden nach Geräteidentität möglichst beibehalten.
 
-Die Oberfläche unterstützt **Englisch, Polnisch, Deutsch und Französisch**. Englisch ist voreingestellt; die Auswahl bleibt in diesem Browser gespeichert. Gerätenamen, Kontodaten und API-Befehlswerte werden nicht übersetzt.
+Die Oberfläche unterstützt **Englisch, Polnisch, Deutsch und Französisch**. Die Seite übernimmt eine unterstützte Browsersprache und speichert Ihre Auswahl. Gerätenamen, Kontodaten und API-Befehlswerte werden nicht übersetzt.
 
 ## Firmware über WLAN aktualisieren
 

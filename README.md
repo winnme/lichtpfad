@@ -36,7 +36,7 @@ Cloud access is a setup operation, not a dependency of everyday control. In norm
 
 ### Local web interface
 
-The built-in page provides setup, control, diagnostics and browser-based firmware updates.
+Use **Devices** to search, switch or dim a light. Open its name for settings and diagnostics. **Select devices** changes the Home Assistant selection after confirmation and restart. Use **Groups**, **Scenes** and **Schedules** for shared controls and automation.
 
 ![Steinel Mesh Gateway local web interface](docs/images/steinel-web-interface.png)
 
@@ -205,12 +205,10 @@ For command delays, open **Mesh network > Gateway diagnostics > Command trace**.
 
 ## Ready-made installation
 
-The recommended first installation does not require compiling ESPHome:
-
 Choose the image for your board. If a release has no matching image, build from source.
 
 1. Download the latest `steinel-mesh-esp32-c3-gateway-vX.Y.Z-factory.bin` (C3) / `steinel-mesh-esp32-wroom-32-gateway-vX.Y.Z-factory.bin` (WROOM) from [GitHub Releases](https://github.com/winnme/steinel-mesh-gateway/releases/latest).
-2. Open [ESPHome Web](https://web.esphome.io/) in a WebSerial-capable browser and connect the ESP32-C3 by USB.
+2. Open [ESPHome Web](https://web.esphome.io/) in a WebSerial-capable browser and connect the board by USB.
 3. Select the board, choose **Install**, and select the downloaded `-factory.bin` file.
 4. After installation, continue with **Connect Wi-Fi** and **Connect Steinel Mesh** below.
 
@@ -298,7 +296,7 @@ The initial device address is optional; leave it automatic unless a specific add
 
 You can change the selection later in the same web panel. If devices or keys change in the Steinel app, disable Mesh, import a fresh backup and select again. Existing selections are retained by device identity where possible.
 
-The panel supports **English, Polish, German and French**. English is the default; the language selector remembers your choice in this browser. Lamp names, account data and API command values are not translated.
+The panel supports **English, Polish, German and French**. The page starts in your browser language when supported and remembers your choice. Lamp names, account data and API command values are not translated.
 
 ## 6. Updating over Wi-Fi
 

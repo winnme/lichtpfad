@@ -2,7 +2,7 @@
   "name": "steinel-gateway-web-tests",
   "private": true,
   "scripts": {
-    "test": "node test_web.cjs && node test_web_control_confirmation.cjs && node test_web_update.cjs && node test_command_trace.cjs && node test_ha_popup.cjs"
+    "test": "node test_demo.cjs && node test_web.cjs && node test_web_control_confirmation.cjs && node test_web_update.cjs && node test_command_trace.cjs && node test_ha_popup.cjs"
   },
   "devDependencies": {
     "@gfx/zopfli": "1.0.15",

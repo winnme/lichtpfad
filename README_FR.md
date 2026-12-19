@@ -30,7 +30,7 @@ Le cloud sert à la configuration. Les commandes et mesures quotidiennes passent
 
 ### Interface web locale
 
-La page intégrée permet la configuration, le contrôle, le diagnostic et les mises à jour du micrologiciel depuis le navigateur.
+Dans **Appareils**, recherchez une lampe, allumez-la ou réglez son intensité. Son nom ouvre les paramètres et le diagnostic. **Sélectionner** modifie la sélection Home Assistant après confirmation et redémarrage. Les groupes, scènes et programmes disposent de vues dédiées.
 
 ![Interface web locale de la passerelle Steinel Mesh](docs/images/steinel-web-interface.png)
 
@@ -197,12 +197,10 @@ Pour les retards de commande, ouvrez **Réseau Mesh > Diagnostic de la passerell
 
 ## Installer le micrologiciel prêt à l’emploi
 
-La première installation recommandée ne nécessite pas de compiler ESPHome :
-
 Choisissez le fichier adapté à votre carte. Si la version publiée ne le propose pas, compilez le micrologiciel depuis les sources.
 
 1. Téléchargez le dernier fichier `steinel-mesh-esp32-c3-gateway-vX.Y.Z-factory.bin` (C3) / `steinel-mesh-esp32-wroom-32-gateway-vX.Y.Z-factory.bin` (WROOM) depuis [GitHub Releases](https://github.com/winnme/steinel-mesh-gateway/releases/latest).
-2. Ouvrez [ESPHome Web](https://web.esphome.io/) dans un navigateur compatible WebSerial et connectez l’ESP32-C3 par USB.
+2. Ouvrez [ESPHome Web](https://web.esphome.io/) dans un navigateur compatible WebSerial et connectez la carte par USB.
 3. Sélectionnez la carte, choisissez **Install** et sélectionnez le fichier `-factory.bin`.
 4. Continuez avec **Connexion au Wi-Fi** et **Connexion à Steinel Mesh** ci-dessous.
 
@@ -273,7 +271,7 @@ L’adresse initiale de l’appareil est facultative : laissez le choix automati
 
 La sélection peut être modifiée dans le même panneau. Après un changement d’appareils ou de clés dans l’application Steinel, désactivez Mesh et importez une sauvegarde récente. Les sélections précédentes sont conservées selon l’identité des appareils lorsque c’est possible.
 
-L’interface propose **anglais, polonais, allemand et français**. L’anglais est la valeur par défaut ; le choix est mémorisé dans ce navigateur. Les noms des appareils, les données du compte et les valeurs des commandes API ne sont pas traduits.
+L’interface propose **anglais, polonais, allemand et français**. La page utilise la langue du navigateur si elle est prise en charge et mémorise votre choix. Les noms des appareils, les données du compte et les valeurs des commandes API ne sont pas traduits.
 
 ## Mise à jour du micrologiciel par Wi-Fi
 

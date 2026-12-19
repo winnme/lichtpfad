@@ -101,7 +101,7 @@ const cards = test => [...test.document.querySelectorAll('#deviceList > .mainten
     assert.equal([...scene.querySelectorAll('button')].filter(b=>b.textContent==='Löschen').length,1);
     assert.equal(document.querySelectorAll('#groupMembers input[type=checkbox]').length,8);
     window.confirm=()=>true;
-    scene.querySelectorAll('button')[1].click();await wait(40);
+    scene.querySelector(':scope > button').click();await wait(40);
     assert.equal(requests.at(-1).get('action'),'recall');
     assert.equal(requests.at(-1).get('confirm'),'87');
     assert.equal(requests.at(-1).get('targets'),'3');
@@ -134,13 +134,57 @@ const cards = test => [...test.document.querySelectorAll('#deviceList > .mainten
     assert.equal(errors.length,0);
     dom.window.close();
   }
+  // Drive the same navigation and quick controls in the source and gzip builds.
+  {
+    const t=await boot('de');
+    const {document,window}=t;
+    const find=selector=>document.querySelector(selector);
+    const search=find('#find');
+    assert.equal(find('#shortcuts [aria-current]').hash,'#devices');
+    search.value='garden';
+    search.dispatchEvent(new window.Event('input'));
+    assert.deepEqual(cards(t).map(c=>c.hidden),[true,false,true]);
+    find('[data-kind="1"]').click();
+    assert.equal(find('#noMatch').hidden,false);
+    find('#manage').click();
+    assert.ok(find('#devicesPanel').classList.contains('selecting'));
+    assert.equal(search.value,'');
+    const first=cards(t)[0],check=first.querySelector('.check input');
+    check.click();
+    assert.equal(check.checked,false);
+    find('#manage').click();
+    assert.equal(check.checked,true);
+    assert.ok(!t.calls.some(c=>c.options?.method==='POST'));
+    window.location.hash='system';
+    await wait(35);
+    assert.equal(find('[data-view=devices]').hidden,true);
+    assert.equal(find('[data-view=system]').hidden,false);
+    window.location.hash='devices';
+    await wait(35);
+    first.querySelector('.switch').click();
+    await wait(30);
+    const posts=()=>t.calls.filter(c=>c.url==='/steinel/node');
+    assert.equal(posts()[0].options.body.get('value'),'0');
+    assert.equal(first.querySelector('.switch').getAttribute('aria-checked'),'true');
+    assert.ok(first.querySelector('.switch').disabled);
+    const slider=first.querySelector('input[type=range]');
+    slider.value=40;
+    slider.dispatchEvent(new window.Event('input'));
+    assert.equal(posts().length,1);
+    slider.dispatchEvent(new window.Event('change'));
+    await wait(30);
+    assert.equal(posts()[1].options.body.get('command'),'brightness');
+    assert.equal(posts()[1].options.body.get('value'),'26214');
+    assert.deepEqual(t.errors,[]);
+    t.dom.window.close();
+  }
   const test = await boot();
   assert.equal(test.document.documentElement.lang,'en');
   assert.equal(test.document.getElementById('networkName').textContent,'Motion');
   assert.equal(cards(test).length,3);
   for (const checkbox of test.document.querySelectorAll('input[type=checkbox]'))
     assert.equal(test.window.getComputedStyle(checkbox).accentColor,'var(--accent)');
-  assert.equal(test.window.getComputedStyle(test.document.documentElement).getPropertyValue('--accent'),'#f39200');
+  assert.equal(test.window.getComputedStyle(test.document.documentElement).getPropertyValue('--accent'),'#087566');
   assert.equal(test.document.getElementById('modeControl'),null);
   assert.equal(test.document.getElementById('nodeName'),null);
   const setup = test.document.getElementById('setup');
@@ -151,7 +195,13 @@ const cards = test => [...test.document.querySelectorAll('#deviceList > .mainten
   const manual = test.document.getElementById('firmware').closest('details');
   const manualSummaryStyle = test.window.getComputedStyle(manual.querySelector('summary'));
   const manualContentGap = test.window.getComputedStyle(manual.querySelector('.field')).marginTop;
-  const manualSectionGap = test.window.getComputedStyle(manual.nextElementSibling).marginTop;
+  assert.equal(manual.closest('#systemPanel').hidden,false);
+  const tabs = test.document.querySelectorAll('#tabs button');
+  assert.equal(tabs.length,4);
+  tabs[1].click();
+  assert.ok(manual.closest('#systemPanel').hidden);
+  assert.ok(!test.document.querySelector('#changePassword').closest('.maintenance-section').hidden);
+  tabs[0].click();
   for (const section of [test.document.getElementById('diagnostics'),...test.document.querySelectorAll('.device-details,.device-controls')]) {
     const summaryStyle = test.window.getComputedStyle(section.querySelector('summary'));
     for (const property of ['fontSize','lineHeight','color','cursor'])
@@ -163,10 +213,6 @@ const cards = test => [...test.document.querySelectorAll('#deviceList > .mainten
     assert.equal(section.open,true);
     section.open=false;
     assert.equal(section.open,false);
-    if(section.classList.contains('device-details')||section.classList.contains('device-controls'))
-      assert.equal(test.window.getComputedStyle(section).marginBottom,manualSectionGap);
-    else
-      assert.equal(test.window.getComputedStyle(section.nextElementSibling).marginTop,manualSectionGap);
   }
   assert.equal(cards(test)[2].querySelector('img'),null); // backup names are inert text
   assert.equal(cards(test)[2].querySelector('.control-row'),null); // Sensor != motion/lux
@@ -312,6 +358,10 @@ const cards = test => [...test.document.querySelectorAll('#deviceList > .mainten
   await imported.window.poll();await wait(25);
   assert.equal(importOptions.open,true);
   assert.equal(importOptions.querySelector('summary').textContent,'Set up a Mesh network');
+  assert.equal(imported.document.querySelector('[aria-current]').hash,'#mesh');
+  imported.document.querySelector('#sourcePicker button:last-child').click();
+  assert.ok(imported.document.getElementById('setup').hidden);
+  assert.ok(!imported.document.getElementById('localBackup').hidden);
   for(const id of ['setup','installPanel','localBackup'])assert.ok(!imported.document.getElementById(id).classList.contains('hidden'));
   status.configured=true;status.networks=[];
   await imported.window.poll();await wait(25);

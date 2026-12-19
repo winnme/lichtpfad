@@ -8,7 +8,80 @@ const {URL, URLSearchParams} = require('node:url');
 const root = path.resolve(__dirname, '..');
 const component = path.join(root, 'esphome/components/steinel_mesh');
 const fixture = JSON.parse(fs.readFileSync(path.join(__dirname, 'gateway-fixture.json'), 'utf8'));
-const initial = () => structuredClone(fixture);
+function initial() {
+  const snapshot = structuredClone(fixture);
+  snapshot.status.demo = true;
+  snapshot.groups = [
+    ['Garage',0xc001,'0770000000000000'],['Garten',0xc002,'0007070700000000'],
+    ...Array.from({length:6},()=>['',0,'0000000000000000'])
+  ];
+  snapshot.scenes = [[0,'Abendlicht',4,6,6],[1,'Gartenweg',5,168,168]];
+  snapshot.levels = {4:{1:[1,32768],2:[1,32768]},5:{3:[1,65535],5:[1,65535],7:[1,65535]}};
+  snapshot.schedules = [[0,['Abendlicht',1,127,2,0,4,0,1140,100,0,0,0],0,0,0]];
+  snapshot.revision = 1;
+  return snapshot;
+}
+
+function readMesh() {
+  const members = state.nodes.flatMap((node,id)=>{
+    if (!node.selected) return [];
+    const models = (node.functions & 15) | 16;
+    const groups = state.groups.filter(g=>g[1] && g[2][id]!=='0').map(g=>g[1]);
+    return [{...node,id,elements:[[models,0,models]],setup:1,publication:0,
+      on:groups,lc:groups,dim:groups,receiver:[],sensor:-1,current:node.current??0,
+      scenes:state.scenes.filter(s=>s[3] & (1<<id)).map(s=>s[2]),
+      ms:64,rssi:-53,timeouts:0,loss:0,errors:0,mode:node.mode??0}];
+  });
+  return {members,groups:state.groups,definitions:state.scenes,revision:state.revision};
+}
+
+// Only alter this process's fixture. Never proxy a command to a real gateway.
+function changeDemo(path,params,response) {
+  const p=Object.fromEntries(params),index=Number(p.index),value=Number(p.value);
+  const ok=()=>respond(response,200,{message:'Demo',token:state.revision});
+  const reject=()=>respond(response,400,{message:'Read-only in this demo'});
+  if (p.preview || p.action==='scan' || p.action==='retry') return ok();
+  if (+p.confirm!==state.revision || !Number.isInteger(index) || index<0 || index>31) return reject();
+  if (path==='/api/schedules') {
+    const values=[p.name,+p.enabled,+p.days,+p.kind,+p.slot,+p.action,+p.solar,+p.minute,
+      +p.brightness,p.offset-360,p.lat-90000,p.lon-180000];
+    if (!p.remove && (!p.name || !+p.days || !values.slice(1).every(Number.isFinite))) return reject();
+    state.schedules=state.schedules.filter(s=>s[0]!==index);
+    if (!p.remove) state.schedules.push([index,values,0,0,0]);
+  } else if (path==='/api/groups' && state.groups[index]) {
+    const group=state.groups[index];
+    if (p.action==='save' && p.name && value>=0xc000 && value<=0xfeff && /^[a-f0-9]{16}$/.test(p.roles)) {
+      state.groups[index]=[p.name,value,p.roles];
+    } else if (p.action==='forget') state.groups[index]=['',0,'0000000000000000'];
+    else if (['mode','dim'].includes(p.action) && Number.isInteger(value) && value>=0 && value<=(p.action==='dim'?65535:2)) {
+      state.nodes.forEach((n,i)=>{
+        if (!n.selected || !(parseInt(group[2][i],16)&4)) return;
+        if (p.action==='dim') {n.brightness=value;n.output=Number(value>0);}
+        else {n.mode=value;if(value)n.output=Number(value===1);}
+      });
+    } else return reject();
+  } else if (path==='/api/scenes') {
+    const scene=state.scenes.find(s=>s[0]===index && s[2]===value);
+    const targets=Number(p.targets);
+    if (p.action==='create' && p.name && Number.isInteger(value) && value>=4 && value<=65535 &&
+        !state.levels[value] && targets && !state.scenes.some(s=>s[0]===index)) {
+      state.scenes.push([index,p.name,value,targets,targets]);
+      state.levels[value]={};
+      state.nodes.forEach((n,i)=>{if(targets & (1<<i)) state.levels[value][i]=[n.output,n.brightness]});
+    } else if (scene && p.action==='recall') {
+      state.nodes.forEach((n,i)=>{
+        const level=state.levels[value][i];
+        if (level && n.selected && (targets & (1<<i))) {
+          [n.output,n.brightness]=level;n.current=value;
+        }
+      });
+    } else if (scene && p.action==='rename' && p.name) scene[1]=p.name;
+    else return reject();
+  } else return reject();
+  state.revision++;
+  return ok();
+}
+
 let state = initial();
 const port = Number(process.env.STEINEL_DEMO_PORT || 8765);
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error('Invalid demo port');
@@ -57,6 +130,7 @@ const commands = {mode: [128, 2], output: [1, 1], brightness: [2, 65535],
   automatic: [4, 1], threshold: [8, 16777214], run_time: [16, 16777214]};
 
 const server = http.createServer(async (request, response) => {
+  const port = server.address().port;
   try {
     if (request.headers.host !== `127.0.0.1:${port}` && request.headers.host !== `localhost:${port}`)
       return respond(response, 403, {message: 'Loopback access only'});
@@ -66,8 +140,14 @@ const server = http.createServer(async (request, response) => {
     if (request.method === 'GET') {
       if (url.pathname === '/') return respond(response, 200, page(), 'text/html; charset=utf-8');
       if (url.pathname === '/steinel/status') return respond(response, 200, state.status);
+      if (url.pathname === '/api/groups' || url.pathname === '/api/scenes')
+        return respond(response,200,url.searchParams.has('recovery')?{backups:[]}:readMesh());
+      if (url.pathname === '/api/health') return respond(response,200,{heap:107448,fragmentationPct:12,queue:0,capacity:16});
+      if (url.pathname === '/api/events') return respond(response,200,{events:[]});
+      if (url.pathname === '/api/schedules') return respond(response,200,{items:state.schedules,synced:1});
+      if (url.pathname === '/api/backup') return respond(response,403,{message:'Read-only in this demo'});
       if (url.pathname === '/api/nodes') return respond(response, 200, {nodes: state.nodes});
-      if (url.pathname === '/demo/release') return respond(response, 200, {tag_name: 'v2.0.2'});
+      if (url.pathname === '/demo/release') return respond(response, 200, {tag_name: 'v'+state.status.gateway_version});
       if (url.pathname === '/api/diagnostics') return respond(response, 409, {message: 'Device reports require real hardware and are not collected in this demo.'});
       return respond(response, 404, {message: 'Not found'});
     }
@@ -77,6 +157,8 @@ const server = http.createServer(async (request, response) => {
       return respond(response, 200, {message: 'Demo reset'});
     }
     const params = await readBody(request);
+    if (['/api/groups','/api/scenes','/api/schedules'].includes(url.pathname))
+      return changeDemo(url.pathname,params,response);
     if (url.pathname === '/steinel/node') {
       const address = Number(params.get('address')), command = params.get('command');
       const value = params.get('value') === null ? NaN : Number(params.get('value'));
@@ -113,4 +195,5 @@ const server = http.createServer(async (request, response) => {
     if (!response.headersSent) respond(response, 400, {message: error.message});
   }
 });
-server.listen(port, '127.0.0.1', () => console.log(`Steinel Mesh demo: http://127.0.0.1:${port}/`));
+module.exports = server;
+if (require.main === module) server.listen(port, '127.0.0.1', () => console.log(`Steinel Mesh demo: http://127.0.0.1:${port}/`));

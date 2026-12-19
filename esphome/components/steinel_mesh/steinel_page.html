@@ -1,93 +1,290 @@
 <!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Steinel Mesh Gateway</title>
-<!-- STEINEL_I18N -->
 <style>
-:root{color-scheme:light dark;--bg:#fafafa;--panel:#fff;--text:#222;--muted:#707070;--line:#ddd;--accent:#f39200;--ok:#43a047;--bad:#e53935}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px Arial,sans-serif}.shell{max-width:850px;margin:auto;padding:22px 14px 48px}.head{height:72px;display:flex;align-items:center;justify-content:center;position:relative;text-align:center}.head h1{font-size:22px;margin:0}.head p{font-size:11px;color:var(--muted);margin:5px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:18px;margin:14px 0;box-shadow:0 1px 2px #0002}.status{display:flex;gap:12px;align-items:center}.dot{width:11px;height:11px;border-radius:50%;background:#999}.dot.ok{background:var(--ok)}.dot.bad{background:var(--bad)}h2{font-size:15px;margin:0 0 15px}h3{font-size:13px;margin:0 0 10px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.field{display:grid;gap:5px}.wide{grid-column:1/-1}label{font-size:11px;color:var(--muted)}input,select{width:100%;height:38px;padding:7px 9px;border:1px solid var(--line);border-radius:4px;background:var(--panel);color:var(--text)}.actions{display:flex;justify-content:flex-end;gap:8px;margin-top:15px;flex-wrap:wrap}button{border:0;border-radius:4px;padding:10px 14px;font-weight:700;cursor:pointer;color:var(--accent);background:transparent}button.primary{background:var(--accent);color:#fff}button.danger{color:var(--bad)}button.danger-fill{background:var(--bad);color:#fff}button:disabled,input:disabled,select:disabled{opacity:.45;cursor:not-allowed}.control-grid{display:grid;gap:0}.control-row{min-height:52px;display:grid;grid-template-columns:190px 1fr;gap:16px;align-items:center;border-top:1px solid var(--line)}.control-row:first-child{border-top:0}.control-label{color:var(--muted)}.range-wrap{display:grid;grid-template-columns:1fr 74px;gap:12px;align-items:center}.range-wrap input{padding:0;border:0;accent-color:var(--accent)}.control-help{font-size:11px;color:var(--muted);margin-top:12px}.details{display:grid;grid-template-columns:1fr 1fr;gap:8px;color:var(--muted);font-size:12px}.details b{color:var(--text)}.diagnostics{grid-column:1/-1;color:var(--muted);font-size:12px;margin-top:14px}.diagnostics>summary,.device-details>summary,.device-controls>summary{cursor:pointer;font-size:12px;line-height:1.5;color:var(--muted);font-weight:400}.diagnostics .details{margin-top:12px}.diagnostics+.actions{margin-top:18px}.device-details,.device-controls{margin:14px 0 18px}.device-details>.details,.device-controls>.control-grid{margin-top:12px}.device-details>h3{margin-top:16px}.notice,.ota-status{font-size:12px;line-height:1.5;color:var(--muted)}.notice{border-left:3px solid var(--accent);padding-left:12px}.maintenance-section{border-top:1px solid var(--line);margin-top:18px;padding-top:16px}.danger-zone{border-left:3px solid var(--bad);padding-left:12px}progress{width:100%;height:10px;margin-top:12px;accent-color:var(--accent)}.hidden{display:none}@media(max-width:600px){.grid,.details{grid-template-columns:1fr}.wide{grid-column:auto}.control-row{grid-template-columns:1fr;gap:7px;padding:12px 0}}@media(prefers-color-scheme:dark){:root{--bg:#101010;--panel:#171717;--text:#eee;--muted:#aaa;--line:#3a3a3a}}
-input[type="checkbox"]{accent-color:var(--accent)}
-.network-import>summary{cursor:pointer;font-size:12px;line-height:1.5;color:var(--muted);font-weight:400}
-.unrecognized-devices{margin:14px 0 18px}.unrecognized-devices>summary{cursor:pointer;font-size:12px;line-height:1.5;color:var(--muted);font-weight:400}
-#garage details{border-top:1px solid var(--line);padding:14px 0}
-#garage details>summary{cursor:pointer;font-size:16px;font-weight:600}
-#garage details[open]>summary{margin-bottom:14px}
-#garage fieldset,#meshProgress{min-width:0;margin:16px 0;border:1px solid var(--line);border-radius:10px;padding:12px;color:var(--text);background:var(--panel)}
-#garage legend{font-weight:bold;max-width:100%;overflow-wrap:anywhere;padding:0 6px}
-#garage button{margin:5px 5px 5px 0;white-space:normal;overflow-wrap:anywhere}
-#garage button[hidden]{display:none}
-#garage label:has(input[type=checkbox]){display:flex;align-items:center;gap:8px;padding:7px 0;color:var(--text)}
-#garage input[type=checkbox]{width:18px;height:18px;flex-shrink:0;margin:0}
+:root{--accent:#087566;--ink:#172e32;--muted:#607378;--line:#dde5e4;--pale:#e1f3ed;--rail:244px;font:15px/1.5 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:#f4f7f7}
+*{box-sizing:border-box}
+[hidden],.hidden,#menu,#shade,.check,.choose,#devicesPanel:not(.selecting) #deviceHelp{display:none!important}
+body,h1,h2,h3,p{margin:0}
+body{overflow-wrap:anywhere}
+h1,h2,h3,strong,b{font-weight:650}
+h1{font-size:clamp(23px,2.4vw,31px);letter-spacing:-.04em;line-height:1.2;outline:0}
+h2{font-size:21px;letter-spacing:-.03em}
+h3{font-size:17px}
+p,.notice,.ota-status,#passwordInfo,#wifiInfo{color:var(--muted);font-size:14px;margin:12px 0}
+a{text-decoration:none;color:inherit}
+svg:not(.landscape){width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+button,input,select,.button{font:inherit;color:inherit;min-width:0;border:1px solid var(--line);border-radius:11px;background:white;padding:10px 14px;max-width:100%}
+button,.button,summary,select,input[type=checkbox],input[type=range]{cursor:pointer}
+button,.button{display:inline-flex;align-items:center;justify-content:center;gap:8px;font-size:14px;font-weight:600;min-height:42px}
+button:disabled,input:disabled,select:disabled{opacity:.55;cursor:default}
+button:not(:disabled):hover,.button:hover,#shortcuts a:hover{background:#edf4f2;color:#09564d}
+button.primary,.button,#sceneStore,#saveSelection,#week>button,#discover,button[aria-pressed=true]:not(#filters button,#tabs button){background:var(--accent);color:white;border-color:transparent}
+.danger,.danger-fill,#remove,#factoryReset{color:#ad352c;border-color:#efcfca}
+input,select{width:100%;margin-top:5px}
+input[type=checkbox]{width:19px;height:19px;accent-color:var(--accent);margin:0;flex:none}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #40ac9d;outline-offset:3px}
+#rail{position:fixed;inset:0 auto 0 0;width:var(--rail);background:white;border-right:1px solid var(--line);padding:30px 17px 18px;display:flex;flex-direction:column;z-index:5;overflow:auto}
+.brand,.railFoot,#shortcuts a,header,.lang,.online,.tools,.search,.tileTop,.tileFoot,.sheetTitle,.actions,#tabs,.stats,.check,.control-row{display:flex;align-items:center}
+.brand{font-size:23px;font-weight:750;line-height:1.15;letter-spacing:-.04em;gap:12px;padding:0 10px 4px}
+.brand b{background:#0b635b;color:#fff;display:grid;place-items:center;width:42px;height:42px;border-radius:14px}
+.brand b svg{width:27px;height:27px}
+.brand span,.railFoot span{display:block;color:var(--muted);font-size:13px;font-weight:450;letter-spacing:0;margin-top:3px}
+small{font-size:11px;letter-spacing:.13em;text-transform:uppercase;font-weight:650}
+#shortcuts small{display:block;color:var(--muted);margin:36px 14px 12px}
+#shortcuts a{padding:12px 14px;gap:13px;border-radius:11px;font-weight:520;color:#516469;margin:4px 0}
+#shortcuts a[aria-current]{background:var(--pale);color:#006454;font-weight:650}
+.railFoot{margin-top:auto;border-top:1px solid var(--line);padding:20px 10px 2px;gap:13px;font-size:14px}
+.railFoot svg{color:var(--accent)}
+main{margin-left:var(--rail);padding:0 clamp(22px,3.5vw,62px) 55px}
+#secure{margin-bottom:16px}
+#demoTag{background:var(--pale);color:#006454;padding:4px 8px;border-radius:8px;letter-spacing:.04em}
+#groupMembers input[type=range]{accent-color:var(--accent);border:0;padding:0}
+.error .tileTop .switch,.error .tileFoot input{pointer-events:none;opacity:.5}
+#devicesPanel.selecting .tileTop{display:none}
+#devicesPanel.selecting .check{margin:0;font-size:15px;cursor:pointer}
+#devicesPanel.selecting .maintenance-section:has(.check input:checked){background:#effaf7;border-color:#86c5b7}
+
+main>*{max-width:1260px;margin-inline:auto}
+header{min-height:104px;gap:22px}
+.online{margin-left:auto;gap:9px;font-size:13px;color:var(--muted);font-weight:550}
+.dot,.tileName span:before{display:inline-block;width:7px;height:7px;border-radius:100%;background:#df963e;flex:none}
+.ready .dot,.tileName span:before{background:#18a27c}
+.dot{box-shadow:0 0 0 4px #fff}
+.error .dot,.dot.bad{background:#d6614d}
+.lang{border-left:1px solid var(--line);padding-left:20px;gap:6px;color:#42595c}
+.lang select{margin:0;border:0;background:transparent;padding:6px 1px;font-size:14px;width:auto}
+#feedback{display:none}
+#feedback.show,#feedback.attention,#feedback.changed,.error #feedback,body:has(#dot.bad) #feedback{display:block;background:#fff2d6;padding:12px 18px;border-radius:12px;margin-bottom:16px}
+.hero{background:#103b40;position:relative;overflow:hidden;border-radius:22px;isolation:isolate;color:white}
+.landscape{position:absolute;height:100%;right:0;top:0;width:72%;z-index:-1}
+.headline{padding:26px 34px 29px;max-width:51%}
+.headline small{color:#ade3db}
+.headline h2{font-size:38px;line-height:1.25;letter-spacing:-.04em;margin:4px 0 23px}
+.stats{gap:clamp(14px,2vw,32px)}
+.stats div+div{padding-left:clamp(14px,2vw,32px);border-left:1px solid #ffffff3d}
+.stats b{font-size:23px;letter-spacing:-.03em;white-space:nowrap;line-height:1.22}
+.stats span{display:block;color:#dbefed;font-size:13px}
+.tools{gap:10px;margin:26px auto 20px;flex-wrap:wrap}
+#filters,#tabs{padding:4px;background:#e6eceb;border-radius:13px}
+#filters{display:flex;margin-right:auto}
+#filters button,#tabs button{border:0;background:transparent;color:#53686c;min-height:35px;padding:7px 15px;border-radius:10px}
+#filters [aria-pressed=true],#tabs [aria-pressed=true]{background:white;color:#0b645c;box-shadow:0 1px 5px #0f373817}
+.search{width:clamp(170px,18vw,260px);background:white;border:1px solid var(--line);border-radius:12px;padding:0 12px;gap:9px;color:var(--muted)}
+.search input{border:none;margin:0;padding:9px 0;font-size:14px;height:41px;color:var(--ink)}
+#refreshDevices{padding:10px}
+@media(prefers-reduced-motion:no-preference){#refreshDevices[aria-busy] svg{animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}}
+#manage{display:flex}
+#deviceList,#unrecognizedDeviceList{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.panel:not(#devicesPanel),[data-view=system]>.maintenance-section,fieldset,.deviceSheet,#meshProgress,#deviceList>div,#unrecognizedDeviceList>div{background:white;border:1px solid var(--line);border-radius:18px;box-shadow:0 2px 4px #18352e04;min-width:0;padding:22px;color:var(--ink)}
+#deviceList>div,#unrecognizedDeviceList>div{padding:20px 19px 13px;display:flex;flex-direction:column;justify-content:space-between}
+.tileTop{gap:12px;min-height:48px}
+.tileName,.more,.sheetTitle button{padding:0;border:none;background:none;min-height:36px}
+.tileName{display:block;text-align:left;flex:1;line-height:1.35}
+.tileName strong{display:block;font-size:16px;letter-spacing:-.025em}
+.tileName span{font-weight:450;display:block;font-size:13px;color:var(--muted);margin-top:4px}
+.tileName span:before{content:'';margin-right:6px;vertical-align:1px}
+.offline .tileName span:before{background:#9daaa9}
+.badge{width:45px;height:45px;border-radius:14px;display:grid;place-items:center;color:#09786c;background:#e4f5f0;flex:none}
+.badge svg{width:24px;height:24px}
+.lit .badge{color:#b86c0c;background:#fff1cf}
+.offline .badge{background:#eff2f4;color:#849091}
+.switch{border:0;min-height:24px;width:42px;flex:none;border-radius:24px;background:#c6d1d1!important;justify-content:start;padding:3px}
+.switch:before{content:'';width:18px;height:18px;border-radius:50%;background:white;box-shadow:0 1px 3px #0002}
+.switch[aria-checked=true]{background:var(--accent)!important;justify-content:end}
+.tileFoot{gap:10px;font-size:14px;color:var(--muted);margin-top:15px;border-top:1px solid #edf1f0;padding-top:8px;min-height:45px}
+.tileFoot b{font-size:13px;min-width:36px;text-align:right;color:var(--ink)}
+.more{margin-left:auto;width:32px;flex:none}
+.tileFoot input{appearance:none;flex:1;border:0;height:34px;padding:0;margin:0;background:linear-gradient(to right,#118372 var(--level),#e6eeed var(--level)) center/100% 5px no-repeat;accent-color:var(--accent)}
+.tileFoot input::-webkit-slider-thumb{appearance:none;width:14px;height:14px;background:white;box-shadow:0 1px 4px #0023;border-radius:50%;border:2px solid var(--accent)}
+.pending .badge{box-shadow:0 0 0 2px #e1a643}
+.selecting .choose,.selecting #deviceHelp{display:block!important}
+.selecting .check{display:flex!important;gap:8px;font-size:13px;margin-bottom:13px}
+.selecting .actions{position:sticky;bottom:10px;background:#fff;padding:12px;border-radius:14px;box-shadow:0 3px 24px #102e3220}
+.selecting .tileFoot,.selecting .switch{display:none}
+dialog{max-width:min(94vw,560px);width:100%;max-height:90dvh;overflow:auto}
+dialog::backdrop{background:#081f2980;backdrop-filter:blur(3px)}
+.sheetTitle,.control-row{justify-content:space-between;gap:10px}
+.sheetTitle button{width:38px}
+body:has(dialog[open]){overflow:hidden}
+.control-row{padding:6px 0}
+.control-row :is(input,select){width:52%}
+details{margin:16px 0}
+summary{font-size:15px;color:var(--accent);font-weight:600;padding:8px 0}
+:is(.details,.control-grid,.field,.actions,.grid){margin-top:16px}
+.actions,#tabs{gap:8px;flex-wrap:wrap}
+.details,.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:14px}
+.details>span{display:block;background:#f4f7f7;padding:12px;border-radius:10px;font-size:14px}
+.details b{display:block}
+.field,.grid label{display:block;color:var(--muted);font-size:14px}
+.wide{grid-column:1/-1}
+.panel:not(#devicesPanel),[data-view=system]>.maintenance-section{margin:0 0 16px}
+#tabs{margin-bottom:20px;width:fit-content}
+#garage>summary,#garage>details>summary,#dashboard>summary,#schedules>summary,#backupPanel>summary{display:none}
+#garage>details,#schedules,#backupPanel{margin-top:0}
+fieldset{margin:18px 0}
+legend{font-weight:650;max-width:100%}
+#garage button,#week button,#backupPanel button{margin:5px 5px 5px 0;white-space:normal;overflow-wrap:anywhere}
+label:has(input[type=checkbox]){display:flex;align-items:center;gap:8px;padding:8px 0}
 #garageTable td{padding:8px 10px;border-bottom:1px solid var(--line);min-width:130px}
-#garageTable td:first-child{position:sticky;left:0;background:var(--panel);color:var(--muted)}
-#meshProgress{margin:auto;max-width:min(92vw,460px);padding:24px}
-#meshProgress::backdrop{background:#0007}
-#meshProgress progress{width:100%;accent-color:var(--accent)}
-</style>
-</head>
-<body><main class="shell">
-<div style="display:flex;justify-content:flex-end;align-items:center;gap:8px"><label for="language">Language</label><select id="language" data-i18n-ignore style="width:auto"><option value="en">English</option><option value="pl">Polski</option><option value="de">Deutsch</option><option value="fr">Français</option></select></div>
-<header class="head"><div><h1>Steinel Mesh Gateway</h1><p>Multi-device Bluetooth Mesh · ESP32-C3 · Home Assistant</p></div></header>
-<section class="panel status"><i id="dot" class="dot"></i><div><b id="message">Connecting to gateway…</b><div id="state" style="font-size:11px;color:var(--muted);margin-top:4px"></div></div></section>
-<details class="panel hidden" id="dashboard"><summary>Dashboard</summary>
-<nav class="actions" id="shortcuts"></nav><div id="overview"></div></details>
+#garageTable td:first-child{position:sticky;left:0;background:white;color:var(--muted)}
+progress{width:100%;accent-color:var(--accent)}
+#next .button{margin-left:12px}
+#deviceReportPanel,#unrecognizedDevices{margin-top:18px}
+@media(max-width:1210px){:root{--rail:212px}#deviceList,#unrecognizedDeviceList{grid-template-columns:repeat(2,minmax(0,1fr))}.landscape{width:65%}.headline{padding:22px 26px}.tools{gap:7px}#filters button{padding-inline:10px}}
+@media(max-width:980px){
+:root{--rail:0px}
+#rail{display:none;width:min(280px,86vw)}
+#menu,.menuOpen #rail,.menuOpen #shade{display:flex!important}
+.menuOpen #shade{position:fixed;inset:0;background:#0b242d77;z-index:4;border:none;border-radius:0}
+header{gap:12px;min-height:82px}
+#menu{padding:8px}
+}
+@media(max-width:760px){
+main{padding:0 16px 42px}
+.lang{padding-left:0;border:0}
+.lang svg,.online span,#manage span{display:none}
+.online{padding:8px}
+#manage{padding:10px}
+.headline{padding:20px;max-width:100%;background:linear-gradient(90deg,#103b40 0%,#103b40bc 30%,transparent 90%)}
+.landscape{width:100%;height:100%}
+.headline h2{font-size:30px;margin:4px 0 32px}
+.stats{gap:16px}
+.stats b{font-size:20px}
+.stats div+div{padding-left:16px}
+.hero{border-radius:17px}
+.tools{margin:16px auto 14px}
+#filters{width:100%;order:1}
+#filters button{flex:1}
+.search{flex:1;width:auto;min-width:0}
+#deviceList,#unrecognizedDeviceList{gap:12px}
+#deviceList>div,#unrecognizedDeviceList>div{padding:16px 16px 9px}
+.panel:not(#devicesPanel),[data-view=system]>.maintenance-section,fieldset,.deviceSheet{padding:16px}
+}
+@media(max-width:650px){
+#deviceList,#unrecognizedDeviceList{grid-template-columns:1fr}
+.landscape{height:80%;right:-6%;width:106%}
+.headline{background:linear-gradient(0deg,#103b40 21%,transparent 65%),linear-gradient(90deg,#103b40 0%,#103b40aa 29%,transparent 80%)}
+header{min-height:74px;gap:9px}
+h1{font-size:21px}
+.tileFoot{margin-top:11px}
+}
+
+#sourcePicker,#networkImport .maintenance-section+.maintenance-section,#createScene,#groupMembers,#week>div:not(:empty){margin:18px 0}
+#sceneList fieldset{margin-top:0}
+#week>div:not(:empty){padding:18px;background:#f4f7f7;border-radius:12px}
+#sceneList fieldset>button,#week>div>button:first-of-type{background:var(--accent);color:white}
+#sceneList fieldset details{margin-bottom:0}
+@media(min-width:1211px) and (max-width:1320px){#deviceList>div,#unrecognizedDeviceList>div{padding-inline:14px}.tileTop{gap:9px}.tileName strong{font-size:15px}}
+@media(max-width:500px){.lang{position:relative;padding:8px}.lang svg{display:block}.lang select{position:absolute;inset:0;opacity:0;width:100%!important}.lang:focus-within{outline:2px solid var(--accent)}#demoTag{font-size:10px}}
+</style></head>
+<body>
+<aside id="rail">
+<div class="brand" data-i18n-ignore><b><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 8a3 3 0 1 0 0-6 3 3 0 1 0 0 6M19 8a3 3 0 1 0 0-6 3 3 0 1 0 0 6M12 22a3 3 0 1 0 0-6 3 3 0 1 0 0 6M8 5h8M6 8l5 8m7-8-5 8"/></svg></b><div>Steinel<span>Mesh Gateway</span></div></div>
+<nav id="shortcuts">
+<small>Workspace</small><a href="#devices"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg><span>Devices</span></a>
+<a href="#groupPanel"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7l9-5 9 5-9 5zM3 12l9 5 9-5M3 17l9 5 9-5"/></svg><span>Groups</span></a>
+<a href="#scenePanel"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 4l2.5 7L19 13l-6.5 2L10 22l-2.5-7L1 13l6.5-2zM19 2v6m-3-3h6"/></svg><span>Scenes</span></a>
+<a href="#schedules"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l4 2"/></svg><span>Schedules</span></a>
+<small>Gateway</small><a href="#mesh"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 8a3 3 0 1 0 0-6 3 3 0 1 0 0 6M19 8a3 3 0 1 0 0-6 3 3 0 1 0 0 6M12 22a3 3 0 1 0 0-6 3 3 0 1 0 0 6M8 5h8M6 8l5 8m7-8-5 8"/></svg><span>Mesh network</span></a>
+<a href="#backupPanel"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M3 15v5h18v-5"/></svg><span>Backup</span></a>
+<a href="#diagnosis"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h5l4-9 4 18 3-9h4"/></svg><span>Diagnostics</span></a>
+<a href="#system"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h5m5 0h8M3 17h9m5 0h4M8 3h5v6H8zM12 14h5v6h-5z"/></svg><span>System</span></a>
+</nav>
+<div class="railFoot"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-3 8 0M12 20v.1"/></svg><div><strong id="ssid" data-i18n-ignore>—</strong><span id="buildTag"></span></div></div>
+</aside>
+<button id="shade" aria-label="Close"></button>
+<main>
+<header>
+<button id="menu" aria-label="Menu" aria-controls="rail" aria-expanded="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+<h1 tabindex="-1">Devices</h1><small id="demoTag" hidden>Demo</small>
+<a class="online" href="#mesh"><i id="dot" class="dot"></i><span id="state"></span></a>
+<label class="lang"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M2 12h20M12 2c-6 5-6 15 0 20 6-5 6-15 0-20"/></svg><select id="language" aria-label="Language" data-i18n-ignore="" style="width:auto"><option value="en">English</option><option value="pl">Polski</option><option value="de">Deutsch</option><option value="fr">Français</option></select></label>
+</header>
+<a id="secure" href="#system" class="button" hidden>CHANGE PASSWORD</a>
+<div id="feedback" role="status"><span id="message"></span></div>
+<div data-view="devices">
+<section class="hero">
+<svg class="landscape" viewBox="0 0 720 210" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#446c84"/><stop offset=".52" stop-color="#f7b994"/><stop offset="1" stop-color="#ffc877"/></linearGradient>
+ <linearGradient id="veil"><stop stop-color="#103b40"/><stop offset=".54" stop-color="#103b40" stop-opacity="0"/></linearGradient>
+ <linearGradient id="glass" x2=".22" y2="1"><stop stop-color="#fff5c3"/><stop offset="1" stop-color="#ef9750"/></linearGradient>
+ <radialGradient id="glow"><stop stop-color="#ffe3a2"/><stop offset="1" stop-color="#ff9953" stop-opacity="0"/></radialGradient>
+ <g id="fir" fill="currentColor"><path d="M0 0l-8 29 4-2-10 21 6-3-12 22 9-4-16 29 24-5v16h6V87l23 5-15-28 9 3-13-24 7 4L4 25l5 4Z"/></g>
+ <g id="wood"><use href="#fir" transform="translate(0 13) scale(.8)"/><use href="#fir" x="30"/><use href="#fir" transform="translate(55 22) scale(.7)"/><use href="#fir" transform="translate(80 8) scale(.85)"/></g>
+ <g id="lamp"><ellipse rx="25" ry="33" fill="url(#glow)" opacity=".8"/><path fill="#fff1b8" d="M-3-4h6v9h-6z"/><path fill="#16292f" d="M-4-3h8v6h-8z"/></g>
+</defs>
+<path fill="url(#sky)" d="M0 0h720v210H0z"/>
+<circle cx="375" cy="73" r="72" fill="url(#glow)" opacity=".7"/><circle cx="375" cy="73" r="22" fill="#fff0c8"/>
+<path stroke="#ffdfbf" stroke-linecap="round" opacity=".6" d="M265 67h84m-40 5h24m74-27h80m-67 4h26m122 9h52"/>
+<path fill="#817885" d="M0 115L221 46l49 38 22-6 69 36 58-38 17 4 87-43 35 17 18-3 72 49 72-36v146H0Z"/>
+<path fill="#495e70" d="M0 40l184 18 143 53 24-6 50 14 67-28 31-2 104-42 117 44v119H0Z"/>
+<path fill="#2c505e" d="M0 56l202 21 138 61 86-17 108 1 186-63v151H0Z"/>
+<g color="#274755"><use href="#wood" x="233" y="82"/><use href="#wood" transform="translate(307 113) scale(.55)"/><use href="#wood" transform="translate(360 109) scale(.62)"/><use href="#wood" x="565" y="55"/><use href="#wood" x="656" y="44"/></g>
+<path fill="#193a43" d="M0 109q250-4 370 47l350-30v84H0z"/>
+<g color="#112f39"><use href="#wood" x="180" y="50"/><use href="#fir" x="295" y="64"/><use href="#fir" transform="translate(635 8) scale(1.7)"/></g>
+<path fill="#34505a" d="M418 74h126v101H418z"/><path fill="#1e323a" d="M544 74l47 19v70l-47 12z"/>
+<path fill="#101f2a" d="M406 64h140l58 24v9l-58-20H406z"/><path stroke="#ffcf82" stroke-width="2" d="M421 78h118"/>
+<path fill="url(#glass)" d="M433 85h78v31h-78z"/><path stroke="#2d3b40" stroke-width="4" d="M450 85v31m29-31v31m17-31v31"/>
+<path fill="#4a5353" d="M374 121h161v54H374z"/><path fill="#27353d" d="M535 121l86 7v36l-86 11z"/>
+<path fill="#11252e" d="M360 110h175l102 14v7l-102-9H360z"/>
+<path fill="url(#glass)" d="M392 127h89v44h-89zM510 130h15v41h-15z"/><path stroke="#233037" stroke-width="4" d="M407 126v45m25-45v45m24-45v45"/>
+<path fill="#403739" d="M414 169v-9h22v9m35 0v-17h-5l4-10h5l4 10h-6v17"/>
+<path fill="#111f29" d="M549 131l55 4v31l-55 6Z"/>
+<use href="#lamp" x="495" y="144"/><use href="#lamp" x="531" y="93"/><use href="#lamp" x="612" y="146"/>
+<path fill="#112c33" d="M0 154l334 17h210l176-21v60H0Z"/>
+<path fill="#516064" d="M505 171h22l69 39H449z"/><path stroke="#263e42" stroke-width="3" d="M484 186h75m-91 12h110m-79-20h43"/>
+<g color="#0b252e"><use href="#wood" x="258" y="98"/><use href="#wood" transform="translate(641 45) scale(1.6)"/><use href="#fir" transform="translate(699 -36) scale(2.6)"/></g>
+<path fill="#0c242c" d="M0 164q370 5 436 46H0ZM600 210q37-42 120-49v49Z"/>
+<use href="#lamp" x="365" y="170"/><use href="#lamp" x="463" y="187"/><use href="#lamp" x="586" y="186"/>
+<path fill="url(#veil)" d="M0 0h720v210H0Z"/>
+</svg>
+
+<div class="headline"><small>Mesh network</small><h2 id="homeTitle" data-i18n-ignore>—</h2>
+<div class="stats"><div><b id="activeCount">—</b><span>Online</span></div><div><b id="litCount">—</b><span>Lights on</span></div><div><b id="sensorCount">—</b><span>Sensors</span></div></div></div>
+</section>
+<div class="tools">
+<div id="filters"><button data-kind="0" aria-pressed="true">All</button><button data-kind="1" aria-pressed="false">Lights</button><button data-kind="2" aria-pressed="false">Sensors</button></div>
+<label class="search"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6"/></svg><input type="search" id="find" placeholder="Find devices" data-label="Find devices" aria-label="Find devices"></label>
+<button id="refreshDevices" data-label="Refresh" aria-label="Refresh"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 4v6h-6M3 20v-6h6M4 9a9 9 0 0 1 16-2l1 3M3 14l1 3a9 9 0 0 0 16-2"/></svg></button>
+<button id="manage" data-label="Select devices" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16M8 3v4M16 10v4M10 17v4"/></svg><span>Select devices</span></button>
+</div>
+<div id="noMatch" class="panel" hidden>No matching devices</div>
 <section id="devicesPanel" class="panel hidden">
-<h2>Devices in this Mesh network</h2>
-<p class="notice">Select the devices to expose in Home Assistant. Names come from your Steinel backup. Saving restarts the gateway; you can change this selection later.</p>
+
+<p class="notice choose">Select the devices to expose in Home Assistant. Names come from your Steinel backup. Saving restarts the gateway; you can change this selection later.</p>
 <div id="deviceList"></div>
 <p id="noSteinelDevices" class="notice hidden">No Steinel devices were identified in this backup.</p>
 <details id="unrecognizedDevices" class="unrecognized-devices hidden"><summary>Unrecognized devices</summary><p class="notice">These entries have no manufacturer ID. Keep them available for identification without mixing them with confirmed Steinel devices.</p><div id="unrecognizedDeviceList"></div></details>
-<div class="actions"><button id="saveSelection" class="primary">SAVE SELECTION AND RESTART</button></div>
-<p id="deviceHelp" class="notice"></p>
+<div class="actions choose"><button id="saveSelection" class="primary">SAVE SELECTION AND RESTART</button></div>
+<p id="deviceHelp" class="notice choose"></p>
 </section>
-<details class="panel hidden" id="garage">
-<summary>Groups &amp; scenes</summary>
-<button id="garageScan">Scan devices</button>
-<p id="garageResult" role="status"></p>
-<dialog id="meshProgress"><p id="meshProgressText"></p><progress></progress></dialog>
-<details id="groupPanel" open><summary>Groups</summary>
-<div class="grid">
-<label>Group<select id="garageIndex"></select></label>
-<label>Name<input id="groupName" maxlength="32"></label>
-<label>Mesh group<input id="garageAddress" placeholder="C000–FEFF" maxlength="6"></label></div>
-<div id="groupMembers"></div></details>
-<details id="scenePanel"><summary>Scenes</summary>
-<p>Set the lights above, then scan before storing. Manufacturers decide what is stored. Proprietary contents cannot be fully read or backed up.</p>
-<div id="sceneMembers"></div>
-<div class="grid"><label>Name<input id="sceneName" maxlength="32"></label>
-<label>Scene number<input id="sceneNumber" type="number" min="4" max="65535"></label></div>
-<button id="sceneStore">Store scene</button>
-<div id="sceneList"></div></details>
-<details id="backupPanel"><summary>Gateway backup</summary>
-<p>Merge local records and device selection. Imported schedules stay disabled. Selection changes restart the gateway.</p>
-<button id="archiveSave">Export JSON</button>
-<label>Restore<input id="archiveOpen" type="file" accept=".json"></label><p role="status" id="archiveStatus"></p></details>
-<details id="schedules"><summary>Schedules</summary><div id="week"></div></details>
-<details id="diagnosis"><summary>Diagnostics</summary>
-<div id="garageChanges"></div>
-<div style="overflow:auto"><table id="garageTable" style="width:100%;text-align:left"></table></div>
-<p>Scene contents are vendor-specific. A subscription alone cannot prove that the lamp reacts to motion.</p>
-</details></details>
 <section id="deviceReportPanel" class="panel hidden">
 <h2>Prepare device report</h2>
-<p id="reportDevice" data-i18n-ignore></p>
+<p id="reportDevice" data-i18n-ignore=""></p>
 <p class="notice">Read-only diagnostics for one device, up to 3 minutes. Keep this page open. No device settings or HA selection are changed.</p>
 <div class="field"><label for="reportModel">Model from device label</label><input id="reportModel" maxlength="64" autocomplete="off"></div>
 <p class="notice">The report excludes Mesh keys, passwords, account details, network names, device names, UUIDs and network addresses. Enter only the product model, not its location or serial number.</p>
-<div class="actions"><button id="reportStart" class="primary">START COLLECTION</button><button id="reportStop" disabled>STOP COLLECTION</button><button id="reportDownload" disabled>DOWNLOAD REPORT</button></div>
+<div class="actions"><button id="reportStart" class="primary">START COLLECTION</button><button id="reportStop" disabled="">STOP COLLECTION</button><button id="reportDownload" disabled="">DOWNLOAD REPORT</button></div>
 <div class="field"><label for="reportPhase">Observation</label><select id="reportPhase"><option value="baseline">Normal conditions</option><option value="covered">Light sensor covered</option><option value="uncovered">Light sensor uncovered</option><option value="motion">Motion triggered</option><option value="light_on">Lamp is on</option><option value="light_off">Lamp is off</option></select></div>
-<div class="actions"><button id="reportMark" disabled>MARK OBSERVATION</button></div>
+<div class="actions"><button id="reportMark" disabled="">MARK OBSERVATION</button></div>
 <p id="reportStatus" class="notice">Ready to collect</p>
 </section>
-<section id="configured" class="panel hidden"><h2>Mesh network</h2><div class="details"><span>Network: <b id="networkName">—</b></span><span>Gateway Mesh address: <b id="localAddress">—</b></span><span>IV Index: <b id="savedIv">—</b></span><span>Runtime mode: <b id="runtimeMode">—</b></span><span>Mesh: <b id="meshState">—</b></span></div><details id="diagnostics" class="diagnostics hidden"><summary>Gateway diagnostics</summary><div class="details"><span>Gateway uptime: <b id="gatewayUptime">—</b></span><span>Last reset reason: <b id="resetReason">—</b></span><span>Free internal heap: <b id="freeHeap">—</b></span><span>Largest free block: <b id="largestBlock">—</b></span><span>Mesh transmissions: <b id="meshTx">—</b></span><span>Mesh send errors: <b id="meshTxErrors">—</b></span><span>Mesh responses / timeouts: <b id="meshStats">—</b></span><span>Last Mesh RSSI: <b id="meshRssi">—</b></span></div>
+</div>
+<div data-view="mesh"><section id="configured" class="panel hidden"><h2>Mesh network</h2><div class="details"><span>Network: <b id="networkName">—</b></span><span>Gateway Mesh address: <b id="localAddress">—</b></span><span>IV Index: <b id="savedIv">—</b></span><span>Runtime mode: <b id="runtimeMode">—</b></span><span>Mesh: <b id="meshState">—</b></span></div><details id="diagnostics" class="diagnostics hidden"><summary>Gateway diagnostics</summary><div class="details"><span>Gateway uptime: <b id="gatewayUptime">—</b></span><span>Last reset reason: <b id="resetReason">—</b></span><span>Free internal heap: <b id="freeHeap">—</b></span><span>Largest free block: <b id="largestBlock">—</b></span><span>Mesh transmissions: <b id="meshTx">—</b></span><span>Mesh send errors: <b id="meshTxErrors">—</b></span><span>Mesh responses / timeouts: <b id="meshStats">—</b></span><span>Last Mesh RSSI: <b id="meshRssi">—</b></span></div>
 <div class="maintenance-section"><h3>Command trace</h3>
 <p class="notice">Passive capture for all devices, up to 3 minutes. Keep this page open. No additional Mesh requests are sent. The browser stores the recording; the gateway uses a small fixed buffer.</p>
 <p class="notice">The trace contains Mesh element addresses and command/state data, but no keys, passwords, device names or account details.</p>
-<div class="actions"><button id="traceStart" class="primary">START COMMAND TRACE</button><button id="traceDownload" disabled>STOP AND DOWNLOAD TRACE</button></div>
+<div class="actions"><button id="traceStart" class="primary">START COMMAND TRACE</button><button id="traceDownload" disabled="">STOP AND DOWNLOAD TRACE</button></div>
 <p id="traceStatus" class="notice">Ready to collect</p></div>
-</details><div class="actions"><button id="refreshDevices">REFRESH DEVICES</button><button id="disable">DISABLE MESH</button><button id="enable" class="primary">ENABLE MESH</button><button id="remove" class="danger">REMOVE CONFIGURATION</button></div></section>
-<details id="networkImport" class="panel network-import"><summary id="networkImportSummary">Set up a Mesh network</summary>
+</details><div class="actions"><button id="disable">DISABLE MESH</button><button id="enable" class="primary">ENABLE MESH</button><button id="remove" class="danger">REMOVE CONFIGURATION</button></div></section><details id="networkImport" class="panel network-import"><summary id="networkImportSummary">Set up a Mesh network</summary>
 <p id="importMeshHelp" class="notice hidden">Disable Mesh before changing or reimporting the network.</p>
+<section class="notice"><b>Disabling Mesh keeps the saved configuration and allows it to be enabled again later.</b> <b>Credentials are never saved.</b> They remain in this browser form only for the two HTTPS requests to Steinel Cloud. This page uses local HTTP, so perform setup and updates only on a trusted LAN.</section>
+<div id="sourcePicker">
+<p>Choose an import method</p>
+<button aria-pressed="true">Steinel Cloud</button> <button aria-pressed="false">Local file</button>
+</div>
 <section id="setup" class="maintenance-section"><h2>1. Steinel Cloud account</h2><div class="grid"><div class="field"><label>Email</label><input id="email" type="email" autocomplete="username"></div><div class="field"><label>Password</label><input id="password" type="password" autocomplete="current-password"></div></div><div class="actions"><button id="discover" class="primary">DOWNLOAD NETWORK LIST</button></div></section>
 <section id="installPanel" class="maintenance-section hidden"><h2>2. Select and install</h2><div class="grid"><div class="field wide"><label>Steinel network</label><select id="network"></select></div><div class="field"><label>Initial device address (optional)</label><input id="node" placeholder="Automatic, e.g. 0002" maxlength="6"></div><div class="field"><label>Known IV Index (optional)</label><input id="iv" type="number" min="0" max="4294967295" value="0"></div></div><div class="actions"><button id="install" class="primary">INSTALL ON GATEWAY</button></div></section>
 <section id="localBackup" class="maintenance-section">
@@ -96,13 +293,52 @@ input[type="checkbox"]{accent-color:var(--accent)}
 <label for="backupFile">Steinel network backup (.json)</label><input id="backupFile" type="file" accept=".json,application/json">
 <div class="actions"><button id="importBackup">IMPORT BACKUP</button></div>
 </section>
-</details>
-<section id="systemPanel" class="panel"><h2>Gateway administration</h2><h3>Firmware update</h3><div class="details"><span>Installed gateway version: <b id="gatewayVersion">—</b></span><span>Latest available version: <b id="latestGatewayVersion">Not checked</b></span></div><progress id="otaProgress" class="hidden" max="100" value="0"></progress><div id="otaStatus" class="ota-status" style="margin-top:12px">Check GitHub Releases for a newer verified firmware image.</div><div class="actions"><button id="checkUpdate">CHECK FOR UPDATES</button><button id="installAvailableUpdate" class="primary hidden">DOWNLOAD AND INSTALL</button></div><details style="margin-top:14px"><summary class="ota-status" style="cursor:pointer">Manual firmware file</summary><div class="field" style="margin-top:12px"><label>ESPHome OTA firmware file (.bin)</label><input id="firmware" type="file" accept=".bin,application/octet-stream"></div><div class="actions"><button id="otaUpdate">INSTALL SELECTED FILE</button></div></details>
-<div class="maintenance-section"><h3>Administrator access</h3><div id="passwordInfo" class="ota-status">The same password protects this page and firmware updates. Username: <b>admin</b>.</div><div class="grid" style="margin-top:12px"><div class="field"><label for="newPassword">New password</label><input id="newPassword" type="password" minlength="8" maxlength="63" autocomplete="new-password"></div><div class="field"><label for="passwordConfirmation">Repeat new password</label><input id="passwordConfirmation" type="password" minlength="8" maxlength="63" autocomplete="new-password"></div></div><div class="actions"><button id="changePassword" class="primary">CHANGE PASSWORD</button></div></div>
-<div class="maintenance-section"><h3>Wi-Fi network</h3><div id="wifiInfo" class="ota-status">Enter new Wi-Fi credentials. The gateway restarts after saving.</div><div class="grid" style="margin-top:12px"><div class="field"><label for="wifiSsid">Network name (SSID)</label><input id="wifiSsid" type="text" maxlength="32"></div><div class="field"><label for="wifiPassword">Wi-Fi password</label><input id="wifiPassword" type="password" minlength="8" maxlength="63" placeholder="********" autocomplete="new-password"></div></div><div class="actions"><button id="saveWifi" class="primary">SAVE WI-FI AND RESTART</button></div></div>
-<div class="maintenance-section"><h3>Factory reset</h3><div class="ota-status">Erase Wi-Fi, administrator credentials and all Bluetooth Mesh settings. The installed firmware version will not change.</div><div class="actions"><button id="factoryReset" class="danger-fill">FACTORY RESET GATEWAY</button></div></div></section>
-<section class="panel notice"><b>Disabling Mesh keeps the saved configuration and allows it to be enabled again later.</b> <b>Credentials are never saved.</b> They remain in this browser form only for the two HTTPS requests to Steinel Cloud. This page uses local HTTP, so perform setup and updates only on a trusted LAN.</section>
+</details></div>
+<div data-view="groupPanel scenePanel diagnosis"><details class="panel hidden" id="garage">
+<summary>Groups &amp; scenes</summary>
+<button id="garageScan">Scan devices</button>
+<p id="garageResult" role="status"></p>
+<dialog id="meshProgress"><p id="meshProgressText"></p><progress></progress></dialog>
+<details id="groupPanel" open=""><summary>Groups</summary>
+<div class="grid">
+<label>Group<select id="garageIndex"></select></label>
+<label>Name<input id="groupName" maxlength="32"></label>
+<label>Mesh group<input id="garageAddress" placeholder="C000–FEFF" maxlength="6"></label></div>
+<div id="groupMembers"></div></details>
+<details id="scenePanel"><summary>Scenes</summary>
+<div id="sceneList"></div>
+<details id="createScene"><summary>New scene</summary>
+<p>Set the lights under Devices, then scan before storing. Manufacturers decide what is stored. Proprietary contents cannot be fully read or backed up.</p>
+<div id="sceneMembers"></div>
+<div class="grid"><label>Name<input id="sceneName" maxlength="32"></label>
+<label>Scene number<input id="sceneNumber" type="number" min="4" max="65535"></label></div>
+<button id="sceneStore">Store scene</button>
+</details></details>
+
+
+<details id="diagnosis"><summary>Diagnostics</summary>
+<div id="garageChanges"></div>
+<div style="overflow:auto"><table id="garageTable" style="width:100%;text-align:left"></table></div>
+<p>Scene contents are vendor-specific. A subscription alone cannot prove that the lamp reacts to motion.</p>
+</details></details></div>
+<div data-view="schedules"><details class="panel" id="schedules"><summary>Schedules</summary><div id="week"></div></details></div>
+<div data-view="backupPanel"><details class="panel" id="backupPanel"><summary>Gateway backup</summary>
+<p>Merge local records and device selection. Imported schedules stay disabled. Selection changes restart the gateway.</p>
+<button id="archiveSave">Export JSON</button>
+<label>Restore<input id="archiveOpen" type="file" accept=".json"></label><p role="status" id="archiveStatus"></p></details></div>
+<div data-view="diagnosis"><details class="panel hidden" id="dashboard"><summary>Dashboard</summary>
+<div id="overview"></div></details></div>
+<div data-view="system"><div id="tabs" role="group" aria-label="Gateway administration"><button data-tab="0">Firmware update</button><button data-tab="1">Administrator access</button><button data-tab="2">Wi-Fi network</button><button data-tab="3">Factory reset</button></div>
+<section id="systemPanel" class="panel"><h3>Firmware update</h3><div class="details"><span>Installed gateway version: <b id="gatewayVersion">—</b></span><span>Latest available version: <b id="latestGatewayVersion">Not checked</b></span></div><progress id="otaProgress" class="hidden" max="100" value="0"></progress><div id="otaStatus" class="ota-status">Check GitHub Releases for a newer verified firmware image.</div><div class="actions"><button id="checkUpdate">CHECK FOR UPDATES</button><button id="installAvailableUpdate" class="primary hidden">DOWNLOAD AND INSTALL</button></div><details><summary>Manual firmware file</summary><div class="field"><label>ESPHome OTA firmware file (.bin)</label><input id="firmware" type="file" accept=".bin,application/octet-stream"></div><div class="actions"><button id="otaUpdate">INSTALL SELECTED FILE</button></div></details>
+
+
+</section>
+<div class="maintenance-section"><h3>Administrator access</h3><div id="passwordInfo" class="ota-status">The same password protects this page and firmware updates. Username: <b>admin</b>.</div><div class="grid"><div class="field"><label for="newPassword">New password</label><input id="newPassword" type="password" minlength="8" maxlength="63" autocomplete="new-password"></div><div class="field"><label for="passwordConfirmation">Repeat new password</label><input id="passwordConfirmation" type="password" minlength="8" maxlength="63" autocomplete="new-password"></div></div><div class="actions"><button id="changePassword" class="primary">CHANGE PASSWORD</button></div></div>
+<div class="maintenance-section"><h3>Wi-Fi network</h3><div id="wifiInfo" class="ota-status">Enter new Wi-Fi credentials. The gateway restarts after saving.</div><div class="grid"><div class="field"><label for="wifiSsid">Network name (SSID)</label><input id="wifiSsid" type="text" maxlength="32"></div><div class="field"><label for="wifiPassword">Wi-Fi password</label><input id="wifiPassword" type="password" minlength="8" maxlength="63" placeholder="********" autocomplete="new-password"></div></div><div class="actions"><button id="saveWifi" class="primary">SAVE WI-FI AND RESTART</button></div></div>
+<div class="maintenance-section"><h3>Factory reset</h3><div class="ota-status">Erase Wi-Fi, administrator credentials and all Bluetooth Mesh settings. The installed firmware version will not change.</div><div class="actions"><button id="factoryReset" class="danger-fill">FACTORY RESET GATEWAY</button></div></div></div>
+<div id="next" class="panel" hidden><span></span> <a class="button" href="#mesh">Mesh network</a></div>
 </main>
+<!-- STEINEL_I18N -->
 <script>
 const PAGE_REVISION='__STEINEL_PAGE_REVISION__';
 const q=s=>document.querySelector(s),message=q('#message'),dot=q('#dot'),state=q('#state'),discover=q('#discover'),install=q('#install'),enable=q('#enable'),disable=q('#disable'),remove=q('#remove'),select=q('#network'),firmware=q('#firmware'),otaUpdate=q('#otaUpdate'),otaProgress=q('#otaProgress'),otaStatus=q('#otaStatus'),checkUpdate=q('#checkUpdate'),installAvailableUpdate=q('#installAvailableUpdate'),gatewayVersion=q('#gatewayVersion'),latestGatewayVersion=q('#latestGatewayVersion'),newPassword=q('#newPassword'),passwordConfirmation=q('#passwordConfirmation'),changePassword=q('#changePassword'),passwordInfo=q('#passwordInfo'),wifiSsid=q('#wifiSsid'),wifiPassword=q('#wifiPassword'),wifiInfo=q('#wifiInfo'),saveWifi=q('#saveWifi'),factoryReset=q('#factoryReset');let lastNetworks='',otaBusy=false,otaTransferred=false,wifiSsidEdited=false,lastStatus=null,availableRelease=null;
@@ -162,20 +398,28 @@ async function readStatus(){
       disable.classList.toggle('hidden',!j.enabled)
     }
     lastStatus=j;
+    syncShell(j);
     q('#refreshDevices').disabled=!j.enabled||!j.mesh_ready||j.busy;
     const serialized=JSON.stringify(j.networks||[]);
     if(serialized!==lastNetworks){lastNetworks=serialized;select.replaceChildren(...j.networks.map(n=>new Option(`${n.name} · ${n.nodes} device${n.nodes===1?'':'s'} · ${n.last_update}`,n.id)))}
     q('#installPanel').classList.toggle('hidden',j.enabled||!j.networks.length);
     await pollDevices(j);
     [discover,install,enable,disable,remove,factoryReset].forEach(b=>b.disabled=j.busy)
-  }catch(e){message.textContent=e.message;state.textContent='Connection to gateway unavailable';dot.className='dot bad'}
+  }catch(e){message.textContent=e.message;state.textContent='Connection to gateway unavailable';document.body.classList.add('error');dot.className='dot bad'}
 }
 discover.onclick=async()=>{try{discover.disabled=true;await post('/steinel/discover',values());poll()}catch(e){message.textContent=e.message;dot.className='dot bad';discover.disabled=false}};
 install.onclick=async()=>{try{const p=values();p.set('network_id',select.value);p.set('node_address',q('#node').value.trim());p.set('iv_index',q('#iv').value||'0');install.disabled=true;await post('/steinel/install',p);poll()}catch(e){message.textContent=e.message;dot.className='dot bad';install.disabled=false}};
 enable.onclick=async()=>{if(!confirm('Enable Mesh and reboot the gateway into Bluetooth Mesh mode?'))return;try{await post('/steinel/enable',new URLSearchParams);poll()}catch(e){message.textContent=e.message;dot.className='dot bad'}};
 disable.onclick=async()=>{if(!confirm('Disable Mesh, preserve its configuration and reboot the gateway into setup mode?'))return;try{await post('/steinel/disable',new URLSearchParams);poll()}catch(e){message.textContent=e.message;dot.className='dot bad'}};
 remove.onclick=async()=>{if(!confirm('Remove the saved Mesh network configuration?'))return;try{await post('/steinel/remove',new URLSearchParams);poll()}catch(e){message.textContent=e.message;dot.className='dot bad'}};
-q('#refreshDevices').onclick=async()=>{try{await post('/steinel/refresh',new URLSearchParams);poll()}catch(e){message.textContent=e.message}};
+q('#refreshDevices').onclick=async()=>{
+  const refresh=q('#refreshDevices');
+  refresh.disabled=true;
+  refresh.setAttribute('aria-busy','true');
+  try{await post('/steinel/refresh',new URLSearchParams);await poll()}
+  catch(e){message.textContent=e.message;refresh.disabled=false}
+  finally{refresh.removeAttribute('aria-busy')}
+};
 changePassword.onclick=async()=>{const password=newPassword.value,confirmation=passwordConfirmation.value;if(password.length<8||password.length>63){passwordInfo.textContent='Use 8-63 printable characters without spaces.';return}if(password!==confirmation){passwordInfo.textContent='The passwords do not match.';return}try{changePassword.disabled=true;const p=new URLSearchParams;p.set('password',password);p.set('confirmation',confirmation);const result=await post('/steinel/password',p);newPassword.value='';passwordConfirmation.value='';passwordInfo.textContent=result.message;message.textContent=result.message;setTimeout(()=>location.reload(),7000)}catch(e){passwordInfo.textContent=e.message;changePassword.disabled=false}};
 wifiSsid.oninput=()=>wifiSsidEdited=true;wifiPassword.onfocus=()=>wifiPassword.placeholder='';wifiPassword.onblur=()=>{if(!wifiPassword.value)wifiPassword.placeholder='********'};
 saveWifi.onclick=async()=>{const ssid=wifiSsid.value,password=wifiPassword.value,ssidBytes=new TextEncoder().encode(ssid).length;if(ssidBytes<1||ssidBytes>32){wifiInfo.textContent='The SSID must contain 1-32 bytes.';return}if(password.length<8||password.length>63||!/^[\x20-\x7E]+$/.test(password)){wifiInfo.textContent='Use a Wi-Fi password containing 8-63 printable characters.';return}if(!confirm(`Save the Wi-Fi network "${ssid}" and restart the gateway?`))return;try{saveWifi.disabled=true;wifiSsid.disabled=true;wifiPassword.disabled=true;const p=new URLSearchParams;p.set('ssid',ssid);p.set('password',password);const result=await post('/steinel/wifi',p);wifiPassword.value='';wifiInfo.textContent='Settings saved. The gateway is joining the new network.';message.textContent=result.message;dot.className='dot'}catch(e){wifiPassword.value='';wifiInfo.textContent=e.message;saveWifi.disabled=false;wifiSsid.disabled=false;wifiPassword.disabled=false}};
@@ -207,14 +451,202 @@ function tick(parent,label,checked){
   const row=item(parent,'label'),box=item(row,'input');
   box.type='checkbox';box.checked=checked;row.append(editorText(label));return box;
 }
-for(const [id,title] of Object.entries({devicesPanel:'Devices',groupPanel:'Groups',scenePanel:'Scenes',schedules:'Schedules',diagnosis:'Diagnostics',backupPanel:'Gateway backup',systemPanel:'System'})){
-  editorButton(q('#shortcuts'),title,()=>{
-    const el=q('#'+id);
-    if(el.parentElement===garage)garage.open=true;
-    if(el.tagName==='DETAILS')el.open=true;
-    el.scrollIntoView?.({block:'start'});
-  });
+const links=[...document.querySelectorAll('#shortcuts a')];
+let view='',selectionMode=false,kind=0;
+function menu(open){
+  document.body.classList.toggle('menuOpen',open);
+  q('#menu').setAttribute('aria-expanded',open);
+  if(open)q('#shortcuts a').focus();
 }
+q('#menu').onclick=()=>menu(true);
+q('#shade').onclick=()=>menu(false);
+q('#shortcuts').onclick=()=>menu(false);
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('menuOpen')){menu(false);q('#menu').focus()}});
+function systemTab(index){
+  document.querySelectorAll('#tabs button').forEach((b,i)=>{
+    b.setAttribute('aria-pressed',i===index);
+    b.onclick=()=>systemTab(i);
+  });
+  document.querySelectorAll('[data-view=system]>:not(#tabs)').forEach((el,i)=>el.hidden=i!==index);
+}
+systemTab(0);
+const sources=document.querySelectorAll('#sourcePicker button');
+function chooseSource(local){
+  sources.forEach((b,i)=>b.setAttribute('aria-pressed',!!i===local));
+  q('#setup').hidden=local;
+  q('#installPanel').hidden=local;
+  q('#localBackup').hidden=!local;
+}
+sources[0].onclick=()=>chooseSource(false);
+sources[1].onclick=()=>chooseSource(true);
+chooseSource(false);
+function navigate(){
+  const target=links.find(a=>a.hash===location.hash)||links[lastStatus&&!lastStatus.configured?4:0];
+  const next=target.hash.slice(1);
+  if(next!==view){
+    view=next;
+    for(const a of links)if(a===target)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
+    for(const page of document.querySelectorAll('[data-view]'))page.hidden=!page.dataset.view.split(' ').includes(view);
+    q('h1').textContent=target.querySelector('span').textContent;
+    q('h1').focus({preventScroll:true});
+    document.documentElement.scrollTop=0;
+    for(const d of document.querySelectorAll('dialog.deviceSheet[open]'))d.close();
+  }
+  const ready=!!lastStatus?.configured;
+  q('#feedback').classList.toggle('show',view==='mesh');
+  const needsMesh=['groupPanel','scenePanel','diagnosis','schedules'].includes(view);
+  const usable=ready&&garageNodes.length>0;
+  q('#schedules').hidden=!usable;
+  const noSelection=ready&&deviceControls.length>0&&!garageNodes.length;
+  const needsSetup=!lastStatus?.enabled||!deviceControls.length||noSelection;
+  q('#next').hidden=!((needsMesh&&!usable)||(view==='devices'&&needsSetup&&!selectionMode)||(view==='mesh'&&noSelection));
+  q('#next span').textContent=!ready||!deviceControls.length?'Set up a Mesh network':noSelection?'No devices selected':!lastStatus.enabled?'Enable Mesh':'Select devices';
+  const jump=q('#next a');
+  jump.href=ready&&deviceControls.length&&(noSelection||lastStatus.enabled)?'#devices':'#mesh';
+  jump.textContent=jump.href.endsWith('#devices')?'Devices':'Mesh network';
+  jump.onclick=()=>{if(jump.hash==='#devices')chooseDevices(true)};
+  const editor=usable&&['groupPanel','scenePanel','diagnosis'].includes(view);
+  garage.open=editor;
+  for(const id of ['groupPanel','scenePanel','diagnosis']){
+    const el=q('#'+id);el.hidden=id!==view;el.open=editor&&id===view;
+  }
+  q('#schedules').open=view==='schedules'&&usable;
+  q('#dashboard').open=view==='diagnosis'&&usable;
+  q('#backupPanel').open=view==='backupPanel';
+}
+window.addEventListener('hashchange',navigate);
+q('#language').addEventListener('change',()=>setTimeout(()=>{
+  for(const card of deviceControls)card.tile.paint();
+},0));
+function syncShell(j){
+  document.body.classList.remove('error');
+  q('#demoTag').hidden=!j.demo;
+  q('#secure').hidden=!j.factory_password;
+  q('#secure').onclick=()=>systemTab(1);
+  q('#sourcePicker').hidden=!!j.enabled;
+  q('#homeTitle').textContent=j.network||'—';
+  q('#ssid').textContent=j.connected_ssid||'—';
+  q('#buildTag').textContent='Firmware '+(j.gateway_version||'—');
+  q('.online').classList.toggle('ready',!!j.mesh_ready);
+  q('#manage').disabled=!j.configured;
+  q('#manage').title=editorText(selectionMode?'Cancel':'Select devices');
+  q('#refreshDevices').title=editorText('Refresh');
+  q('#feedback').classList.toggle('attention',!!(j.busy||!j.mesh_ready));
+}
+new MutationObserver(()=>{
+  q('#feedback').classList.toggle('changed',message.textContent!==editorText(lastStatus?.message||'')&&message.textContent!==lastStatus?.message);
+}).observe(message,{subtree:true,characterData:true,childList:true});
+function chooseDevices(on){
+  selectionMode=on;
+  q('#devicesPanel').classList.toggle('selecting',on);
+  q('#manage').setAttribute('aria-pressed',on);
+  q('#manage').dataset.label=on?"Cancel":"Select devices";
+  q('#manage span').textContent=on?'Cancel':'Select devices';
+  q('#manage').title=editorText(q('#manage span').textContent);
+  if(!on){
+    pendingSelections.clear();
+    for(const c of deviceControls)c.tile.reset();
+  }
+  kind=0;q('#find').value='';filterDevices();navigate();
+}
+q('#manage').onclick=()=>chooseDevices(!selectionMode);
+function filterDevices(){
+  const term=q('#find').value.trim().toLowerCase();
+  let count=0;
+  for(const c of deviceControls)if(c.tile.filter(term,kind))count++;
+  q('#noMatch').hidden=!!count||!deviceControls.length;
+  for(const b of document.querySelectorAll('#filters button'))b.setAttribute('aria-pressed',+b.dataset.kind===kind);
+}
+for(const b of document.querySelectorAll('#filters button'))b.onclick=()=>{kind=+b.dataset.kind;filterDevices()};
+q('#find').oninput=filterDevices;
+function showReport(){
+  for(const el of document.querySelectorAll('.deviceSheet[open]'))el.close();
+}
+const lineIcon=d=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+d+'"/></svg>';
+function createTile(card,node,label,reading,details,controlsDetails,controls){
+  const name=node.name||node.model||meshAddress(node.address);
+  const sensor=!!(node.functions&96);
+  const lamp=!!(node.functions&2)||!!(node.functions&1)&&!(node.functions&128)&&!/^IS[ -]/i.test(node.model||name);
+  const checkbox=label.querySelector('input');
+  label.className='check';
+  const top=item(card,'div');top.className='tileTop';
+  const badge=item(top,'span');badge.className='badge';
+  badge.innerHTML=lineIcon(lamp?'M9 17c0-3-4-4-4-9a7 7 0 1 1 14 0c0 5-4 6-4 9zM10 20h4m-3 3h2':'M8 8a6 6 0 0 0 0 8M16 8a6 6 0 0 1 0 8M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0');
+  const open=item(top,'button');open.className='tileName';open.setAttribute('aria-haspopup','dialog');
+  item(open,'strong',name).setAttribute('data-i18n-ignore','');
+  const status=item(open,'span');
+  const fieldFor=command=>controls.find(c=>c.command===command)?.field;
+  const output=fieldFor('output'),brightness=fieldFor('brightness');
+  const send=(field,value)=>{
+    if(document.body.classList.contains('error')||field.disabled||field.hasAttribute('aria-busy'))return;
+    field.value=value;field.dispatchEvent(new Event('change'));
+    paint();
+  };
+  let power,slider,value,metric;
+  if(output){
+    power=item(top,'button');power.className='switch';power.setAttribute('role','switch');
+    power.onclick=()=>send(output,current.output?0:1);
+  }
+  const foot=item(card,'div');foot.className='tileFoot';
+  if(brightness){
+    foot.innerHTML=lineIcon('M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2');
+    slider=item(foot,'input');slider.type='range';slider.min=0;slider.max=100;
+    value=item(foot,'b');
+    slider.oninput=()=>{slider.dataset.drag='1';draw(slider.value)};
+    slider.onchange=()=>{delete slider.dataset.drag;send(brightness,slider.value)};
+    slider.onblur=()=>{delete slider.dataset.drag;paint()};
+  }else metric=item(foot,'span');
+  const more=item(foot,'button');more.className='more';more.innerHTML=lineIcon('M9 5l7 7-7 7');
+  const sheet=item(card,'dialog');sheet.className='deviceSheet';sheet.setAttribute('aria-label',name);
+  const bar=item(sheet,'div');bar.className='sheetTitle';item(bar,'h2',name).setAttribute('data-i18n-ignore','');
+  const close=item(bar,'button');close.innerHTML=lineIcon('M6 6l12 12M6 18 18 6');
+  close.onclick=()=>sheet.close();
+  sheet.append(reading,details);
+  if(controls.length)sheet.append(controlsDetails);
+  open.onclick=more.onclick=()=>{controlsDetails.open=true;sheet.showModal()};
+  let current=node;
+
+  function draw(n){
+    slider.style.setProperty('--level',(n||0)+'%');value.textContent=n===''?'—':n+'%';
+  }
+  function paint(){
+    const n=current,online=n.selected&&n.available;
+    card.classList.toggle('lit',!!(online&&n.output===1&&lamp));
+    card.classList.toggle('offline',!online);
+    status.textContent=!n.selected?'Not selected':!n.available?'Waiting / unavailable':n.output===1&&lamp?'On':lamp&&n.output===0?'Off':'Online';
+    more.setAttribute('aria-label',editorText('Device details')+' · '+name);
+    close.setAttribute('aria-label',editorText('Close'));
+    if(power){
+      power.setAttribute('aria-checked',String(n.output===1));
+      power.setAttribute('aria-label',editorText('Output')+' · '+name);
+      power.disabled=output.disabled||!(n.output===0||n.output===1)||output.hasAttribute('aria-busy');
+    }
+    if(slider){
+      slider.setAttribute('aria-label',editorText('Brightness (%)')+' · '+name);
+      slider.disabled=brightness.disabled||brightness.hasAttribute('aria-busy');
+      if(!slider.dataset.drag){const v=brightness.dataset.confirmed||'';slider.value=v||0;draw(v)}
+    }else{
+      metric.textContent=(n.functions&32)&&n.lux>=0&&n.lux!==unknown24?Number((n.lux/100).toFixed(2))+' lx':meshAddress(n.address);
+    }
+    card.classList.toggle('pending',controls.some(c=>c.field.hasAttribute('aria-busy')));
+  }
+  return {
+    paint,update(n){current=n;paint()},
+    reset(){checkbox.checked=current.selected},
+    filter(term,k){
+      card.hidden=!(k===0||k===1&&lamp||k===2&&sensor)||![name,node.model,meshAddress(node.address)].join(' ').toLowerCase().includes(term);
+      return !card.hidden;
+    }
+  };
+}
+function renderCounts(nodes){
+  const selected=nodes.filter(n=>n.selected),live=selected.filter(n=>n.available);
+  q('#activeCount').textContent=live.length+' / '+selected.length;
+  q('#litCount').textContent=q('#devicesPanel').querySelectorAll('.lit').length;
+  q('#sensorCount').textContent=selected.filter(n=>n.functions&96).length;
+  filterDevices();navigate();
+}
+
 async function overview(){
   const box=q('#overview'),t=editorText;
   box.replaceChildren();
@@ -341,9 +773,19 @@ async function loadSchedules(){
       const days=weekdays.map((d,i)=>tick(grid,d,v[2]&(1<<i)));
       event.onchange=()=>{at.disabled=!!+event.value;offset.disabled=lat.disabled=lon.disabled=!+event.value;};
       dest.onchange=()=>{act.disabled=dest.value.startsWith('2/');if(act.disabled)act.value=4;else if(act.value==='4')act.value=1;act.options[4].disabled=!act.disabled;};
+      act.onchange=()=>b.parentElement.hidden=act.value!=='3';
+      const targetChanged=dest.onchange;
+      dest.onchange=()=>{targetChanged();act.onchange()};
+      const timeChanged=event.onchange;
+      event.onchange=()=>{
+        timeChanged();
+        for(const el of [offset,lat,lon,at])el.parentElement.hidden=el.disabled;
+      };
       event.onchange();dest.onchange();
       editorButton(form,'Save',()=>save(index,[name.value,+enabled.checked,days.reduce((a,d,i)=>a|(d.checked<<i),0),...dest.value.split('/').map(Number),
         +act.value,+event.value,at.valueAsNumber/60000,+b.value,+offset.value,Math.round(lat.value*1000),Math.round(lon.value*1000)]));
+      editorButton(form,'Cancel',()=>form.replaceChildren());
+      name.focus();
     }
     item(target,'p','Europe/Berlin · SNTP '+(synced?'✓':'?'));
     editorButton(target,'New schedule',()=>edit(free));
@@ -387,7 +829,7 @@ async function garageRequest(action,fields={},path='/api/groups',summary='',warn
       garageTimer=setTimeout(()=>garageRequest('',{},path,'',false,copy),1200);return;
     }
     dialog.close?.();
-    info.textContent=(data.failed?t('Verification failed. Check the readback and restore if needed.'):t('Preview'))+' '+results;
+    info.textContent=!data.failed&&!results?'':(data.failed?t('Verification failed. Check the readback and restore if needed.'):t('Preview'))+' '+results;
     changes.replaceChildren();table.replaceChildren();
     if(data.retry)editorButton(changes,'Retry missing readings',()=>garageRequest('retry',{revision}));
     const send=(a,p,description,warn=false,scene=false)=>garageRequest(a,{revision,...p},scene?'/api/scenes':'/api/groups',description,warn);
@@ -397,7 +839,7 @@ async function garageRequest(action,fields={},path='/api/groups',summary='',warn
     const taken=a=>groups.some(g=>g[1]===a);
     let free=0xc000;while(free<=0xfeff&&(known.has(free)||taken(free)))free++;
     const index=+garageIndex.value||0;
-    garageIndex.replaceChildren(...groups.map(([name],i)=>new Option((i?i+1:'Garage')+' · '+(name||'—'),i)));
+    garageIndex.replaceChildren(...groups.map(([name],i)=>new Option((i+1)+' · '+(name||'—'),i)));
     garageIndex.value=index;
     const groupBox=q('#groupMembers'),deviceBox=q('#sceneMembers'),scenes=q('#sceneList');
     const roleNames=['Motion sensor','Automatic control','Lighting','Scene receiver'];
@@ -436,17 +878,20 @@ async function garageRequest(action,fields={},path='/api/groups',summary='',warn
     }
     function drawGroup(){
       groupBox.replaceChildren();
+      const quick=item(groupBox,'div');
+      const edit=item(groupBox,'details');item(edit,'summary','Edit membership');
       const index=+garageIndex.value,[name,address,old]=groups[index];
       const input=q('#groupName');input.value=name;
       garageAddress.value=hexGroup(address||free);garageAddress.disabled=!!address;
+      edit.open=!address;
       const boxes=[],restores=[],missing=[];
-      if(!address&&name){item(groupBox,'p',t('Retired ID'));return;}
-      if(!address)for(const a of known)if(!taken(a))editorButton(groupBox,t('Adopt')+' '+hexGroup(a),()=>{
+      if(!address&&name){item(edit,'p',t('Retired ID'));return;}
+      if(!address)for(const a of known)if(!taken(a))editorButton(edit,t('Adopt')+' '+hexGroup(a),()=>{
         garageAddress.value=hexGroup(a);
         for(const [m,roles] of boxes)roles.forEach((box,k)=>box.checked=!box.disabled&&specs.some(([key,r])=>r===(1<<k)&&has(m,key,a)));
       });
       for(const m of members){
-        const section=item(groupBox,'fieldset');item(section,'legend',title(m));
+        const section=item(edit,'fieldset');item(section,'legend',title(m));
         const grid=item(section,'div');grid.className='grid';
         const roles=roleNames.map((label,k)=>{
           const box=tick(grid,label,parseInt(old[m.id],16)&(1<<k));
@@ -491,7 +936,7 @@ async function garageRequest(action,fields={},path='/api/groups',summary='',warn
 
       }
       const describe=roles=>members.map(m=>title(m)+' · '+roleNames.filter((_,k)=>parseInt(roles[m.id],16)&(1<<k)).map(t).join(', ')).join('\n');
-      editorButton(groupBox,'Save group',()=>{
+      editorButton(edit,'Save group',()=>{
         const roles=Array(16).fill('0'),value=Number(garageAddress.value.replace(/^(?!0x)/i,'0x'));
         for(const [m,list] of boxes)roles[m.id]=list.reduce((v,b,k)=>v|(b.checked<<k),0).toString(16);
         const adopt=!address&&known.has(value)?value:0;
@@ -500,23 +945,26 @@ async function garageRequest(action,fields={},path='/api/groups',summary='',warn
       });
       if(!address)return;
       const empty=groups.findIndex(([n,a])=>!a&&!n);
-      if(empty>=0&&free<=0xfeff)editorButton(groupBox,'Duplicate',()=>{
+      if(empty>=0&&free<=0xfeff)editorButton(edit,'Duplicate',()=>{
         const copy=prompt(t('Name'),name);
         if(copy)send('save',{index:empty,name:copy,roles:old,value:free},name+' → '+copy+' '+hexGroup(free)+'\n'+describe(old));
       });
-      if(missing.length)editorButton(groupBox,'Apply missing assignments',()=>batch(missing));
+      if(missing.length)editorButton(edit,'Apply missing assignments',()=>batch(missing));
       if(restores.length)controlFetch('/api/groups?recovery='+index,{cache:'no-store'}).then(({backups})=>{
         for(const [button,m,k] of restores)button.hidden=!(backups?.[members.indexOf(m)]&(1<<k));
       }).catch(()=>{for(const [button] of restores)button.hidden=false;});
-      editorButton(groupBox,'Remove from gateway',()=>send('forget',{index},name+' '+hexGroup(address)+' → —\n'+describe(old)));
+      editorButton(edit,'Remove from gateway',()=>send('forget',{index},name+' '+hexGroup(address)+' → —\n'+describe(old)));
       const lights=members.filter(m=>parseInt(old[m.id],16)&4);
       if(!lights.length)return;
       const states=lights.map(m=>title(m)+' · '+m.output+' / '+m.mode+' / '+m.brightness).join('\n');
-      item(groupBox,'p',t('Output')+' / LC / '+t('Brightness'));
-      ['Automatic','Always On','Always Off'].forEach((label,value)=>editorButton(groupBox,label,()=>send('mode',{index,value},t('All subscribers receive this command.')+' '+hexGroup(address)+'\n'+states+' → '+t(label))));
+      item(quick,'p',names(lights.reduce((n,m)=>n|bit(m),0)));
+      ['Automatic','Always On','Always Off'].forEach((label,value)=>editorButton(quick,label,()=>send('mode',{index,value},t('All subscribers receive this command.')+' '+hexGroup(address)+'\n'+states+' → '+t(label))));
       if(lights.every(m=>m.brightness>=0)){
-        const level=item(groupBox,'input');level.type='range';level.min=1;level.max=100;
-        editorButton(groupBox,'Brightness (%)',()=>send('dim',{index,value:Math.round(level.value*65535/100)},states+' → '+level.value+'%'));
+        const level=item(quick,'input');level.type='range';level.min=1;level.max=100;
+        const percent=item(quick,'output');
+        level.setAttribute('aria-label',t('Brightness (%)'));
+        level.oninput=()=>percent.textContent=level.value+'%';level.oninput();
+        editorButton(quick,'Brightness (%)',()=>send('dim',{index,value:Math.round(level.value*65535/100)},states+' → '+level.value+'%'));
       }
     }
     garageIndex.onchange=drawGroup;drawGroup();
@@ -542,7 +990,7 @@ async function garageRequest(action,fields={},path='/api/groups',summary='',warn
     };
     if(copy&&!data.failed&&members.filter(m=>copy.targets&bit(m)).every(m=>m.result===1&&m.current===copy.value)){
       selected.forEach((box,i)=>box.checked=!!(copy.targets&bit(members[i])));
-      suggest();sceneName.value=copy.name;sceneName.focus();
+      q('#createScene').open=true;suggest();sceneName.value=copy.name;sceneName.focus();
       info.textContent=t('Review the recalled state before storing the copy.');
     }
     const occupied=[...new Set(members.flatMap(m=>m.scenes||[]))].sort((a,b)=>a-b);
@@ -558,15 +1006,16 @@ async function garageRequest(action,fields={},path='/api/groups',summary='',warn
         const before=members.filter(m=>targets&bit(m)).map(m=>title(m)+' · #'+m.current+' · '+t('Output')+' '+m.output+' · '+t('Brightness')+' '+m.brightness).join('\n');
         send(a,{index,value,targets,...extra},label+'\n'+before+' → '+after,false,true);
       };
-      editorButton(section,'Rename',()=>{
+      const advanced=item(section,'details');item(advanced,'summary','Edit');
+      editorButton(advanced,'Rename',()=>{
         if(id<0&&unused(16)>31){info.textContent=t('No free slot');return;}
         const next=prompt(t('Name'),name);
         if(next)cmd('rename',targets,{name:next},next);
       });
-      if(id>=0&&!owned)editorButton(section,'Remove from gateway',()=>cmd('discard',targets,{},'—'));
-      if(id>=0)editorButton(section,'Recall',()=>cmd('recall',targets,{},'#'+value));
-      if(id>=0)editorButton(section,'Edit targets',()=>cmd('targets',mask(),{},names(mask())));
-      editorButton(section,'Duplicate',()=>{
+      if(id>=0&&!owned)editorButton(advanced,'Remove from gateway',()=>cmd('discard',targets,{},'—'));
+      if(id>=0)section.insertBefore(editorButton(section,'Recall',()=>cmd('recall',targets,{},'#'+value)),advanced);
+      if(id>=0)editorButton(advanced,'Edit targets',()=>cmd('targets',mask(),{},names(mask())));
+      editorButton(advanced,'Duplicate',()=>{
         if(unused(0)>=16){info.textContent=t('No free slot');return;}
         const next=prompt(t('Name'),name);
         if(next)garageRequest('recall',{revision,index,value,targets},'/api/scenes',
@@ -574,7 +1023,7 @@ async function garageRequest(action,fields={},path='/api/groups',summary='',warn
           false,{name:next,value,targets});
       });
       for(const m of members)if(targets&bit(m)){
-        const row=item(section,'div'),own=owned&bit(m),present=m.scenes?.includes(value);
+        const row=item(advanced,'div'),own=owned&bit(m),present=m.scenes?.includes(value);
         item(row,'span',title(m)+' · '+t(own?'Owned':'Protected')+' ');
         if(present)editorButton(row,'Recall',()=>cmd('recall',bit(m),{},'#'+value));
         if(own&&present&&m.setup===1)for(const [a,text] of [['overwrite','Overwrite'],['delete','Delete']])
@@ -651,6 +1100,7 @@ function finishControlChange(key,pending,error){
     if(!controlEditing(control.field))control.field.value=control.field.dataset.confirmed||'';
     control.field.disabled=control.field.dataset.allowed!=='true';
     control.field.removeAttribute('aria-busy');
+    card.tile.paint();
   }
   if(!pendingControlChanges.size&&!serverControlsPending){clearTimeout(controlPollTimer);controlPollTimer=0}
   if(error){message.textContent=error;dot.className='dot bad'}
@@ -758,7 +1208,7 @@ async function watchDeviceReport(){
   if(reportRunning&&id===reportSession)reportTimer=setTimeout(watchDeviceReport,1500);
 }
 async function openDeviceReport(node){
-  if(reportRunning||reportStarting){q('#deviceReportPanel').scrollIntoView?.({behavior:'smooth'});return}
+  if(reportRunning||reportStarting){showReport();q('#deviceReportPanel').scrollIntoView?.({behavior:'smooth'});return}
   if(reportReadPromise)await reportReadPromise;
   if(reportTarget!==node.address){
     if(deviceReport&&!confirm('Discard the collected report and select another device?'))return;
@@ -768,7 +1218,7 @@ async function openDeviceReport(node){
   }
   reportTarget=node.address;
   q('#reportDevice').textContent=`${node.name||node.model||'Steinel device'} · ${meshAddress(node.address)}`;
-  q('#deviceReportPanel').classList.remove('hidden');q('#deviceReportPanel').scrollIntoView?.({behavior:'smooth'});
+  showReport();q('#deviceReportPanel').classList.remove('hidden');q('#deviceReportPanel').scrollIntoView?.({behavior:'smooth'});
 }
 q('#reportStart').onclick=async()=>{
   if(reportRunning||reportStarting||reportTarget===null)return;
@@ -1008,10 +1458,10 @@ async function readDevices(status){
             pending.accepted=true;pending.minRead=deviceReadSequence+1;message.textContent=result.message;scheduleControlPoll();
           }catch(error){finishControlChange(key,pending,error.message)}
         };
-        row.append(caption,field);controlsGrid.append(row);controls.push({command,field,scale});
+        field.id=command+'-'+node.address;caption.htmlFor=field.id;row.append(caption,field);controlsGrid.append(row);controls.push({command,field,scale});
       }
       if(controls.length)card.append(controlsDetails);
-      (isSteinel(node)?deviceList:q('#unrecognizedDeviceList')).append(card);deviceControls.push({address:node.address,reading,details,fields,controls,controlsDetails,sensors,reportButton});
+      (isSteinel(node)?deviceList:q('#unrecognizedDeviceList')).append(card);deviceControls.push({tile:createTile(card,node,label,reading,details,controlsDetails,controls),address:node.address,reading,details,fields,controls,controlsDetails,sensors,reportButton});
     }
   }
   for(const card of deviceControls){
@@ -1051,7 +1501,9 @@ async function readDevices(status){
       else if(serverPending&&node.pending_values?.[index]>=0){if(!controlEditing(field))field.value=String(Math.round(node.pending_values[index]/scale));field.setAttribute('aria-busy','true')}
       else{field.removeAttribute('aria-busy');if(!controlEditing(field)&&(settled||document.activeElement!==field))field.value=confirmed}
     }
+    card.tile.update(node);
   }
+  renderCounts(nodes);
   for(const [key,pending] of pendingControlChanges){
     const node=nodes.find(n=>n.address===pending.address),card=deviceControls.find(c=>c.address===pending.address);
     if(!node?.selected||!card?.controls.some(c=>c.command===pending.command))
@@ -1070,5 +1522,6 @@ q('#importBackup').onclick=async()=>{
 };
 enable.textContent='ENABLE MESH';disable.textContent='DISABLE MESH';install.textContent='IMPORT NETWORK';
 q('#node').closest('.field').classList.add('hidden');
+navigate();
 poll().then(checkForUpdates);setInterval(poll,10000);
 </script></body></html>

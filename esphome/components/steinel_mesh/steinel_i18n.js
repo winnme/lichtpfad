@@ -1,6 +1,30 @@
 (() => {
   const languages = ['en', 'pl', 'de', 'fr'];
   const entries = {
+    'on': ['włączone','ein','allumé'],
+    'off': ['wyłączone','aus','éteint'],
+    "Workspace": ["Sterowanie", "Steuerung", "Commandes"],
+    "All": ["Wszystkie", "Alle", "Tous"],
+    "Lights": ["Lampy", "Leuchten", "Luminaires"],
+    "Lights on": ["Włączone lampy", "Leuchten an", "Allumés"],
+    "Find devices": ["Szukaj urządzeń", "Geräte suchen", "Rechercher"],
+    "Select devices": ["Wybierz urządzenia", "Geräte auswählen", "Sélectionner"],
+    "No matching devices": ["Brak wyników", "Keine passenden Geräte", "Aucun appareil trouvé"],
+    "Enable Mesh": ["Włącz Mesh", "Mesh aktivieren", "Activer Mesh"],
+    "Close": ["Zamknij", "Schließen", "Fermer"],
+    "Cancel": ["Anuluj", "Abbrechen", "Annuler"],
+    "Backup": ["Kopia", "Sicherung", "Sauvegarde"],
+    "Connection": ["Połączenie", "Verbindung", "Connexion"],
+    "Choose an import method": ["Wybierz metodę importu", "Importmethode wählen", "Choisir une méthode"],
+    "Local file": ["Plik lokalny", "Lokale Datei", "Fichier local"],
+    "New scene": ["Nowa scena", "Neue Szene", "Nouvelle scène"],
+    "Edit membership": ["Edytuj członków", "Mitglieder bearbeiten", "Modifier les membres"],
+    "Control devices": ["Steruj urządzeniami", "Geräte steuern", "Contrôler les appareils"],
+    "No devices selected": ["Nie wybrano urządzeń", "Keine Geräte ausgewählt", "Aucun appareil sélectionné"],
+    "Save changes": ["Zapisz zmiany", "Änderungen speichern", "Enregistrer"],
+    "Demo": ["Demo", "Demo", "Démo"],
+    "Read-only in this demo": ["Tylko do odczytu w wersji demo", "In der Demo schreibgeschützt", "Lecture seule en démo"],
+
     'Missing firmware target.': ['Brak informacji o płytce.', 'Angabe zum Zielboard fehlt.', 'Carte cible inconnue.'],
     "Review the recalled state before storing the copy.": ["Sprawdź przywołany stan przed zapisaniem kopii.", "Vor dem Speichern der Kopie den abgerufenen Zustand prüfen.", "Vérifiez l’état rappelé avant d’enregistrer la copie."],
 
@@ -48,7 +72,7 @@
     'Scene register full': ['Rejestr scen jest pełny','Szenenregister voll','Registre de scènes plein'],
     'All subscribers receive this command.': ['Polecenie otrzymają wszyscy subskrybenci.','Alle Abonnenten erhalten diesen Befehl.','Tous les abonnés recevront cette commande.'],
     'No free slot': ['Brak wolnego miejsca','Kein freier Speicherplatz','Aucun emplacement libre'],
-    'Set the lights above, then scan before storing. Manufacturers decide what is stored. Proprietary contents cannot be fully read or backed up.': ["Ustaw lampy powyżej i odczytaj stan przed zapisem. Producent określa zakres zapisu. Nie można w pełni odczytać ani skopiować danych zastrzeżonych.", "Lampen oben einstellen und vor dem Speichern neu abfragen. Der Hersteller bestimmt den Speicherumfang. Proprietäre Inhalte lassen sich nicht vollständig auslesen oder sichern.", "Réglez les lampes ci-dessus puis relisez leur état avant d’enregistrer. Le fabricant détermine le contenu enregistré. La lecture et la sauvegarde intégrales des données propriétaires sont impossibles."],
+    'Set the lights under Devices, then scan before storing. Manufacturers decide what is stored. Proprietary contents cannot be fully read or backed up.': ["Ustaw lampy w sekcji Urządzenia i odczytaj stan przed zapisem. Producent określa zakres zapisu. Nie można w pełni odczytać ani skopiować danych zastrzeżonych.", "Leuchten unter Geräte einstellen und vor dem Speichern neu abfragen. Der Hersteller bestimmt den Speicherumfang. Proprietäre Inhalte lassen sich nicht vollständig auslesen oder sichern.", "Réglez les lampes sous Appareils puis relisez leur état avant d’enregistrer. Le fabricant détermine le contenu enregistré. La lecture et la sauvegarde intégrales des données propriétaires sont impossibles."],
     'Cannot be undone': ["Nie można cofnąć", "Nicht rückgängig zu machen", "Action irréversible"],
     'Continue': ["Kontynuuj", "Fortsetzen", "Continuer"],
     'Protected': ["Chroniona", "Geschützt", "Protégée"],
@@ -486,7 +510,7 @@
     'Enable the saved Mesh configuration?': ['Włączyć zapisaną konfigurację Mesh?', 'Gespeicherte Mesh-Konfiguration aktivieren?', 'Activer la configuration Mesh enregistrée ?']
   });
   // Translate legacy firmware replies without changing data or API values.
-  let language = 'en';
+  let language = languages.find(code => navigator.language?.startsWith(code)) || 'en';
   try { const saved = localStorage.getItem('steinel.mesh.language'); if (languages.includes(saved)) language = saved; } catch (_) {}
   function t(value) {
     if (language === 'en') return value;
@@ -549,6 +573,7 @@
       record.last = t(record.original); originals.set(input, record);
       if (input.placeholder !== record.last) input.placeholder = record.last;
     }
+    for (const el of document.querySelectorAll('[data-label]')) el.setAttribute('aria-label', t(el.dataset.label));
     document.title = t('Steinel Mesh Gateway');
   }
   window.addEventListener('DOMContentLoaded', () => {
