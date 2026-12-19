@@ -1,6 +1,7 @@
 #include "mesh_protocol.h"
 #include "group_protocol.h"
 #include "schedule.h"
+#include "archive.h"
 #include <cassert>
 #include <cstdio>
 #include <random>
@@ -8,6 +9,29 @@
 using namespace esphome::steinel_mesh::protocol;
 
 int main() {
+  {
+    using namespace esphome::steinel_mesh;
+    groups::Identity id;
+    id.count=2;id.ids[0][0]=42;id.ids[1][0]=3;
+    Archive a;
+    a.header(id,16);
+    groups::Scene s{"Desk",8,1,1};
+    a.scene(s);
+    assert(a.complete() && Archive::checksum("123456789")==0xcbf43926);
+    auto crc=Archive::checksum(a.bytes);
+    std::swap(id.ids[0],id.ids[1]);
+    Archive b{a.bytes,true};
+    b.header(id,16);b.scene(s);
+    assert(b.complete() && !s.owned && s.targets==2);
+    id.network[0]=1;
+    Archive foreign{a.bytes,true};
+    foreign.header(id,16);assert(!foreign.valid);
+    a.bytes.pop_back();
+    assert(crc!=Archive::checksum(a.bytes));
+    id.network[0]=0;
+    Archive truncated{a.bytes,true};
+    truncated.header(id,16);truncated.scene(s);assert(!truncated.complete());
+  }
   {
     setenv("TZ","Europe/Berlin",1);
     tzset();

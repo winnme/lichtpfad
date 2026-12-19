@@ -56,6 +56,10 @@ input[type="checkbox"]{accent-color:var(--accent)}
 <label>Scene number<input id="sceneNumber" type="number" min="4" max="65535"></label></div>
 <button id="sceneStore">Store scene</button>
 <div id="sceneList"></div></details>
+<details><summary>Gateway backup</summary>
+<p>Merge local records and device selection. Imported schedules stay disabled. Selection changes restart the gateway.</p>
+<button id="archiveSave">Export JSON</button>
+<label>Restore<input id="archiveOpen" type="file" accept=".json"></label><p role="status" id="archiveStatus"></p></details>
 <details id="schedules"><summary>Schedules</summary><div id="week"></div></details>
 <details><summary>Diagnostics</summary>
 <div id="garageChanges"></div>
@@ -198,6 +202,59 @@ function tick(parent,label,checked){
   const row=item(parent,'label'),box=item(row,'input');
   box.type='checkbox';box.checked=checked;row.append(editorText(label));return box;
 }
+function archiveCRC(records){
+  let crc=-1;
+  for(const c of JSON.stringify(records)){
+    crc^=c.charCodeAt(0);
+    for(let i=0;i<8;i++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);
+  }
+  return (~crc)>>>0;
+}
+async function gatewayBackup(file){
+  const info=q('#archiveStatus'),path='/api/backup',t=editorText;
+  const buttons=[q('#archiveSave'),q('#archiveOpen')];
+  buttons.forEach(el=>el.disabled=true);
+  try{
+    if(!file){
+      const records=[];
+      for(let page=0;page<=80;page++){
+        info.textContent=(page+1)+' / 81';
+        records.push(...(await controlFetch(path+'?page='+page,{cache:'no-store'})).records);
+      }
+      const blob=new Blob([JSON.stringify({version:1,records,crc:archiveCRC(records)})],{type:'application/json'});
+      const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='steinel-gateway.json';a.click();
+      setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+    }else{
+      if(file.size>300000)throw Error('Invalid backup');
+      const {version,records,crc}=JSON.parse(await file.text());
+      if(version!==1||!Array.isArray(records)||records.length>1361||crc!==archiveCRC(records)||
+         records.some(r=>!Array.isArray(r)||r.length!==3||!Number.isInteger(r[0])||typeof r[1]!=='string'||!/^[0-9a-f]{54,256}$/.test(r[1]))||
+         new Set(records.map(r=>r[0])).size!==records.length||!records.some(r=>r[0]===80))throw Error('Invalid backup');
+      records.sort(([a],[b])=>(a===80?2000:a)-(b===80?2000:b));
+      const preview=[];
+      for(const [page,data,crc] of records){
+        await post(path,new URLSearchParams({page,data,crc,preview:1}));
+        if(page<80){
+          const bytes=data.slice(52,116).match(/../g).map(x=>parseInt(x,16));
+          preview.push(t(page<16?'Group':page<48?'Scene':'Schedules')+' · '+new TextDecoder().decode(Uint8Array.from(bytes)).replaceAll('\0',''));
+        }
+      }
+      if(!confirm([t('Preview'),...preview,t('Merge local records and device selection. Imported schedules stay disabled. Selection changes restart the gateway.')].join('\n')))return;
+      let done=0;
+      for(const [page,data,crc] of records){
+        info.textContent=done+' / '+records.length;
+        const {token}=await post(path,new URLSearchParams({page,data,crc,preview:1}));
+        if(!token)throw Error('Invalid backup');
+        await post(path,new URLSearchParams({page,data,crc,confirm:token}));
+        done++;
+      }
+    }
+    info.textContent='✓';
+  }catch(e){info.textContent+=' · '+t('Invalid backup')+' · '+t(e.message);}
+  finally{buttons.forEach(el=>el.disabled=false);}
+}
+q('#archiveSave').onclick=()=>gatewayBackup();
+q('#archiveOpen').onchange=e=>{const file=e.target.files[0];if(file)gatewayBackup(file);e.target.value='';};
 async function loadSchedules(){
   const target=q('#week'),t=editorText,path='/api/schedules';
   target.replaceChildren();

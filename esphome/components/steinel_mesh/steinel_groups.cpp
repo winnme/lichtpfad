@@ -90,6 +90,7 @@ bool SteinelMesh::record_(uint32_t key, T& value, bool save) {
   value = rec.data;
   return true;
 }
+template bool SteinelMesh::record_<uint16_t>(uint32_t, uint16_t&, bool);
 template bool SteinelMesh::record_<Schedule>(uint32_t, Schedule&, bool);
 bool SteinelMesh::backup_(uint16_t address, int node, Step step, Backup& b, bool save) {
   return record_(0x62000000u | (uint32_t(address) << 8) | (node << 4) | step, b, save);
@@ -851,7 +852,7 @@ void SteinelMesh::handle_groups_(AsyncWebServerRequest* request, bool scenes) {
         return ok;
       };
       auto commit = [&](auto& old, auto updated, uint32_t key) {
-        if (!confirm() || !record_(key, updated, true)) return false;
+        if (!confirm() || !record_(key ^ 0x08000000, old, true) || !record_(key, updated, true)) return false;
         old = updated;
         j.revision = esp_random() | 1;
         j.failed = false;

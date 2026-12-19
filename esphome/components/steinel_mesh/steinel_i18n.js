@@ -1,6 +1,11 @@
 (() => {
   const languages = ['en', 'pl', 'de', 'fr'];
   const entries = {
+    "Gateway backup": ["Kopia bramki", "Gateway-Sicherung", "Sauvegarde de la passerelle"],
+    "Export JSON": ["Eksportuj JSON", "JSON exportieren", "Exporter en JSON"],
+    "Invalid backup": ["Nieprawidłowa kopia", "Ungültige Sicherung", "Sauvegarde invalide"],
+    "Merge local records and device selection. Imported schedules stay disabled. Selection changes restart the gateway.": ["Scal dane lokalne i wybór urządzeń. Importowane harmonogramy pozostaną wyłączone. Zmiana wyboru uruchomi bramkę ponownie.", "Lokale Einträge und Geräteauswahl zusammenführen. Importierte Zeitpläne bleiben deaktiviert. Eine geänderte Auswahl startet das Gateway neu.", "Fusionner les données locales et la sélection. Les programmes importés restent désactivés. Une sélection modifiée redémarre la passerelle."],
+
     "Schedules": ["Harmonogramy", "Zeitpläne", "Programmes"],
     "New schedule": ["Nowy harmonogram", "Neuer Zeitplan", "Nouveau programme"],
     "Check schedule": ["Sprawdź harmonogram", "Zeitplan prüfen", "Vérifier le programme"],

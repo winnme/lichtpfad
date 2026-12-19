@@ -1,3 +1,4 @@
+#include "esphome/core/defines.h"
 #include "esp_random.h"
 #include "esphome/components/time/posix_tz.h"
 #include "steinel_mesh.h"
