@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## 2.8.0 - Unreleased
 
+- Introduce Lichtpfad branding for the gateway and manager. Preserve ESPHome identities, release filenames and the add-on slug.
+
 - Redesign the embedded interface with direct device controls, search, separate setup and automation views, and a responsive menu. Include simulated group, scene and schedule workflows in the local demo.
 
 - Use winnme/steinel-mesh-gateway for firmware updates and package separate C3 and WROOM images. Remove the previous project’s website, analytics and sponsorship settings.

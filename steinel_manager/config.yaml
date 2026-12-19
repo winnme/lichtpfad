@@ -1,4 +1,4 @@
-name: Steinel Mesh Manager
+name: Lichtpfad Manager
 slug: steinel_manager
 version: 1.2.0-rc.1
 description: Local Bluetooth Mesh inventory and diagnostics for Steinel gateways

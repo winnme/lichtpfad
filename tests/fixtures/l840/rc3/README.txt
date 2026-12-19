@@ -1,5 +1,5 @@
 Public captures supplied by mitch-thomas on 2026-10-20:
-https://github.com/supczinskib/steinel-mesh-gateway/issues/2#issuecomment-6300914157
+Source: issue 2, comment 6300914157 in the repository linked under Credits in the root README.md.
 
 sc-0018-motion.json:  L 840 SC 0x0018, autonomous motion cycle, full recording.
 sc-0018-command.json: L 840 SC 0x0018, HA command cycle, stopped at 88476 ms.

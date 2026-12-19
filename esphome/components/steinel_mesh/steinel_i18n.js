@@ -128,7 +128,7 @@
     'Choose two selected lights. Leave the address blank to find an existing group. Scanning is read-only.': ["Wybierz dwie lampy. Puste pole adresu wyszukuje grupę. Skan tylko odczytuje dane.", "Zwei aktive Lampen auswählen. Für die Gruppensuche die Adresse leer lassen. Die Abfrage liest nur Daten.", "Sélectionnez deux lampes. Laissez l’adresse vide pour rechercher un groupe. Lecture seule."],
     'Groups & scenes': ["Grupy i sceny", "Gruppen & Szenen", "Groupes et scènes"],
     'Language': ['Język', 'Sprache', 'Langue'],
-    'Steinel Mesh Gateway': ['Brama Steinel Mesh', 'Steinel-Mesh-Gateway', 'Passerelle Steinel Mesh'],
+    'Mesh Gateway': ['Brama Mesh', 'Mesh-Gateway', 'Passerelle Mesh'],
     'Multi-device Bluetooth Mesh · ESP32-C3 · Home Assistant': ['Wiele urządzeń Bluetooth Mesh · ESP32-C3 · Home Assistant', 'Mehrere Bluetooth-Mesh-Geräte · ESP32-C3 · Home Assistant', 'Plusieurs appareils Bluetooth Mesh · ESP32-C3 · Home Assistant'],
     'Connecting to gateway…': ['Łączenie z bramą…', 'Verbindung zum Gateway…', 'Connexion à la passerelle…'],
     'Devices in this Mesh network': ['Urządzenia w tej sieci Mesh', 'Geräte in diesem Mesh-Netzwerk', 'Appareils de ce réseau Mesh'],
@@ -574,7 +574,7 @@
       if (input.placeholder !== record.last) input.placeholder = record.last;
     }
     for (const el of document.querySelectorAll('[data-label]')) el.setAttribute('aria-label', t(el.dataset.label));
-    document.title = t('Steinel Mesh Gateway');
+    document.title = 'Lichtpfad · ' + t('Mesh Gateway');
   }
   window.addEventListener('DOMContentLoaded', () => {
     // Keep API command values unchanged when translating option labels.

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import logo from "./lichtpfad.svg";
 import { ref, computed, onMounted } from "vue";
 const labels: Record<string, string[]> = {
   de: "Übersicht|Projekte und Netze|Geräte|Gruppen|Lichtprofile|Sensoren|Szenen und Zeitpläne|Inbetriebnahme|Produkte|Sicherung und Diagnose|Aktualisieren|Gateway in den Add-on-Optionen einrichten|Abfrage fehlgeschlagen|Nur lokal speichern|Name|Export|Import|Lesen|Gespeichert|Nur Diagnose. Keine Provisionierung verfügbar.|Lokale Konfiguration ersetzen?|Nachbargruppen|Keine Daten|Entfernen|Hinzufügen|Gerät|Wert|Bereit|Vorschau|Auf Geräte schreiben?|Vorherigen Wert wiederherstellen|Verlauf|Lokales Netz erstellen|Gerät aufnehmen|Einrichtung fortsetzen|Nur im separaten Testnetz. PB-ADV ohne OOB. Noch keine Schlüsselsicherung. Fortfahren?|Auftrag angenommen. Bitte aktualisieren.".split(
@@ -198,7 +199,8 @@ onMounted(() => load(0));
 </script>
 <template>
   <header>
-    <strong>Steinel Mesh Manager</strong>
+    <img :src="logo" alt="" width="40" height="40" />
+    <strong>Lichtpfad Manager</strong>
     <select
       v-model="index"
       @change="load(section)"

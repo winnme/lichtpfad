@@ -1,6 +1,6 @@
-# Steinel Mesh Manager
+# Lichtpfad Manager
 
-The 1.2.0-rc.1 add-on targets the 2.7.0-rc.1 firmware in this branch. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
+Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 1.2.0-rc.1 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 2.7.0-rc.1. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
 
 ## Home Assistant
 

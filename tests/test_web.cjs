@@ -248,10 +248,10 @@ const cards = test => [...test.document.querySelectorAll('#deviceList > .mainten
   cards(test)[0].querySelector('details').open=true;
   cards(test)[0].querySelector('.device-controls').open=true;
   for (const [lang,title,output,details,controls] of [
-    ['pl','Brama Steinel Mesh','Wyjście','Szczegóły urządzenia','Sterowanie urządzeniem'],
-    ['de','Steinel-Mesh-Gateway','Ausgang','Gerätedetails','Gerätesteuerung'],
-    ['fr','Passerelle Steinel Mesh','Sortie','Détails de l’appareil','Commandes de l’appareil'],
-    ['en','Steinel Mesh Gateway','Output','Device details','Device controls']]) {
+    ['pl','Lichtpfad · Brama Mesh','Wyjście','Szczegóły urządzenia','Sterowanie urządzeniem'],
+    ['de','Lichtpfad · Mesh-Gateway','Ausgang','Gerätedetails','Gerätesteuerung'],
+    ['fr','Lichtpfad · Passerelle Mesh','Sortie','Détails de l’appareil','Commandes de l’appareil'],
+    ['en','Lichtpfad · Mesh Gateway','Output','Device details','Device controls']]) {
     choose(test,lang); await wait(25);
     assert.equal(test.document.documentElement.lang,lang);
     assert.equal(test.document.title,title);

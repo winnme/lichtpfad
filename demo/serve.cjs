@@ -196,4 +196,4 @@ const server = http.createServer(async (request, response) => {
   }
 });
 module.exports = server;
-if (require.main === module) server.listen(port, '127.0.0.1', () => console.log(`Steinel Mesh demo: http://127.0.0.1:${port}/`));
+if (require.main === module) server.listen(port, '127.0.0.1', () => console.log(`Lichtpfad demo: http://127.0.0.1:${port}/`));

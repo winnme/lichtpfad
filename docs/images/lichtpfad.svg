@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 236" role="img" aria-labelledby="name">
+  <title id="name">Lichtpfad</title>
+  <defs>
+    <linearGradient id="sky" x2="0.1" y2="1">
+      <stop stop-color="#113944"/>
+      <stop offset=".65" stop-color="#498880"/>
+      <stop offset="1" stop-color="#eac88d"/>
+    </linearGradient>
+    <linearGradient id="haze">
+      <stop offset=".32" stop-color="#103b40"/>
+      <stop offset=".9" stop-color="#103b40" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="lamp">
+      <stop stop-color="#ffce74" stop-opacity=".85"/>
+      <stop offset="1" stop-color="#ffce74" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="frame"><rect width="1080" height="236" rx="26"/></clipPath>
+    <g id="point">
+      <circle r="38" fill="url(#lamp)"/>
+      <circle r="9" stroke="#103b40" stroke-width="4" fill="#ffcc72"/>
+    </g>
+  </defs>
+  <g clip-path="url(#frame)">
+    <path fill="url(#sky)" d="M0 0h1080v236H0z"/>
+    <circle cx="920" cy="79" r="67" fill="url(#lamp)"/>
+    <circle cx="920" cy="79" r="26" fill="#ffe2a6"/>
+    <g fill="#e1f3ed">
+      <circle cx="995" cy="38" r="2"/><circle cx="821" cy="65" r="2"/><circle cx="752" cy="35" r="2"/>
+      <circle cx="1036" cy="60" r="1.5"/><circle cx="870" cy="33" r="1.5"/><circle cx="687" cy="72" r="1.5"/>
+    </g>
+    <path fill="#336861" d="M360 143 589 54l99 55 42-9 59 19 68-34 75 40 122-48 38 3v164H360Z"/>
+    <path fill="#205356" d="M316 108 532 63l116 51 79-32 89 53 53-25 43 23 107-67 68 35v150H316Z"/>
+    <path fill="#0d333c" d="M0 116q270-91 550-17t420 30l110-34v141H0Z"/>
+    <path fill="#0b2932" d="M0 236V114q294 94 548 61t532 18v43Z"/>
+    <path fill="url(#haze)" d="M0 0h1080v236H0z"/>
+    <path d="M548 237c21-49 61-55 122-55h205c61 0 61-49 0-49h-90c-50 0-50-39 0-39h64" fill="none" stroke="#98dbca" stroke-width="4" stroke-linecap="round"/>
+    <use href="#point" x="669" y="182"/><use href="#point" x="914" y="157"/><use href="#point" x="785" y="94"/>
+    <g transform="translate(60 63) scale(1.72)">
+      <rect width="64" height="64" rx="17" fill="#087566"/>
+      <path d="M12 51h27c11 0 11-12 0-12H25c-12 0-12-14 0-14h8" stroke="#fff" stroke-width="5" stroke-linecap="round" fill="none"/>
+      <circle cx="43" cy="25" r="6" fill="#ffcc72"/>
+      <path d="M43 11V8m10 7 2-2m-22 2-2-2" stroke="#ffcc72" stroke-width="3.5" stroke-linecap="round"/>
+    </g>
+    <text x="195" y="146" font-family="DejaVu Sans, sans-serif" font-size="82" font-weight="700" letter-spacing="-4" fill="#fff">Lichtpfad</text>
+  </g>
+</svg>

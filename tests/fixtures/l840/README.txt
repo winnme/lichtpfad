@@ -1,5 +1,5 @@
 Anonymized device reports supplied by mitch-thomas on 2026-10-18:
-https://github.com/supczinskib/steinel-mesh-gateway/issues/2#issuecomment-6252519552
+Source: issue 2, comment 6252519552 in the repository linked under Credits in the root README.md.
 
 sc-near.json: L 840 SC, primary address 0x0018, near the gateway.
 c-near.json:  L 840 C, primary address 0x000c, near the gateway.

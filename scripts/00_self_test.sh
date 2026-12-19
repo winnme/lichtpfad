@@ -12,7 +12,7 @@ fi
 ok() { printf 'OK: %s\n' "$1"; }
 fail() { printf 'ERROR: %s\n' "$1" >&2; FAIL=$((FAIL + 1)); }
 
-printf '%s\n' '=== Steinel Mesh Gateway self-test ==='
+printf '%s\n' '=== Lichtpfad Gateway self-test ==='
 
 for script in "$ROOT_DIR"/scripts/*.sh; do
   if bash -n "$script"; then

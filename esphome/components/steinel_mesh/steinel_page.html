@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Steinel Mesh Gateway</title>
+<title>Lichtpfad · Mesh Gateway</title>
 <style>
 :root{--accent:#087566;--ink:#172e32;--muted:#607378;--line:#dde5e4;--pale:#e1f3ed;--rail:244px;font:15px/1.5 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:#f4f7f7}
 *{box-sizing:border-box}
@@ -27,8 +27,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 #rail{position:fixed;inset:0 auto 0 0;width:var(--rail);background:white;border-right:1px solid var(--line);padding:30px 17px 18px;display:flex;flex-direction:column;z-index:5;overflow:auto}
 .brand,.railFoot,#shortcuts a,header,.lang,.online,.tools,.search,.tileTop,.tileFoot,.sheetTitle,.actions,#tabs,.stats,.check,.control-row{display:flex;align-items:center}
 .brand{font-size:23px;font-weight:750;line-height:1.15;letter-spacing:-.04em;gap:12px;padding:0 10px 4px}
-.brand b{background:#0b635b;color:#fff;display:grid;place-items:center;width:42px;height:42px;border-radius:14px}
-.brand b svg{width:27px;height:27px}
+.brand svg[aria-hidden]{width:42px;height:42px;stroke:none}
 .brand span,.railFoot span{display:block;color:var(--muted);font-size:13px;font-weight:450;letter-spacing:0;margin-top:3px}
 small{font-size:11px;letter-spacing:.13em;text-transform:uppercase;font-weight:650}
 #shortcuts small{display:block;color:var(--muted);margin:36px 14px 12px}
@@ -180,7 +179,12 @@ h1{font-size:21px}
 </style></head>
 <body>
 <aside id="rail">
-<div class="brand" data-i18n-ignore><b><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 8a3 3 0 1 0 0-6 3 3 0 1 0 0 6M19 8a3 3 0 1 0 0-6 3 3 0 1 0 0 6M12 22a3 3 0 1 0 0-6 3 3 0 1 0 0 6M8 5h8M6 8l5 8m7-8-5 8"/></svg></b><div>Steinel<span>Mesh Gateway</span></div></div>
+<div class="brand" data-i18n-ignore><svg aria-hidden="true" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="17" fill="#087566"/>
+  <path d="M12 51h27c11 0 11-12 0-12H25c-12 0-12-14 0-14h8" stroke="#fff" stroke-width="5" stroke-linecap="round" fill="none"/>
+  <circle cx="43" cy="25" r="6" fill="#ffcc72"/>
+  <path d="M43 11V8m10 7 2-2m-22 2-2-2" stroke="#ffcc72" stroke-width="3.5" stroke-linecap="round"/>
+</svg><div>Lichtpfad<span>Mesh Gateway</span></div></div>
 <nav id="shortcuts">
 <small>Workspace</small><a href="#devices"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg><span>Devices</span></a>
 <a href="#groupPanel"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7l9-5 9 5-9 5zM3 12l9 5 9-5M3 17l9 5 9-5"/></svg><span>Groups</span></a>

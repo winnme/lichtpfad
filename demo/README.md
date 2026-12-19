@@ -1,4 +1,4 @@
-# Local web demo
+# Lichtpfad web demo
 
 ```sh
 node demo/serve.cjs
