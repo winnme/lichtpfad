@@ -8,7 +8,9 @@
 Urządzenia Steinel <-> Bluetooth Mesh <-> bramka ESP32-C3 -> Home Assistant
 ```
 
-Samodzielna brama Bluetooth Mesh do instalacji Steinel, z lokalnym panelem WWW i integracją Home Assistant przez standardowe API ESPHome. Wersja **2.2.0** obsługuje wiele urządzeń z jednej sieci.
+Samodzielna brama Bluetooth Mesh do instalacji Steinel, z lokalnym panelem WWW i integracją Home Assistant przez standardowe API ESPHome. Wersja **2.3.0** obsługuje wiele urządzeń z jednej sieci.
+
+[2.3.0 · Harmonogramy lokalne, kopia bramki i diagnostyka radiowa](docs/releases/v2.3.0.md)
 
 [2.2.0 · Grupy, sceny i przywracanie](docs/releases/v2.2.0.md)
 

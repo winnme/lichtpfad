@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## 2.3.0 - 2026-12-19
+
+- Add adaptive editor retries, operation history, group telemetry and UUID remapping.
+- Add local weekly and solar schedules, checked backup records and group controls in Home Assistant.
+- Protect retired automation slots and journal partial scene writes.
+
 ## 2.2.0 - 2026-12-19
 
 - Manage up to 16 groups with per-device roles, adoption, local removal and reversible Mesh changes.

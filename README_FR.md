@@ -8,7 +8,9 @@
 Appareils Steinel <-> Bluetooth Mesh <-> Passerelle ESP32-C3 -> Home Assistant
 ```
 
-Passerelle Bluetooth Mesh autonome pour les installations Steinel, avec interface web locale et intégration Home Assistant par l’API native ESPHome. La version **2.2.0** prend en charge plusieurs appareils d’un même réseau.
+Passerelle Bluetooth Mesh autonome pour les installations Steinel, avec interface web locale et intégration Home Assistant par l’API native ESPHome. La version **2.3.0** prend en charge plusieurs appareils d’un même réseau.
+
+[2.3.0 · Programmes locaux, sauvegarde et diagnostic radio](docs/releases/v2.3.0.md)
 
 [2.2.0 · Groupes, scènes et restauration](docs/releases/v2.2.0.md)
 
