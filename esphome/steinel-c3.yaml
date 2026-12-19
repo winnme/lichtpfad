@@ -168,6 +168,14 @@ web_server:
 
 binary_sensor:
   - platform: template
+    name: Garage Bewegung
+    device_class: motion
+    id: garage_motion
+  - platform: template
+    name: Garage Gruppenkonfiguration gültig
+    id: garage_valid
+    entity_category: diagnostic
+  - platform: template
     id: steinel_mesh_ready
     name: "Mesh Ready"
     entity_category: diagnostic
@@ -209,6 +217,90 @@ sensor:
 
 button:
   - platform: template
+    name: "Mesh Scene 01"
+    id: mesh_scene_01
+    on_press:
+      - lambda: id(steinel_gateway).recall_scene(0);
+  - platform: template
+    name: "Mesh Scene 02"
+    id: mesh_scene_02
+    on_press:
+      - lambda: id(steinel_gateway).recall_scene(1);
+  - platform: template
+    name: "Mesh Scene 03"
+    id: mesh_scene_03
+    on_press:
+      - lambda: id(steinel_gateway).recall_scene(2);
+  - platform: template
+    name: "Mesh Scene 04"
+    id: mesh_scene_04
+    on_press:
+      - lambda: id(steinel_gateway).recall_scene(3);
+  - platform: template
+    name: "Mesh Scene 05"
+    id: mesh_scene_05
+    on_press:
+      - lambda: id(steinel_gateway).recall_scene(4);
+  - platform: template
+    name: "Mesh Scene 06"
+    id: mesh_scene_06
+    on_press:
+      - lambda: id(steinel_gateway).recall_scene(5);
+  - platform: template
+    name: "Mesh Scene 07"
+    id: mesh_scene_07
+    on_press:
+      - lambda: id(steinel_gateway).recall_scene(6);
+  - platform: template
+    name: "Mesh Scene 08"
+    id: mesh_scene_08
+    on_press:
+      - lambda: id(steinel_gateway).recall_scene(7);
+  - platform: template
+    name: "Mesh Scene 09"
+    id: mesh_scene_09
+    on_press:
+      - lambda: id(steinel_gateway).recall_scene(8);
+  - platform: template
+    name: "Mesh Scene 10"
+    id: mesh_scene_10
+    on_press:
+      - lambda: id(steinel_gateway).recall_scene(9);
+  - platform: template
+    name: "Mesh Scene 11"
+    id: mesh_scene_11
+    on_press:
+      - lambda: id(steinel_gateway).recall_scene(10);
+  - platform: template
+    name: "Mesh Scene 12"
+    id: mesh_scene_12
+    on_press:
+      - lambda: id(steinel_gateway).recall_scene(11);
+  - platform: template
+    name: "Mesh Scene 13"
+    id: mesh_scene_13
+    on_press:
+      - lambda: id(steinel_gateway).recall_scene(12);
+  - platform: template
+    name: "Mesh Scene 14"
+    id: mesh_scene_14
+    on_press:
+      - lambda: id(steinel_gateway).recall_scene(13);
+  - platform: template
+    name: "Mesh Scene 15"
+    id: mesh_scene_15
+    on_press:
+      - lambda: id(steinel_gateway).recall_scene(14);
+  - platform: template
+    name: "Mesh Scene 16"
+    id: mesh_scene_16
+    on_press:
+      - lambda: id(steinel_gateway).recall_scene(15);
+  - platform: template
+    name: Garage Automatik aktivieren
+    on_press:
+      - lambda: id(steinel_gateway).garage_mode(0);
+  - platform: template
     name: "Refresh Devices"
     icon: mdi:refresh
     entity_category: diagnostic
@@ -231,6 +323,15 @@ number:
 
 select:
   - platform: template
+    id: garage_mode
+    lambda: return {};
+    update_interval: never
+    name: Garage Betriebsart
+    options: ["Automatik", "Dauerhaft Ein", "Dauerhaft Aus"]
+    set_action:
+      - lambda: |-
+          id(steinel_gateway).garage_mode(x == "Automatik" ? 0 : x == "Dauerhaft Ein" ? 1 : 2);
+  - platform: template
     id: steinel_mode
     internal: true
     name: "NightmatIQ Mode"
@@ -244,6 +345,18 @@ select:
       - lambda: 'id(steinel_gateway).set_mode(x);'
 
 text_sensor:
+  - platform: template
+    name: "Mesh Active Scene"
+    update_interval: 5s
+    lambda: return id(steinel_gateway).scene_status(false);
+  - platform: template
+    name: "Mesh Scene Recall"
+    update_interval: 5s
+    lambda: return id(steinel_gateway).scene_status(true);
+  - platform: template
+    name: Garage Synchronisationsstatus
+    id: garage_sync
+    update_interval: never
   - platform: wifi_info
     ip_address:
       id: steinel_ip_address
@@ -284,3 +397,27 @@ text_sensor:
     name: "NightmatIQ Product ID"
     icon: mdi:identifier
     entity_category: diagnostic
+
+switch:
+  - platform: template
+    id: garage_light
+    name: Garage Licht
+    restore_mode: DISABLED
+    turn_on_action:
+      - lambda: id(steinel_gateway).garage_mode(1);
+    turn_off_action:
+      - lambda: id(steinel_gateway).garage_mode(2);
+
+
+interval:
+  - interval: 2s
+    then:
+      - lambda: |-
+          const auto state = id(steinel_gateway).garage_state();
+          if (state.output >= 0) id(garage_light).publish_state(state.output);
+          if (state.motion >= 0) id(garage_motion).publish_state(state.motion);
+          else id(garage_motion).invalidate_state();
+          id(garage_valid).publish_state(state.valid);
+          if (state.mode >= 0) id(garage_mode).publish_state(state.mode == 0 ? "Automatik" : state.mode == 1 ? "Dauerhaft Ein" : "Dauerhaft Aus");
+          else id(garage_mode).set_has_state(false);
+          if (id(garage_sync).state != state.sync) id(garage_sync).publish_state(state.sync);
