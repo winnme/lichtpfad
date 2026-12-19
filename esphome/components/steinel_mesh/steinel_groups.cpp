@@ -64,7 +64,29 @@ bool SteinelMesh::record_(uint32_t key, T& value, bool save) {
                  : nvs_get_blob(handle, name, &rec, &size) == ESP_OK && size == sizeof(rec);
   nvs_close(handle);
   if (!ok || save) return ok;
-  if (!(rec.id == Identity(catalog_, config_.app_key_index))) return false;
+  Identity current(catalog_, config_.app_key_index);
+  if (!(rec.id == current)) {
+    if constexpr (std::is_same_v<T, Group>) {
+      Group next = rec.data;
+      memset(next.roles, 0, sizeof(next.roles));
+      for (int i = 0; i < 16; ++i) if (rec.data.roles[i]) {
+        int k = mapped(rec.id, current, i);
+        if (k < 0) return false;
+        next.roles[k] = rec.data.roles[i];
+      }
+      rec.data = next;
+    } else if constexpr (std::is_same_v<T, Scene>) {
+      Scene next = rec.data;
+      next.targets = next.owned = 0;
+      for (int i = 0; i < 16; ++i) if (rec.data.targets & (1u << i)) {
+        int k = mapped(rec.id, current, i);
+        if (k < 0) return false;
+        next.targets |= 1u << k;
+        if (rec.data.writable(i)) next.owned |= 1u << k;
+      }
+      rec.data = next;
+    } else return false;
+  }
   value = rec.data;
   return true;
 }
@@ -103,14 +125,17 @@ void SteinelMesh::load_group_() {
     if (matched == 2 && record_(GROUP_KEY + slot, migrated, true)) g = migrated;
   }
   scan_group_();
+  record_(0x53230000, editor_.journal, false);
 }
 bool SteinelMesh::scan_group_() {
   if (!catalog_valid_ || editor_.busy()) return false;
   auto& j = editor_;
+  auto journal = j.journal;
   auto links = j.links;
   auto history = j.history;
   auto count = j.events;
   j = Job{};
+  j.journal = journal;
   j.links = links;
   j.history = history;
   j.events = count;
@@ -196,6 +221,14 @@ void SteinelMesh::group_done_(bool ok, bool timeout) {
         return;
       }
       if (ok && j.step == REGISTER && allowed(j.action, scene, m)) {
+        j.step = j.action == CREATE || j.action == OVERWRITE ? LEVEL : EXECUTE;
+        return;
+      }
+      if (ok && j.step == LEVEL) {
+        j.step = OUTPUT;
+        return;
+      }
+      if (ok && j.step == OUTPUT) {
         j.step = EXECUTE;
         return;
       }
@@ -223,12 +256,20 @@ void SteinelMesh::group_done_(bool ok, bool timeout) {
           updated.targets &= ~bit;
         } else
           updated.owned |= bit;
-        if (!updated.targets) updated = Scene{};
+        if (!updated.targets) {
+          updated = Scene{};
+          updated.name[0] = '~';
+        }
         if (record_(SCENE_KEY + j.slot, updated, true))
           scene = updated;
         else
           ok = false;
       }
+    }
+    if (j.action != RECALL && j.action != DIM) {
+      j.journal.pending &= ~bit;
+      if (!ok) j.journal.failed |= bit;
+      if (!record_(0x53230000, j.journal, true)) ok = false;
     }
     m.result = ok;
     j.failed |= !ok;
@@ -716,6 +757,11 @@ bool SteinelMesh::run_scene_(uint8_t slot, Action action, uint16_t targets) {
       remaining &= ~(1u << m.node);
     }
   if (remaining) return false;
+  if (action != RECALL) {
+    Journal entry{s.number, targets, 0, uint8_t(action)};
+    if (!record_(0x53230000, entry, true)) return false;
+    j.journal = entry;
+  }
   j.slot = slot;
   j.action = action;
   j.targets = targets;
@@ -826,7 +872,18 @@ void SteinelMesh::handle_groups_(AsyncWebServerRequest* request, bool scenes) {
             }
         }
         if (action == "discard" && s.number == value && s.targets == targets && !s.owned)
-          return commit(s, Scene{}, SCENE_KEY + index);
+          return commit(s, Scene{"~"}, SCENE_KEY + index);
+        if (!s.number && s.name[0]) return false;
+        if (action == "targets" && s.number == value && !(s.owned & ~targets)) {
+          Scene next = s;
+          next.targets = targets;
+          for (auto& other : scenes_)
+            if (&other != &s && other.number == value && (other.targets & targets)) return false;
+          for (auto& m : j.members)
+            if ((targets & (1u << m.node)) && !(s.targets & (1u << m.node)) &&
+                !allowed(index < 16 ? CREATE : RECALL, next, m)) return false;
+          return commit(s, next, SCENE_KEY + index);
+        }
         if (action == "rename" || action == "create") {
           bool create = action == "create";
           if (name.empty() || (create && (index >= 16 || s.number || value <= 3))) return false;
@@ -868,6 +925,7 @@ void SteinelMesh::handle_groups_(AsyncWebServerRequest* request, bool scenes) {
       }
       auto& g = groups_[index];
       if (action == "save") {
+        if (!g.address && g.name[0]) return false;
         if (value > 65535 || !protocol::group(value) || name.empty() || (g.address && value != g.address))
           return false;
         for (auto& other : groups_)
@@ -890,7 +948,7 @@ void SteinelMesh::handle_groups_(AsyncWebServerRequest* request, bool scenes) {
         return any && commit(g, next, GROUP_KEY + index);
       }
       if (!g.address) return false;
-      if (action == "forget") return commit(g, Group{}, GROUP_KEY + index);
+      if (action == "forget") return commit(g, Group{"~"}, GROUP_KEY + index);
       if (action == "mode" || action == "dim") {
         if (!g.lights() || (g.lights() & ~verified)) return false;
         for (auto& m : j.members)
@@ -1023,6 +1081,13 @@ void SteinelMesh::handle_groups_(AsyncWebServerRequest* request, bool scenes) {
     out += "]";
   };
   out = "{\"busy\":" + to_string(j.busy());
+  field("journalNumber", j.journal.number);
+  field("pendingMask", j.journal.pending);
+  field("failedMask", j.journal.failed);
+  uint32_t retired = 0;
+  for (int i = 0; i < 32; ++i)
+    if (!scenes_[i].number && scenes_[i].name[0]) retired |= 1u << i;
+  field("retired", retired);
   field("revision", j.revision);
   field("failed", j.failed);
   field("retry", fresh(j));

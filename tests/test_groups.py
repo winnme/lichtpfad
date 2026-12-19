@@ -174,11 +174,18 @@ int main(){
   assert(post(true,true)&&post(true,false));
   for(auto m:{&a,&d}){
     assert(j.step==SETUP);g.group_done_(true);assert(j.step==REGISTER);g.group_done_(true);
+    assert(j.step==LEVEL);g.group_done_(true);assert(j.step==OUTPUT);g.group_done_(true);
     assert(j.step==EXECUTE);g.group_done_(m==&a,m==&d);
     assert(j.step==REGISTER);m->scenes.count=1;m->scenes.values[0]=5;g.group_done_(true);
   }
   assert(!j.busy()&&j.failed&&g.scenes_[0].owned==1&&!allowed(OVERWRITE,g.scenes_[0],d));
   SteinelMesh reboot;reboot.catalog_=c;reboot.load_group_();
+  assert(reboot.editor_.journal.failed==2&&!reboot.editor_.journal.pending);
+  Identity old(c,1), reordered=old;
+  std::swap(reordered.ids[1],reordered.ids[5]);
+  assert(mapped(old,reordered,1)==5);
+  reordered.network[0]++;
+  assert(mapped(old,reordered,1)==-1);
   assert(reboot.scenes_[0].owned==1&&!reboot.groups_[1].address);
   assert(g.run_scene_(0,OVERWRITE,1));a.setup=0;g.group_done_(true);
   assert(j.failed&&!j.busy());a.setup=1;

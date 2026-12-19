@@ -1,5 +1,6 @@
 #pragma once
 #include <vector>
+#include <type_traits>
 
 #include "mesh_protocol.h"
 
@@ -164,6 +165,24 @@ struct Identity {
            addresses == b.addresses && ids == b.ids;
   }
 };
+// Reject ambiguous UUIDs. Missing members must never silently shrink a command target.
+inline int mapped(const Identity& old, const Identity& current, int i) {
+  if (old.version != current.version || old.network != current.network || old.app != current.app ||
+      old.count > 16 || i >= old.count || old.ids[i] == std::array<uint8_t,16>{}) return -1;
+  int result = -1;
+  for (int k = 0; k < old.count; ++k)
+    if (k != i && old.ids[k] == old.ids[i]) return -1;
+  for (int k = 0; k < current.count; ++k)
+    if (current.ids[k] == old.ids[i]) {
+      if (result >= 0) return -1;
+      result = k;
+    }
+  return result;
+}
+struct Journal {
+  uint16_t number{}, pending{}, failed{};
+  uint8_t action{};
+};
 struct Group {
   char name[33]{};
   uint16_t address{};
@@ -225,6 +244,7 @@ struct Job {
   std::array<Link,16> links{};
   std::array<Event,32> history{};
   uint32_t events{};
+  Journal journal{};
   std::vector<Member> members{2};
   Step step{END}, change{END};
   Action action{NONE};
