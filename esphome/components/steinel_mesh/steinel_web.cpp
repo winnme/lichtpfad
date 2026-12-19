@@ -1509,7 +1509,7 @@ bool SteinelMesh::canHandle(AsyncWebServerRequest *request) const {
   char url_buffer[AsyncWebServerRequest::URL_BUF_SIZE];
   const StringRef url = request->url_to(url_buffer);
   if (request->method() == HTTP_GET)
-    return url == "/api/scenes" || url == "/api/groups" || url == "/" || url == "/steinel" || url == "/steinel/status" || url == "/api/nodes" || url == "/api/diagnostics" || url == "/api/state-trace";
+    return url == "/api/health" || url == "/api/events" || url == "/api/operations" || url == "/api/scenes" || url == "/api/groups" || url == "/" || url == "/steinel" || url == "/steinel/status" || url == "/api/nodes" || url == "/api/diagnostics" || url == "/api/state-trace";
   return request->method() == HTTP_POST &&
          (url == "/api/scenes" || url == "/api/groups" || url == "/steinel/discover" || url == "/steinel/install" || url == "/steinel/enable" ||
           url == "/steinel/disable" || url == "/steinel/remove" ||
@@ -1525,6 +1525,38 @@ void SteinelMesh::handleRequest(AsyncWebServerRequest *request) {
   char url_buffer[AsyncWebServerRequest::URL_BUF_SIZE];
   const StringRef url = request->url_to(url_buffer);
   if (url == "/" || url == "/steinel") return this->handle_index_(request);
+  if (url == "/api/health" || url == "/api/events" || url == "/api/operations") {
+    using std::to_string;
+    std::unique_lock<std::mutex> lock(node_mutex_);
+    auto& j = editor_;
+    std::string out = "{\"uptimeMs\":" + to_string(millis());
+    if (url == "/api/health") {
+      const auto caps = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
+      auto free = heap_caps_get_free_size(caps), largest = heap_caps_get_largest_free_block(caps);
+      out += ",\"heap\":" + to_string(free) + ",\"largest\":" + to_string(largest) +
+          ",\"fragmentationPct\":" + to_string(free ? 100 - largest * 100 / free : 0) +
+          ",\"queue\":" + to_string(node_queue_count_) + ",\"capacity\":" + to_string(NODE_QUEUE_SIZE) +
+          ",\"timeouts\":" + to_string(mesh_timeouts_.load());
+    } else if (url == "/api/events") {
+      out += ",\"events\":[";
+      for (size_t i = std::min<size_t>(j.events, j.history.size()); i; --i) {
+        auto& e = j.history[(j.events-i) % j.history.size()];
+        out += "[" + to_string(e.at) + "," + to_string(e.node) + "," + to_string(e.step) +
+               "," + to_string(e.result) + "]" + (i == 1 ? "" : ",");
+      }
+      out += "]";
+    } else {
+      out += ",\"busy\":" + to_string(j.busy()) + ",\"side\":" + to_string(j.side) +
+          ",\"step\":" + to_string(j.step) + ",\"failed\":" + to_string(j.failed) + ",\"results\":[";
+      for (auto& m : j.members) {
+        if (out.back() != '[') out += ",";
+        out += "[" + to_string(m.node) + "," + to_string(m.result) + "]";
+      }
+      out += "]";
+    }
+    lock.unlock();
+    return send_json_(request, 200, out + "}");
+  }
   if (url == "/api/scenes") return this->handle_groups_(request, true);
   if (url == "/api/groups") return this->handle_groups_(request);
   if (url == "/steinel/status") return this->handle_status_(request);

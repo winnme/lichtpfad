@@ -77,6 +77,13 @@ struct SteinelMesh {
     source.index("void SteinelMesh::handle_groups_"):source.rindex("}  // namespace")] + r'''
 int main(){
   assert(model(SETUP)==0x1204 && model(SCENE_SUB)==0x1203);
+  Link l;
+  l.observe(false,900,10);
+  assert(l.deadline()==2200);
+  for(int i=0;i<10;i++)l.observe(true,0,20);
+  assert(l.deadline()==4000&&l.failures==10);
+  l.observe(false,100,30);
+  assert(l.deadline()==1800&&l.seen==30);
   SteinelMesh g;
   auto& j=g.editor_;
   auto& c=g.catalog_;

@@ -199,7 +199,32 @@ inline bool app_bound(const uint8_t* data, size_t size, uint16_t app) {
   }
   return false;
 }
+struct Link {
+  uint32_t seen{}, failures{}, replies{}, average{};
+  uint8_t losses{};
+  void observe(bool timeout, uint32_t elapsed, uint32_t now) {
+    if (timeout) {
+      ++failures;
+      if (losses < 4) ++losses;
+    } else {
+      ++replies;
+      seen = now;
+      losses = 0;
+      average = average ? (average * 3 + elapsed) / 4 : elapsed;
+    }
+  }
+  uint32_t deadline() const {
+    return std::min<uint32_t>(4000, std::max<uint32_t>(1400, 400 + average * 2) + 500 * losses);
+  }
+};
+struct Event {
+  uint32_t at{};
+  uint8_t node{}, step{}, result{};
+};
 struct Job {
+  std::array<Link,16> links{};
+  std::array<Event,32> history{};
+  uint32_t events{};
   std::vector<Member> members{2};
   Step step{END}, change{END};
   Action action{NONE};

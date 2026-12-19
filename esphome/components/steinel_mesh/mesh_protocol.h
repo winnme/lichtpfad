@@ -478,7 +478,9 @@ inline bool composition(const uint8_t *data, size_t size, std::array<uint16_t, M
     for (size_t i = 0; i < sig; ++i) {
       const auto model = le16(data + offset + i * 2);
       // Setup is live evidence only. Keep the imported catalog and report masks stable.
-      parsed[elements] |= include_setup && model == 0x1204 ? SCENE_SETUP : capability(model);
+      parsed[elements] |= !include_setup ? capability(model) :
+          model == 0x1204 ? SCENE_SETUP : model == 0x1200 ? 128 :
+          model == 0x1201 ? 256 : model == 0x1207 ? 512 : capability(model);
     }
     offset += needed;
     ++elements;

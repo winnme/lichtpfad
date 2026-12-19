@@ -107,7 +107,13 @@ void SteinelMesh::load_group_() {
 bool SteinelMesh::scan_group_() {
   if (!catalog_valid_ || editor_.busy()) return false;
   auto& j = editor_;
+  auto links = j.links;
+  auto history = j.history;
+  auto count = j.events;
   j = Job{};
+  j.links = links;
+  j.history = history;
+  j.events = count;
   j.members.clear();
   for (uint8_t i = 0; i < catalog_.count; i++)
     if (catalog_.nodes[i].selected) j.members.emplace_back().node = i;
@@ -139,6 +145,11 @@ void SteinelMesh::advance_target_() {
 void SteinelMesh::group_done_(bool ok, bool timeout) {
   auto& j = editor_;
   auto& m = j.members[j.side];
+  if (j.waiting || j.completed) {
+    j.links[m.node].observe(timeout, millis() - j.sent, millis());
+    j.history[j.events++ % j.history.size()] =
+        {millis(), m.node, uint8_t(j.step), uint8_t(timeout ? 2 : ok)};
+  }
   j.waiting = false;
   j.next = millis() + 220;
   if (!ok) {
@@ -148,6 +159,7 @@ void SteinelMesh::group_done_(bool ok, bool timeout) {
       m.errors++;
   }
   if (timeout && j.step < CHANGE && j.retries < 2) {
+    j.next += 350u << j.retries;
     ++j.retries;
     if (j.step == MOTION) j.probe = j.element;
     return;
@@ -270,6 +282,10 @@ void SteinelMesh::group_done_(bool ok, bool timeout) {
       if (j.targets & (1u << v.node)) v.on = v.mode = v.om = -1;
     return;
   }
+  if (timeout && j.step == IDENTITY) {
+    m.identity = false;
+    j.step = OUTPUT;  // skip the rest of an unreachable device's diagnostic sweep
+  }
   if (j.step == MOTION && m.sensor == 255 && j.probe < catalog_.nodes[m.node].element_count) return;
   if (j.step < OUTPUT) {
     j.step = Step(j.step + 1);
@@ -294,8 +310,8 @@ bool SteinelMesh::advance_group_(uint32_t now) {
   auto& j = editor_;
   if (!j.busy() || reboot_pending_.load()) return false;
   if (j.completed) {
-    j.completed = false;
     group_done_(j.reply_ok, j.timed_out);
+    j.completed = false;
     return true;
   }
   if (j.waiting) {
@@ -348,7 +364,7 @@ bool SteinelMesh::advance_group_(uint32_t now) {
   p.ctx.app_idx = config_.app_key_index;
   p.ctx.send_ttl = 7;
   p.ctx.addr = j.destination;
-  p.msg_timeout = s == IDENTITY ? 4000 : 1400;
+  p.msg_timeout = s == IDENTITY ? 4000 : j.links[m.node].deadline();
   esp_ble_mesh_cfg_client_get_state_t get{};
   esp_ble_mesh_cfg_client_set_state_t set{};
   esp_ble_mesh_light_client_set_state_t light{};
@@ -1053,6 +1069,12 @@ void SteinelMesh::handle_groups_(AsyncWebServerRequest* request, bool scenes) {
     field("output", m.on);
     field("rssi", m.rssi);
     field("ms", m.rtt);
+    auto& link = j.links[m.node];
+    field("seen", link.seen);
+    field("fresh", link.seen && millis() - link.seen < 300000);
+    field("loss", link.failures);
+    field("replies", link.replies);
+    field("deadline", link.deadline());
     field("timeouts", m.timeouts);
     field("errors", m.errors);
     list("lc", m.lc_sub);
