@@ -8,7 +8,9 @@
 Appareils Steinel <-> Bluetooth Mesh <-> Passerelle ESP32-C3 -> Home Assistant
 ```
 
-Passerelle Bluetooth Mesh autonome pour les installations Steinel, avec interface web locale et intégration Home Assistant par l’API native ESPHome. La version **2.0.2** prend en charge plusieurs appareils d’un même réseau.
+Passerelle Bluetooth Mesh autonome pour les installations Steinel, avec interface web locale et intégration Home Assistant par l’API native ESPHome. La version **2.2.0** prend en charge plusieurs appareils d’un même réseau.
+
+[2.2.0 · Groupes, scènes et restauration](docs/releases/v2.2.0.md)
 
 Auteur et responsable : **Bartosz Supcziński** — <bartek@env.pl>
 
@@ -106,7 +108,7 @@ Le micrologiciel utilise ESP-IDF sur ESP32-C3. Les fonctions Bluetooth 5 étendu
 | Light Lightness Server `1300` | Luminosité sous forme d’entité number, 0–100 % |
 | Light LC Server `130F` | Commande automatique, seuil de lumière et durée d’allumage |
 | Sensor Server `1100` | Éclairement et mouvement/présence, si ces propriétés sont transmises |
-| Scene / Scheduler | Reconnus dans les métadonnées ; pas d’éditeur générique de scènes ou de programmation horaire |
+| Scene / Scheduler | Gestion de 16 groupes et 16 scènes personnalisées. Écriture sur serveur Scene Setup vérifié avec liaison AppKey. Horaires en lecture seule. |
 
 La passerelle vérifie les **modèles SIG associés à une clé** et les Composition Data authentifiées : nombre d’éléments, Company/Product ID et capacités importées. Une absence de réponse ne bloque pas les échanges valides utilisant l’AppKey importée ; une incompatibilité confirmée bloque les commandes.
 

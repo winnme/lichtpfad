@@ -8,7 +8,9 @@
 Urządzenia Steinel <-> Bluetooth Mesh <-> bramka ESP32-C3 -> Home Assistant
 ```
 
-Samodzielna brama Bluetooth Mesh do instalacji Steinel, z lokalnym panelem WWW i integracją Home Assistant przez standardowe API ESPHome. Wersja **2.0.2** obsługuje wiele urządzeń z jednej sieci.
+Samodzielna brama Bluetooth Mesh do instalacji Steinel, z lokalnym panelem WWW i integracją Home Assistant przez standardowe API ESPHome. Wersja **2.2.0** obsługuje wiele urządzeń z jednej sieci.
+
+[2.2.0 · Grupy, sceny i przywracanie](docs/releases/v2.2.0.md)
 
 Autor i opiekun: **Bartosz Supcziński** — <bartek@env.pl>
 
@@ -117,7 +119,7 @@ Firmware jest przeznaczony dla ESP32-C3 i ESP-IDF. Rozszerzone funkcje Bluetooth
 | Light Lightness Server `1300` | Jasność jako encja number, 0–100% |
 | Light LC Server `130F` | Sterowanie automatyczne, próg światła i czas świecenia |
 | Sensor Server `1100` | Natężenie światła i ruch/obecność, jeżeli urządzenie raportuje te właściwości |
-| Scene / Scheduler | Rozpoznawane w metadanych; bez ogólnego edytora scen i programowania harmonogramów |
+| Scene / Scheduler | Zarządzanie 16 grupami i 16 własnymi scenami. Zapis wymaga potwierdzonego serwera Scene Setup i powiązania AppKey. Harmonogramy tylko do odczytu. |
 
 Brama sprawdza **modele SIG z przypisanym kluczem** i uwierzytelnioną Composition Data: liczbę elementów, Company/Product ID oraz zgodność z importem. Brak odpowiedzi na ten odczyt nie blokuje poprawnej komunikacji przy użyciu zaimportowanego AppKey; potwierdzona niezgodność blokuje sterowanie.
 

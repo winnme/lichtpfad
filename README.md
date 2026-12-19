@@ -8,7 +8,11 @@
 Steinel devices <-> Bluetooth Mesh <-> ESP32-C3 gateway -> Home Assistant
 ```
 
-A standalone Bluetooth Mesh gateway for Steinel installations, with a local web interface and Home Assistant integration through the standard ESPHome API. Version **2.0.2** supports multiple devices from one network.
+A standalone Bluetooth Mesh gateway for Steinel installations, with a local web interface and Home Assistant integration through the standard ESPHome API. Version **2.2.0** supports multiple devices from one network.
+
+Development checks use `make lint`, `make test` and `make build` with ESPHome 2026.7.3 and Node 24 after `npm --prefix tests ci`.
+
+[2.2.0 · Groups, scenes and recovery](docs/releases/v2.2.0.md)
 
 Author and maintainer: **Bartosz Supcziński** — <bartek@env.pl>
 
@@ -106,7 +110,7 @@ The firmware is designed for the ESP32-C3 and ESP-IDF. Bluetooth 5 extended feat
 | Light Lightness Server `1300` | Brightness number, 0–100% |
 | Light LC Server `130F` | Automatic control On/Off select, light threshold and run-time properties |
 | Sensor Server `1100` | Illuminance and motion/presence, when those properties are reported |
-| Scene / Scheduler | Recognized in metadata; no generic scene editor or schedule programming |
+| Scene / Scheduler | Manage 16 groups and 16 custom scenes. Writing requires a verified Scene Setup Server and AppKey binding. Scheduling is read-only. |
 
 The gateway checks **bound SIG models** and authenticated Composition Data: element count, Company/Product IDs and imported capabilities. Missing Composition Data does not block valid replies using the imported AppKey; a confirmed mismatch blocks controls.
 
