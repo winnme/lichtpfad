@@ -1,4 +1,5 @@
 #include "mesh_protocol.h"
+#include "group_protocol.h"
 #include <cassert>
 #include <cstdio>
 #include <random>
@@ -6,6 +7,42 @@
 using namespace esphome::steinel_mesh::protocol;
 
 int main() {
+  {
+    namespace g = esphome::steinel_mesh::groups;
+    g::Job job;
+    job.address = 0xc123;
+    auto &left = job.members[0], &right = job.members[1];
+    const uint8_t scenes[]{6, 0, 0x11, 0x12}, group_addr[]{0x23, 0xc1};
+    assert(left.scenes.parse(scenes, 4, true) && left.scenes.has(6) && left.scenes.has(0x1211));
+    assert(!left.scenes.parse(scenes, 3, true) && !left.scenes.has(6));
+    assert(!left.lc_sub.parse(scenes, 4));
+    assert(left.lc_sub.parse(nullptr, 0) && !left.lc_sub.has(job.address));
+    assert(!left.can_change(g::LC_SUB, job.address, 2));
+    left.identity = true; left.mode = 0; left.om = 1; left.on = 0;
+    assert(left.can_change(g::LC_SUB, job.address, 2));
+    assert(!left.can_change(g::ON_SUB, job.address, 2));
+    assert(left.lc_sub.parse(group_addr, 2) && left.on_sub.parse(group_addr, 2));
+    assert(!left.can_change(g::LC_SUB, job.address, 2));
+    const uint8_t motion[]{0x40, 0x08, 100};
+    assert(left.motion(2, motion, sizeof motion) && left.sensor == 2);
+    assert(!left.can_change(g::PUB, job.address, 2));
+    left.pub_known = true;
+    left.pub = {0xc234, 2, true, 6, 3, 5};
+    assert(left.can_change(g::PUB, job.address, 2) && !left.can_change(g::PUB, job.address, 3));
+    auto backup = left.pub;
+    left.pub = backup.to(job.address, 2);
+    assert(left.pub.period == 3 && left.pub.transmit == 5 && left.pub.credential);
+    assert(left.linked(job.address, 2) && !job.controlled());
+    right = left; right.om = -1;
+    assert(!job.controlled() && !right.can_change(g::PUB, job.address, 2));
+    right.om = 1;
+    assert(job.controlled());
+    right.on = -1;
+    assert(!job.controlled());
+    left.pub = backup;
+    assert(left.pub.same(backup) && !left.linked(job.address, 2));
+    assert(sizeof(job) < 1024);
+  }
   {
     FirmwareVersion version{};
     assert(firmware_version("2.0.1-rc.1", 10, version));
@@ -243,8 +280,8 @@ int main() {
     0,0,2,1,0,0x11,1,0x11,0x63,0x05,3,0x10,
     0,0,2,0,0,0x11,1,0x11
   };
-  assert(composition(lamp_composition, sizeof(lamp_composition), caps, count));
-  assert(count == 4 && caps[0] == (ONOFF | LIGHTNESS | SCENE | SCHEDULER) &&
+  assert(composition(lamp_composition, sizeof(lamp_composition), caps, count, true));
+  assert(count == 4 && caps[0] == (ONOFF | LIGHTNESS | SCENE | SCHEDULER | SCENE_SETUP) &&
          caps[1] == (ONOFF | LC) && caps[2] == SENSOR && caps[3] == SENSOR);
   const auto lamp_caps = caps;
   assert(!composition(lamp_composition, sizeof(lamp_composition) - 1, caps, count));

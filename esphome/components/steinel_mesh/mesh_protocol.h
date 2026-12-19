@@ -30,6 +30,7 @@ constexpr uint16_t LIGHTNESS = 2;
 constexpr uint16_t LC = 4;
 constexpr uint16_t SENSOR = 8;
 constexpr uint16_t SCENE = 16;
+constexpr uint16_t SCENE_SETUP = 64;
 constexpr uint16_t SCHEDULER = 32;
 constexpr uint16_t UNKNOWN_BINDING = 0xFFFF;
 constexpr uint32_t UNKNOWN_24 = 0xFFFFFF;
@@ -463,7 +464,7 @@ template<typename Consumer> bool sensor_records(const uint8_t *data, size_t size
 }
 
 inline bool composition(const uint8_t *data, size_t size, std::array<uint16_t, MAX_ELEMENTS> &caps,
-                        uint8_t &count) {
+                        uint8_t &count, bool include_setup = false) {
   if (data == nullptr || size < 10) return false;
   std::array<uint16_t, MAX_ELEMENTS> parsed{};
   size_t offset = 10;
@@ -474,7 +475,11 @@ inline bool composition(const uint8_t *data, size_t size, std::array<uint16_t, M
     offset += 4;
     const size_t needed = size_t(sig) * 2 + size_t(vendor) * 4;
     if (needed > size - offset) return false;
-    for (size_t i = 0; i < sig; ++i) parsed[elements] |= capability(le16(data + offset + i * 2));
+    for (size_t i = 0; i < sig; ++i) {
+      const auto model = le16(data + offset + i * 2);
+      // Setup is live evidence only. Keep the imported catalog and report masks stable.
+      parsed[elements] |= include_setup && model == 0x1204 ? SCENE_SETUP : capability(model);
+    }
     offset += needed;
     ++elements;
   }
