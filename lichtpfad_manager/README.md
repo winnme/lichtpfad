@@ -1,6 +1,6 @@
 # Lichtpfad Manager
 
-Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.21 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 3.2.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
+Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.22 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 3.2.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
 
 For an existing installation, [export the previous manager configuration](../docs/migration.md) before changing the add-on ID.
 
@@ -517,3 +517,7 @@ For a new controller, USB-pair the blank device to this network, configure its p
 In Commissioning, compare a fresh complete Steinel export with the gateway archive. Perform physical additions and removals through the owning provisioner first. The comparison rejects network or key changes, collision with a former element range, reused device keys, and changes of identity at a retained address. It reports added, removed and retained nodes.
 
 Select one removed device and one addition to copy compatible single-device profile settings by scene. The zone, group and model layout must agree. Group membership must already be assigned in the new export. Shared profiles, keys, bindings and unknown fields stay with the incoming export. Review changes, then download the encrypted LPCFG. A change to either input invalidates the review. The download does not alter a running controller. Use the paired blank-controller setup workflow to activate an updated inventory. The current firmware cannot re-provision an imported network in place.
+
+### Interrupted DFU rehearsal (alpha.22)
+
+Select the pinned Spot ONE SC 1.9.0 SFU in Firmware and choose the stepwise simulation. Each step transfers up to eight application objects. Simulate a disconnect to drop an uncommitted packet, then continue. Resume checks the committed bytes, object boundary, offset and CRC. The final report compares the received init and image bytes to the package. A step token expires after two minutes and is bound to the gateway and Ingress user. Cancel or start again to discard the current rehearsal. Sessions are held in memory. A virtual receiver cannot demonstrate hardware signature acceptance, BLE recovery or a lamp's firmware revision.

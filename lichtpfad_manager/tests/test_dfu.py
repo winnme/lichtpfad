@@ -300,3 +300,55 @@ def test_variable_object_sizes_preserve_every_byte(size, monkeypatch):
     dfu.transfer(peer, init, image)
     assert peer.committed == {1: init, 2: image}
     assert peer.executions == 1 + (len(image) + size - 1) // size
+
+
+def test_resume_after_uncommitted_packet_and_compare_bytes(monkeypatch):
+    blob = (
+        Path(os.environ["SFU"]).read_bytes()
+        if os.environ.get("SFU")
+        else synthetic(monkeypatch)
+    )
+    job = dfu.Rehearsal(blob)
+    first = job.advance("next")
+    paused = job.advance("interrupt")
+    assert paused["received"] == first["received"] == 32768
+    assert not job.peer.pending
+    while not job.closed:
+        result = job.advance("next")
+    assert result["objects"] == 63 and result["packets"] == 12587
+    assert result["state"] == "verified" and not result["install"]
+    assert job.peer.committed[2] == job.image
+    with pytest.raises(dfu.ProtocolError):
+        job.advance("next")
+
+
+def test_rehearsal_rejects_bad_prefix_token_replay_and_other_user(monkeypatch):
+    blob = synthetic(monkeypatch)
+    job = dfu.Rehearsal(blob)
+    job.advance("next")
+    job.peer.committed[2][0] ^= 1
+    with pytest.raises(dfu.ProtocolError):
+        job.advance("next")
+    monkeypatch.setattr(server, "simulation_session", None)
+    owner = ("network", "user")
+    start = server.simulation_action(owner, None, "next", blob)
+    with pytest.raises(server.HTTPException):
+        server.simulation_action(("network", "other"), start["token"], "next")
+    step = server.simulation_action(owner, start["token"], "next")
+    with pytest.raises(server.HTTPException):
+        server.simulation_action(owner, start["token"], "next")
+    assert (
+        server.simulation_action(owner, step["token"], "cancel")["state"] == "cancelled"
+    )
+    assert server.simulation_session is None
+
+
+def test_expired_simulation_cannot_resume(monkeypatch):
+    monkeypatch.setattr(server, "simulation_session", None)
+    owner = ("gateway", "admin")
+    result = server.simulation_action(owner, None, "next", synthetic(monkeypatch))
+    with monkeypatch.context() as m:
+        m.setattr(server.time, "monotonic", lambda: float("inf"))
+        with pytest.raises(server.HTTPException):
+            server.simulation_action(owner, result["token"], "next")
+    assert server.simulation_session is None

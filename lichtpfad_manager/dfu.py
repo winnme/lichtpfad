@@ -158,8 +158,8 @@ class VirtualBootloader:
         self.packets += 1
 
 
-def transfer(peer, init, image):
-    """Encode the control point and packet streams. Reject non-empty sessions."""
+def transfer(peer, init, image, *, resume=False, batch=None):
+    """Encode the control point and packet streams. Resume only verified, committed virtual objects."""
 
     def exchange(frame, length=0):
         response = peer.control(frame)
@@ -171,13 +171,20 @@ def transfer(peer, init, image):
     for kind, payload in ((1, init), (2, image)):
         limit, offset, crc = struct.unpack("<III", exchange(bytes([6, kind]), 12))
         if (
-            offset
-            or crc
-            or not 1 <= limit <= 65536
+            not 1 <= limit <= 65536
+            or (not resume and offset)
+            or offset > len(payload)
+            or (offset != len(payload) and offset % limit)
+            or zlib.crc32(payload[:offset]) != crc
+            or (resume and peer.committed[kind] != payload[:offset])
             or (kind == 1 and len(payload) > limit)
         ):
             raise ProtocolError("Unknown object state")
-        for pos in range(0, len(payload), limit):
+        for pos in range(offset, len(payload), limit):
+            if kind == 2 and batch is not None:
+                if not batch:
+                    return
+                batch -= 1
             block = payload[pos : pos + limit]
             exchange(struct.pack("<BBI", 1, kind, len(block)))
             for start in range(0, len(block), 20):
@@ -192,6 +199,10 @@ def rehearse(blob):
     init, image = package(blob)
     peer = VirtualBootloader()
     transfer(peer, init, image)
+    return report(peer, init, image)
+
+
+def report(peer, init, image):
     if peer.committed != {1: init, 2: image}:
         raise ProtocolError("Incomplete simulation")
     return {
@@ -205,3 +216,57 @@ def rehearse(blob):
         "packets": peer.packets,
         "crc32": f"{zlib.crc32(image):08x}",
     }
+
+
+class Rehearsal:
+    """Hold only one in-memory receiver. The caller serializes access."""
+
+    def __init__(self, blob):
+        self.init, self.image = package(blob)
+        self.peer = VirtualBootloader()
+        self.events = []
+        self.closed = False
+
+    def advance(self, action):
+        if self.closed or action not in ("next", "interrupt", "cancel"):
+            raise ProtocolError("Invalid simulation action")
+        if action == "cancel":
+            self.closed = True
+            return {"simulation": True, "install": False, "state": "cancelled"}
+        if action == "interrupt":
+            # Simulate link loss after a packet but before Execute. Reconnect
+            # to a virtual receiver that retained only committed objects.
+            peer = self.peer
+            pos = len(peer.committed[2])
+            if self.events and self.events[-1]["offset"] == pos:
+                raise ProtocolError("Resume before another interruption")
+            if not pos or pos >= len(self.image):
+                raise ProtocolError("No checkpoint")
+            block = self.image[pos : pos + peer.limits[2]]
+            peer.control(struct.pack("<BBI", 1, 2, len(block)))
+            peer.packet(block[:20])
+            peer.pending.clear()
+            peer.expected = 0
+            self.events.append({"offset": pos, "state": "interrupted"})
+        else:
+            transfer(self.peer, self.init, self.image, resume=True, batch=8)
+        done = len(self.peer.committed[2])
+        if done == len(self.image):
+            self.closed = True
+            result = report(self.peer, self.init, self.image)
+            self.events.append({"offset": done, "state": "verified"})
+        else:
+            result = {
+                "simulation": True,
+                "install": False,
+                "image_bytes": len(self.image),
+            }
+        return result | {
+            "received": done,
+            "events": self.events,
+            "state": "verified"
+            if self.closed
+            else "interrupted"
+            if action == "interrupt"
+            else "running",
+        }

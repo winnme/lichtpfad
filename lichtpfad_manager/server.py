@@ -1176,6 +1176,49 @@ def schedule(stop):
 simulation_lock = threading.Lock()
 
 
+simulation_session = None
+
+
+def simulation_action(owner, token, action, blob=None):
+    global simulation_session
+    now = time.monotonic()
+    if simulation_session and simulation_session[2] <= now:
+        simulation_session = None
+    if blob is not None:
+        if simulation_session and simulation_session[0] != owner:
+            raise HTTPException(409)
+        job = dfu.Rehearsal(blob)
+    else:
+        if not simulation_session or simulation_session[:2] != (owner, token):
+            raise HTTPException(409)
+        job = simulation_session[3]
+    simulation_session = None
+    result = job.advance(action)
+    if not job.closed:
+        key = secrets.token_urlsafe(24)
+        simulation_session = (owner, key, now + 120, job)
+        result["token"] = key
+    return result
+
+
+class SimulationCommand(BaseModel, extra="forbid"):
+    token: str = Field(min_length=32, max_length=32)
+    action: Literal["next", "interrupt", "cancel"]
+
+
+@app.post("/api/{index}/firmware/step")
+def simulation_step(index: int, command: SimulationCommand, request: Request):
+    owner = (gateway(index)[1], request.headers.get("x-remote-user-id", ""))
+    if not simulation_lock.acquire(blocking=False):
+        raise HTTPException(409)
+    try:
+        return simulation_action(owner, command.token, command.action)
+    except dfu.ProtocolError:
+        raise HTTPException(409, "Checkpoint failed") from None
+    finally:
+        simulation_lock.release()
+
+
 @app.post("/api/{index}/firmware/rehearse")
 async def simulate_upload(index: int, request: Request):
     gateway(index)
@@ -1190,6 +1233,9 @@ async def simulate_upload(index: int, request: Request):
                 if len(blob) + len(chunk) > dfu.SIZE:
                     raise HTTPException(413)
                 blob.extend(chunk)
+        if request.headers.get("x-dfu-simulation") == "step":
+            owner = (gateway(index)[1], request.headers.get("x-remote-user-id", ""))
+            return simulation_action(owner, None, "next", blob)
         return dfu.rehearse(blob)
     except TimeoutError:
         raise HTTPException(408) from None

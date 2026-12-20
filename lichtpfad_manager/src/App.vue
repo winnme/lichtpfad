@@ -176,6 +176,7 @@ const labResult = ref<{
   crc32: string;
   sha256: string;
 }>();
+const checkpoint = ref<any>();
 const labError = ref(false);
 const observations = computed(
   () =>
@@ -183,11 +184,29 @@ const observations = computed(
       ?.observations ?? [],
 );
 function choosePackage(event: Event) {
+  checkpoint.value = undefined;
   labFile.value = (event.target as HTMLInputElement).files?.[0];
   labResult.value = undefined;
   labError.value = false;
 }
-function rehearse() {
+function step(action: string) {
+  run(async () => {
+    try {
+      const report = await request(api("firmware/step"), {
+        token: checkpoint.value.token,
+        action,
+      });
+      if (!report.simulation || report.install !== false) throw Error();
+      checkpoint.value = report;
+      if (report.state === "verified") labResult.value = report;
+    } catch {
+      checkpoint.value = undefined;
+      labError.value = true;
+    }
+  });
+}
+function rehearse(stepped = false) {
+  checkpoint.value = undefined;
   run(async () => {
     labError.value = false;
     labResult.value = undefined;
@@ -202,7 +221,11 @@ function rehearse() {
     }
     const response = await fetch(api("firmware/rehearse"), {
       method: "POST",
-      headers: { "X-Steinel": "1", "Content-Type": "application/octet-stream" },
+      headers: {
+        ...(stepped ? { "X-DFU-Simulation": "step" } : {}),
+        "X-Steinel": "1",
+        "Content-Type": "application/octet-stream",
+      },
       body: file,
       signal: AbortSignal.timeout(35000),
     });
@@ -212,7 +235,8 @@ function rehearse() {
     }
     const report = await response.json();
     if (report.simulation !== true || report.install !== false) throw Error();
-    labResult.value = report;
+    if (stepped) checkpoint.value = report;
+    else labResult.value = report;
   });
 }
 function checkFirmware(path = "firmware") {
@@ -296,6 +320,7 @@ onUnmounted(() => {
 });
 function load(page: number) {
   run(async () => {
+    checkpoint.value = undefined;
     labFile.value = undefined;
     labResult.value = undefined;
     labError.value = false;
@@ -736,7 +761,48 @@ onMounted(() => load(0));
               >{{ lab[1] }}
               <input type="file" accept=".sfu" @change="choosePackage"
             /></label>
-            <button :disabled="!labFile" @click="rehearse">{{ lab[3] }}</button>
+            <button :disabled="!labFile" @click="rehearse()">
+              {{ lab[3] }}
+            </button>
+            <button :disabled="!labFile" @click="rehearse(true)">
+              {{
+                lang === "de"
+                  ? "Schrittweise simulieren"
+                  : "Step through simulation"
+              }}
+            </button>
+            <div v-if="checkpoint">
+              <p>
+                {{ checkpoint.state }} · {{ checkpoint.received ?? 0 }} /
+                {{ checkpoint.image_bytes ?? 0 }} B
+              </p>
+              <progress
+                v-if="checkpoint.image_bytes"
+                :max="checkpoint.image_bytes"
+                :value="checkpoint.received"
+              />
+              <template v-if="checkpoint.token">
+                <button @click="step('next')">
+                  {{ lang === "de" ? "Fortsetzen" : "Continue" }}
+                </button>
+                <button
+                  v-if="checkpoint.state === 'running'"
+                  @click="step('interrupt')"
+                >
+                  {{
+                    lang === "de"
+                      ? "Verbindungsabbruch simulieren"
+                      : "Simulate disconnect"
+                  }}
+                </button>
+                <button @click="step('cancel')">
+                  {{ lang === "de" ? "Abbrechen" : "Cancel" }}
+                </button>
+              </template>
+              <p v-for="e in checkpoint.events">
+                {{ e.state }} · {{ e.offset }} B
+              </p>
+            </div>
             <p v-if="labError" role="alert">{{ lab[9] }}</p>
             <div v-if="labResult">
               <p>{{ lab[4] }} · {{ fw[12] }}</p>

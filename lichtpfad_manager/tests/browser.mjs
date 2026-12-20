@@ -244,6 +244,17 @@ try {
         });
       }
       if (path === "api/0/firmware/rehearse") {
+        if (request.headers()["x-dfu-simulation"] === "step")
+          return route.fulfill({
+            json: {
+              simulation: true,
+              install: false,
+              state: "running",
+              received: 32768,
+              image_bytes: 251308,
+              token: "one",
+            },
+          });
         assert.equal(
           request.headers()["content-type"],
           "application/octet-stream",
@@ -260,6 +271,20 @@ try {
             init_bytes: 142,
             crc32: "ed5d1ac6",
             sha256: "fixture",
+          },
+        });
+      }
+      if (path === "api/0/firmware/step") {
+        const { action, token } = request.postDataJSON();
+        assert.equal(token, action === "interrupt" ? "one" : "two");
+        return route.fulfill({
+          json: {
+            simulation: true,
+            install: false,
+            state: action === "interrupt" ? "interrupted" : "cancelled",
+            received: 32768,
+            image_bytes: 251308,
+            token: action === "interrupt" ? "two" : undefined,
           },
         });
       }
@@ -385,6 +410,11 @@ try {
   await page.getByText("Simulation complete", { exact: false }).waitFor();
   await page.getByText("CRC32 ed5d1ac6", { exact: false }).waitFor();
   assert.equal(simulations, 1);
+  await page.getByRole("button", { name: "Step through simulation" }).click();
+  await page.getByRole("button", { name: "Simulate disconnect" }).click();
+  await page.getByText(/interrupted.*32768/).waitFor({ timeout: 5000 });
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByText(/cancelled.*32768/).waitFor({ timeout: 5000 });
   assert.equal(await page.getByRole("button", { name: /install/i }).count(), 0);
   await tabs.nth(4).click();
   const review = page.locator("[data-profile-review]");
