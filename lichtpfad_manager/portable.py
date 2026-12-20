@@ -1,5 +1,6 @@
 """Ingress-only backup conversion and read-only cloud access."""
 
+import hashlib
 import json
 import os
 import re
@@ -31,6 +32,43 @@ def download(name, data):
         media_type="application/octet-stream",
         headers={"Content-Disposition": f'attachment; filename="{name}"'},
     )
+
+
+def history(directory, action, password, payload):
+    folder = directory / "archives"
+    with gateway_config.LOCK:
+        if action == "history":
+            steinel.require(not payload)
+            entries = []
+            for path in folder.glob("*.lpcfg"):
+                if (
+                    not re.fullmatch("[a-f0-9]{64}", path.stem)
+                    or path.is_symlink()
+                    or not path.is_file()
+                ):
+                    continue
+                stat = path.stat()
+                entries.append(
+                    {
+                        "id": path.stem,
+                        "bytes": stat.st_size,
+                        "time": int(stat.st_mtime * 1000),
+                    }
+                )
+            return sorted(
+                entries, key=lambda item: (item["time"], item["id"]), reverse=True
+            )
+        digest = payload.decode("ascii")
+        steinel.require(re.fullmatch("[a-f0-9]{64}", digest))
+        path = folder / (digest + ".lpcfg")
+        steinel.require(not path.is_symlink() and path.is_file())
+        with path.open("rb") as stream:
+            blob = stream.read(lpcfg.LIMIT + 1)
+        steinel.require(
+            len(blob) <= lpcfg.LIMIT and hashlib.sha256(blob).hexdigest() == digest
+        )
+        lpcfg.decode(blob, password)
+        return download(digest + ".lpcfg", blob)
 
 
 def convert(action, password, body, rows):
@@ -181,6 +219,10 @@ async def handle(action, request: Request, directory, rows=None, peer=None):
                 )
                 if isinstance(result, bytes)
                 else result
+            )
+        if action in ("history", "recall"):
+            return await run_in_threadpool(
+                history, directory, action, password, payload
             )
         if action in ("login", "networks", "network", "logout"):
             return await run_in_threadpool(

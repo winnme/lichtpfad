@@ -139,18 +139,32 @@ function select(next?: File) {
   preview.value = null;
   failed.value = false;
 }
+const history = ref<{ id: string; time: number; bytes: number }[]>();
+const historyLabel = computed(
+  () =>
+    ({
+      de: "Lokale Kopien einschließlich Entwürfen",
+      en: "Local copies including drafts",
+      fr: "Copies locales et brouillons",
+      pl: "Kopie lokalne i wersje robocze",
+    })[props.lang],
+);
 async function run(action: string, id = "") {
   busy.value = true;
   failed.value = false;
   try {
     const cloud = ["login", "logout", "networks", "network"].includes(action);
-    const secret = new TextEncoder().encode(cloud ? vault.value : pass.value);
+    const secret = new TextEncoder().encode(
+      action === "history" ? "" : cloud ? vault.value : pass.value,
+    );
     if (secret.length > 512) throw Error();
-    const payload = cloud
-      ? action === "login"
-        ? JSON.stringify({ email: email.value, password: password.value })
-        : id
-      : file.value!;
+    const payload = ["history", "recall"].includes(action)
+      ? id
+      : cloud
+        ? action === "login"
+          ? JSON.stringify({ email: email.value, password: password.value })
+          : id
+        : file.value!;
     if (action === "login" || action === "networks") networks.value = [];
     password.value = "";
     const response = await fetch(
@@ -170,6 +184,10 @@ async function run(action: string, id = "") {
       },
     );
     if (!response.ok) throw Error();
+    if (action === "history") {
+      history.value = await response.json();
+      return;
+    }
     if (action === "logout") {
       networks.value = [];
       email.value = vault.value = "";
@@ -185,6 +203,10 @@ async function run(action: string, id = "") {
       return;
     }
     const blob = await response.blob();
+    if (action === "recall") {
+      select(new File([blob], id + ".lpcfg"));
+      return;
+    }
     if (action === "network") {
       select(new File([blob], "steinel-backup.json"));
       return;
@@ -250,6 +272,16 @@ async function run(action: string, id = "") {
         v-model="pass"
         :placeholder="t[1]"
       />
+      <details>
+        <summary>{{ historyLabel }}</summary>
+        <button @click="run('history')">{{ archiveLabels[1] }}</button>
+        <div v-for="entry in history" :key="entry.id">
+          <button :disabled="!pass" @click="run('recall', entry.id)">
+            {{ new Date(entry.time).toLocaleString(lang) }} ·
+            {{ entry.bytes }} B · {{ entry.id.slice(0, 12) }}
+          </button>
+        </div>
+      </details>
       <button
         v-for="(action, i) in ['preview', 'protect', 'original', 'diagnostics']"
         :disabled="!file"

@@ -33,6 +33,12 @@ try {
       return route.fulfill({ path: resolve("dist", path || "index.html") });
     if (request.method() === "POST") {
       assert.equal(request.headers()["x-steinel"], "1");
+      if (path === "api/portable/history")
+        return route.fulfill({
+          json: [{ id: "f".repeat(64), bytes: 8807, time: 1 }],
+        });
+      if (path === "api/portable/recall")
+        return route.fulfill({ body: "LPCF" });
       if (path === "api/portable/gateway/0/compare") {
         return route.fulfill({
           json: {
@@ -266,6 +272,14 @@ try {
   await page.getByText(/Revision 5/).waitFor();
   await page.getByRole("button", { name: "Discard", exact: true }).click();
   await page.getByText(/Revision 4/).waitFor();
+  await page.getByText("Local copies including drafts").click();
+  await page
+    .locator("details")
+    .filter({ hasText: "Local copies including drafts" })
+    .getByRole("button", { name: "Check status" })
+    .click();
+  await page.getByRole("button", { name: /8807 B/ }).click();
+  await page.getByText("f".repeat(64) + ".lpcfg", { exact: true }).waitFor();
   assert.deepEqual(errors, []);
   console.log(
     "Manager browser passed for 44 Ingress views and local profile save",

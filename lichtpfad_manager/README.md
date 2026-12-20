@@ -101,3 +101,13 @@ value and the current confirmed reading. A conflict blocks the complete
 download. If eligible, **Merged JSON** repeats the checks and returns an
 updated copy of the selected file. Independent incoming changes are preserved.
 The output contains unencrypted Mesh keys. The Manager does not upload it.
+
+### Local copies including drafts
+
+Open the local copies list in the LPCFG tab and request its status. Enter
+the backup passphrase and select a copy by local storage date, size and
+SHA-256 prefix. The Manager checks the full digest and authenticates the
+encrypted file before selecting it for preview or original export. This
+works without the gateway or cloud. Copies include previous gateway exports
+and staged files, even after discard. Only gateway readback establishes
+which copy is active. Selecting a file does not start a transfer.

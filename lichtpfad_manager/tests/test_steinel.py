@@ -139,7 +139,7 @@ def test_cloud_credentials_encrypted_and_revocable(network, tmp_path, monkeypatc
 
 
 @pytest.mark.anyio
-async def test_ingress_portable_export_and_restore(network):
+async def test_ingress_portable_export_and_restore(network, tmp_path, monkeypatch):
     import json
     import struct
 
@@ -169,6 +169,23 @@ async def test_ingress_portable_export_and_restore(network):
         blob = (await request("protect", raw)).content
         assert blob.startswith(b"LPCF")
         assert (await request("original", blob)).content == raw
+        import gateway_config
+
+        monkeypatch.setattr(server, "DATA", tmp_path)
+        assert (await request("history", b"")).json() == []
+        gateway_config.keep(tmp_path, blob)
+        (entry,) = (await request("history", b"")).json()
+        digest = entry["id"].encode()
+        assert entry["bytes"] == len(blob)
+        assert (await request("recall", digest)).content == blob
+        assert (await request("recall", b"../cloud.enc")).status_code == 422
+        prefix = prefix[:-1] + bytes([prefix[-1] ^ 1])
+        assert (await request("recall", digest)).status_code == 422
+        prefix = prefix[:-1] + password[-1:]
+        next((tmp_path / "archives").glob("*.lpcfg")).write_bytes(
+            (await request("protect", raw)).content
+        )
+        assert (await request("recall", digest)).status_code == 422
 
 
 def test_updated_only_confirmed_independent_profile(network):
