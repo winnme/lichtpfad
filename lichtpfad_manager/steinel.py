@@ -52,7 +52,123 @@ def address(value):
     return n
 
 
-def project(data):
+def program_records(vendor, groups, profiles, infos):
+    neighbors = []
+    edges = set()
+    for row in vendor.get("neighbors", []):
+        source, target = row["groupAddress"], row["neighborAddress"]
+        require(
+            source in groups
+            and target in groups
+            and source != target
+            and (source, target) not in edges
+        )
+        edges.add((source, target))
+        neighbors.append({"source": source, "target": target})
+    reactions = []
+    windows = []
+    for row in vendor.get("neighborSettings", []):
+        pid = row.get("profileId")
+        if pid is not None:
+            require(pid in profiles)
+            reactions.append(
+                {
+                    "profile": pid,
+                    "level": row["neighborLevel"],
+                    "backlight": row["neighborBacklight"],
+                }
+            )
+    for row in vendor.get("brightnessSettings", []):
+        pid = row.get("profileId")
+        if pid is None:
+            continue
+        require(pid in profiles)
+        for key, suffix in (
+            ("operationTime", "OperationTime"),
+            ("savingMode", "SavingMode"),
+        ):
+            if key not in row:
+                continue
+            start, end = row.get("start" + suffix), row.get("end" + suffix)
+            require(type(row[key]) is bool)
+            if row[key]:
+                require(
+                    isinstance(start, str) and isinstance(end, str) and start and end
+                )
+            windows.append(
+                {
+                    "profile": pid,
+                    "kind": key,
+                    "enabled": row[key],
+                    "start": start,
+                    "end": end,
+                }
+            )
+    temporary = []
+    sequences = []
+    for name in ("scheduledTemporaryScenes", "sequencerEntries"):
+        for row in vendor.get(name, []):
+            pid = row.get("profileId")
+            require(pid is None or pid in profiles)
+            slot = {
+                "profile": pid,
+                "start": row["start"],
+                "end": row["end"],
+                "first": row.get("startSchedulerIndex"),
+                "last": row["endSchedulerIndex"],
+            }
+            require(type(slot["last"]) is int and 0 <= slot["last"] < 16)
+            if slot["first"] is not None:
+                require(type(slot["first"]) is int and 0 <= slot["first"] < 16)
+            if name == "scheduledTemporaryScenes":
+                require(
+                    row["nodeAddress"] in infos
+                    and all(
+                        isinstance(row[k], str) and row[k]
+                        for k in ("sceneId", "start", "end")
+                    )
+                )
+                temporary.append(
+                    {**slot, "node": row["nodeAddress"], "sceneId": row["sceneId"]}
+                )
+            else:
+                require(row["address"] in infos or row["address"] in groups)
+                require(
+                    slot["first"] is not None
+                    and isinstance(row["action"], str)
+                    and isinstance(row["weekdays"], str)
+                    and type(row["start"]) is int
+                    and type(row["end"]) is int
+                )
+                sequences.append(
+                    {
+                        **slot,
+                        "address": row["address"],
+                        "action": row["action"],
+                        "weekdays": row["weekdays"],
+                    }
+                )
+    subscenes = []
+    for row in vendor.get("subsceneConfigurations", []):
+        subscenes.append(
+            {
+                "address": row["address"],
+                "channel": row["daliChannel"],
+                "baseAfter": row["baseLightAfter"],
+                **{f"level{i}": row[f"lightness{i}"] for i in range(1, 6)},
+            }
+        )
+    return {
+        "neighbors": neighbors,
+        "reactions": reactions,
+        "windows": windows,
+        "temporary": temporary,
+        "sequences": sequences,
+        "subscenes": subscenes,
+    }
+
+
+def project(data, *, schema=2):
     vendor = data["steinel"]
     groups = indexed(vendor.get("groupInfos", []), "groupAddress")
     areas = indexed(vendor.get("areas", []), "id")
@@ -151,7 +267,14 @@ def project(data):
         )
     profiles = indexed(vendor.get("profiles", []), "id")
     settings = [
-        indexed(vendor.get(section, []), "profileId")
+        indexed(
+            [
+                row
+                for row in vendor.get(section, [])
+                if row.get("profileId") is not None
+            ],
+            "profileId",
+        )
         for section in ("lightingSettings", "brightnessSettings")
     ]
     mapped = []
@@ -177,6 +300,7 @@ def project(data):
             }
         )
     return {
+        **(program_records(vendor, groups, profiles, infos) if schema >= 2 else {}),
         "network": data["meshName"],
         "areas": [{"id": k, "name": a["name"]} for k, a in areas.items()],
         "zones": [

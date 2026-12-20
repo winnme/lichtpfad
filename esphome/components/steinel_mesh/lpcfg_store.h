@@ -80,7 +80,8 @@ class LpcfgStore {
   template<class Verifier> bool validate(Verifier &verifier) {
     if (phase_ != Phase::COMPLETE) return fail();
     if (!stream(active_ ^ 1, total_, [&](const uint8_t *bytes, size_t len, size_t offset) {
-          if (!offset && std::memcmp(bytes, "LPCF\x01\x00\x01\x00", 8)) return false;
+          if (!offset && (std::memcmp(bytes, "LPCF\x01\x00", 6) ||
+                          (bytes[6] != 1 && bytes[6] != 2) || bytes[7])) return false;
           return verifier.update(bytes, len);
         }) || !verifier.finish()) return fail();
     phase_ = Phase::VALIDATED;

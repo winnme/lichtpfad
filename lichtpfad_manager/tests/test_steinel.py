@@ -262,3 +262,83 @@ def test_updated_reference_one_product_only():
         "desired": 2100,
     }
     assert steinel.parse(steinel.updated(raw, [row])) == expected
+
+
+def test_programs_direction_and_schedule_records(network):
+    import lpcfg
+
+    vendor = network["steinel"]
+    vendor["groupInfos"].append({"groupAddress": 49154})
+    vendor["neighbors"] = [{"groupAddress": 49152, "neighborAddress": 49154}]
+    vendor["profiles"] = [{"id": "p", "name": "Day", "sceneNumber": 1}]
+    vendor["brightnessSettings"] = [
+        {
+            "profileId": "p",
+            "operationTime": True,
+            "startOperationTime": "17:00:00",
+            "endOperationTime": "08:00:00",
+        }
+    ]
+    vendor["neighborSettings"] = [
+        {"profileId": "p", "neighborLevel": 40, "neighborBacklight": False}
+    ]
+    vendor["scheduledTemporaryScenes"] = [
+        {
+            "nodeAddress": 2,
+            "sceneId": "s",
+            "start": "2026-03-01T10:00",
+            "end": "2026-03-01T11:00",
+            "endSchedulerIndex": 1,
+        }
+    ]
+    vendor["sequencerEntries"] = [
+        {
+            "address": 49152,
+            "action": "scene",
+            "profileId": "p",
+            "weekdays": "MON",
+            "start": 100,
+            "end": 120,
+            "startSchedulerIndex": 2,
+            "endSchedulerIndex": 3,
+        }
+    ]
+    vendor["subsceneConfigurations"] = [
+        {
+            "address": 2,
+            "daliChannel": 0,
+            "baseLightAfter": False,
+            **{f"lightness{i}": i * 10 for i in range(1, 6)},
+        }
+    ]
+    view = steinel.project(network)
+    assert view["neighbors"] == [{"source": 49152, "target": 49154}]
+    assert view["windows"][0]["end"] == "08:00:00"
+    tags = [tag for tag, _ in lpcfg.records(b"".join(lpcfg.operational(network)))]
+    assert [t for t in tags if t >= 15] == list(range(15, 21))
+    vendor["sequencerEntries"][0]["endSchedulerIndex"] = 16
+    with pytest.raises(ValueError):
+        steinel.project(network)
+    vendor["sequencerEntries"][0]["endSchedulerIndex"] = 3
+    vendor["neighbors"][0]["neighborAddress"] = 49152
+    with pytest.raises(ValueError):
+        steinel.project(network)
+
+
+def test_lpcfg_schema_one_remains_readable(network):
+    import gzip
+    import json
+    from uuid import UUID
+
+    import lpcfg
+
+    raw = json.dumps(network).encode()
+    secret, salt, nonce = os.urandom(24), os.urandom(16), os.urandom(12)
+    header = lpcfg.HEADER.pack(
+        b"LPCF", 1, 1, UUID(network["meshUUID"]).bytes, 9, salt, nonce
+    )
+    payload = b"".join(lpcfg.operational(network, 1)) + lpcfg.record(
+        14, gzip.compress(raw)
+    )
+    blob = header + lpcfg.cipher(secret, salt).encrypt(nonce, payload, header)
+    assert lpcfg.decode(blob, secret) == (raw, 9, [])

@@ -2,10 +2,10 @@
 import { computed, ref } from "vue";
 const props = defineProps<{ lang: string; gateway: number }>();
 const labels: Record<string, string> = {
-  de: "Vorschau|Sicherungspasswort (mind. 12 Bytes)|Verschlüsseln|Original herunterladen (enthält Schlüssel)|Diagnose|Datei, Zugang oder Passwort prüfen|Cloud-Passwort|Tresorpasswort (mind. 12 Bytes)|Anmelden und speichern|Netze laden|Zugang löschen|Bereiche|Produkte|Hauptlicht|Grundlicht|Dämmerungsschwelle|Helligkeitssensor der Gruppe|Vollautomatik|Passwörter getrennt sichern. Kein Schreiben auf Geräte.|Verlauf Nr.|Aktualisiertes JSON (enthält Schlüssel)|Bewegungsmelder|Szenen|Konstantlichtregelung|An|Aus|Nicht zugeordnet",
-  en: "Preview|Backup passphrase (12 bytes minimum)|Encrypt|Download original (contains keys)|Diagnostics|Check file, credentials or passphrase|Cloud password|Vault passphrase (12 bytes minimum)|Sign in and save|Load networks|Forget account|Areas|Products|Main light|Basic light|Twilight threshold|Group brightness sensor|Fully automatic|Keep passwords separately. No device writes.|History ID|Updated JSON (contains keys)|Motion detector|Scenes|Constant lighting control|On|Off|Unassigned",
-  fr: "Aperçu|Mot de passe de sauvegarde (12 octets minimum)|Chiffrer|Télécharger l’original (contient des clés)|Diagnostic|Vérifiez le fichier et les mots de passe|Mot de passe cloud|Mot de passe du coffre (12 octets minimum)|Connexion et enregistrement|Charger les réseaux|Effacer le compte|Zones|Produits|Éclairage principal|Balisage|Seuil de luminosité|Capteur de luminosité du groupe|Automatique|Conservez les mots de passe séparément. Aucune écriture sur les appareils.|N° historique|JSON actualisé (contient des clés)|Détecteur de mouvement|Scènes|Régulation constante|Marche|Arrêt|Sans affectation",
-  pl: "Podgląd|Hasło kopii (minimum 12 bajtów)|Szyfruj|Pobierz oryginał (zawiera klucze)|Diagnostyka|Sprawdź plik i hasła|Hasło w chmurze|Hasło sejfu (minimum 12 bajtów)|Zaloguj i zapisz|Wczytaj sieci|Usuń konto|Obszary|Produkty|Światło główne|Światło bazowe|Próg zmierzchu|Czujnik jasności grupy|Pełna automatyka|Przechowuj hasła oddzielnie. Brak zapisu do urządzeń.|Nr historii|Zaktualizowany JSON (zawiera klucze)|Czujnik ruchu|Sceny|Regulacja stałego światła|Wł.|Wył.|Nieprzypisane",
+  de: "Vorschau|Sicherungspasswort (mind. 12 Bytes)|Verschlüsseln|Original herunterladen (enthält Schlüssel)|Diagnose|Datei, Zugang oder Passwort prüfen|Cloud-Passwort|Tresorpasswort (mind. 12 Bytes)|Anmelden und speichern|Netze laden|Zugang löschen|Bereiche|Produkte|Hauptlicht|Grundlicht|Dämmerungsschwelle|Helligkeitssensor der Gruppe|Vollautomatik|Passwörter getrennt sichern. Kein Schreiben auf Geräte.|Verlauf Nr.|Aktualisiertes JSON (enthält Schlüssel)|Bewegungsmelder|Szenen|Konstantlichtregelung|An|Aus|Nicht zugeordnet|Nachlaufzeit|Betriebszeit|Sparzeit|Nachbargruppen|Zeitprogramme|Unterszenen",
+  en: "Preview|Backup passphrase (12 bytes minimum)|Encrypt|Download original (contains keys)|Diagnostics|Check file, credentials or passphrase|Cloud password|Vault passphrase (12 bytes minimum)|Sign in and save|Load networks|Forget account|Areas|Products|Main light|Basic light|Twilight threshold|Group brightness sensor|Fully automatic|Keep passwords separately. No device writes.|History ID|Updated JSON (contains keys)|Motion detector|Scenes|Constant lighting control|On|Off|Unassigned|Run time|Operating time|Saving time|Neighbor groups|Schedules|Subscenes",
+  fr: "Aperçu|Mot de passe de sauvegarde (12 octets minimum)|Chiffrer|Télécharger l’original (contient des clés)|Diagnostic|Vérifiez le fichier et les mots de passe|Mot de passe cloud|Mot de passe du coffre (12 octets minimum)|Connexion et enregistrement|Charger les réseaux|Effacer le compte|Zones|Produits|Éclairage principal|Balisage|Seuil de luminosité|Capteur de luminosité du groupe|Automatique|Conservez les mots de passe séparément. Aucune écriture sur les appareils.|N° historique|JSON actualisé (contient des clés)|Détecteur de mouvement|Scènes|Régulation constante|Marche|Arrêt|Sans affectation|Temporisation|Plage de fonctionnement|Plage économique|Groupes voisins|Horaires|Sous-scènes",
+  pl: "Podgląd|Hasło kopii (minimum 12 bajtów)|Szyfruj|Pobierz oryginał (zawiera klucze)|Diagnostyka|Sprawdź plik i hasła|Hasło w chmurze|Hasło sejfu (minimum 12 bajtów)|Zaloguj i zapisz|Wczytaj sieci|Usuń konto|Obszary|Produkty|Światło główne|Światło bazowe|Próg zmierzchu|Czujnik jasności grupy|Pełna automatyka|Przechowuj hasła oddzielnie. Brak zapisu do urządzeń.|Nr historii|Zaktualizowany JSON (zawiera klucze)|Czujnik ruchu|Sceny|Regulacja stałego światła|Wł.|Wył.|Nieprzypisane|Czas świecenia|Czas pracy|Czas oszczędzania|Grupy sąsiednie|Harmonogramy|Podsceny",
 };
 const t = computed(() => labels[props.lang].split("|"));
 const transaction = ref<number>();
@@ -218,12 +218,49 @@ async function run(action: string, id = "") {
             .join(", ")
         }}
         · {{ p.name }} · {{ p.mode === "FULL" ? t[17] : p.mode }} · {{ t[13] }}
-        {{ p.main }} % / {{ p.seconds }} s · {{ t[14] }} {{ p.base }} % /
-        {{ p.baseSeconds }} s · {{ t[15] }} {{ p.lux }} lx
+        {{ p.main }} % · {{ t[27] }} {{ p.seconds }} s · {{ t[14] }}
+        {{ p.base }} % / {{ p.baseSeconds }} s · {{ t[15] }} {{ p.lux }} lx
         <span v-if="p.constant !== null">
           · {{ t[23] }} · {{ p.constant ? t[24] : t[25] }}</span
         >
       </p>
+      <details>
+        <summary>{{ t[30] }} · {{ preview.neighbors.length }}</summary>
+        <p v-for="edge in preview.neighbors">
+          {{ hex(edge.source) }} → {{ hex(edge.target) }}
+        </p>
+        <p v-for="r in preview.reactions">
+          {{ preview.profiles.find((p: any) => p.id === r.profile)?.name }} ·
+          {{ r.level }} %
+        </p>
+      </details>
+      <details>
+        <summary>{{ t[31] }}</summary>
+        <p v-for="w in preview.windows">
+          {{
+            preview.profiles
+              .find((p: any) => p.id === w.profile)
+              ?.addresses.map(hex)
+              .join(", ")
+          }}
+          · {{ w.kind === "operationTime" ? t[28] : t[29] }} ·
+          {{ w.enabled ? t[24] : t[25] }} · {{ w.start }} – {{ w.end }}
+        </p>
+        <p v-for="s in preview.temporary">
+          {{ hex(s.node) }} · {{ s.sceneId }} · {{ s.start }} – {{ s.end }}
+        </p>
+        <p v-for="s in preview.sequences">
+          {{ hex(s.address) }} · {{ s.action }} · {{ s.weekdays }} ·
+          {{ s.start }} – {{ s.end }}
+        </p>
+      </details>
+      <details>
+        <summary>{{ t[32] }} · {{ preview.subscenes.length }}</summary>
+        <p v-for="s in preview.subscenes">
+          {{ hex(s.address) }} · DALI {{ s.channel }} ·
+          {{ [s.level1, s.level2, s.level3, s.level4, s.level5].join(" / ") }}
+        </p>
+      </details>
     </template>
   </article>
 </template>

@@ -25,6 +25,12 @@ FIELDS = {
     6: "profiles id name scene addresses mode main seconds base baseSeconds lux constant",
     7: "sensors kind node element enabled",
     8: "scenes number name members",
+    15: "neighbors source target",
+    16: "reactions profile level backlight",
+    17: "windows profile kind enabled start end",
+    18: "temporary node sceneId profile start end first last",
+    19: "sequences address action profile weekdays start end first last",
+    20: "subscenes address channel level1 level2 level3 level4 level5 baseAfter",
 }
 
 
@@ -64,11 +70,13 @@ def mesh_key(hexadecimal):
     return raw
 
 
-def operational(data):
-    view = project(data)
+def operational(data, schema=2):
+    view = project(data, schema=schema)
     yield record(1, view["network"].encode())
-    for tag, schema in FIELDS.items():
-        name, *fields = schema.split()
+    for tag, layout in FIELDS.items():
+        if tag >= 15 and schema == 1:
+            continue
+        name, *fields = layout.split()
         for row in view[name]:
             yield record(
                 tag,
@@ -122,7 +130,7 @@ def encode(raw, password, revision=1, extensions=()):
     data = parse(raw)
     salt, nonce = os.urandom(16), os.urandom(12)
     header = HEADER.pack(
-        b"LPCF", 1, 1, UUID(data["meshUUID"]).bytes, revision, salt, nonce
+        b"LPCF", 1, 2, UUID(data["meshUUID"]).bytes, revision, salt, nonce
     )
     body = bytearray(b"".join(operational(data)))
     body.extend(record(14, gzip.compress(raw, mtime=0)))
@@ -137,7 +145,7 @@ def decode(blob, password):
     require(HEADER.size + 16 < len(blob) <= LIMIT)
     header = blob[: HEADER.size]
     magic, version, schema, network, revision, salt, nonce = HEADER.unpack(header)
-    require((magic, version, schema) == (b"LPCF", 1, 1) and revision > 0)
+    require((magic, version) == (b"LPCF", 1) and schema in (1, 2) and revision > 0)
     try:
         body = cipher(password, salt).decrypt(nonce, blob[HEADER.size :], header)
     except InvalidTag:
@@ -154,11 +162,12 @@ def decode(blob, password):
                 raw = archive.read(LIMIT + 1)
             require(len(raw) <= LIMIT)
         else:
-            require(1 <= tag <= 13)
+            require(1 <= tag <= 13 or (schema == 2 and 15 <= tag <= 20))
             ops.extend(record(tag, payload))
     require(raw is not None)
     data = parse(raw)
     require(
-        UUID(data["meshUUID"]).bytes == network and ops == b"".join(operational(data))
+        UUID(data["meshUUID"]).bytes == network
+        and ops == b"".join(operational(data, schema))
     )
     return raw, revision, extensions

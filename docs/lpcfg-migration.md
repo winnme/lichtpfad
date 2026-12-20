@@ -17,18 +17,20 @@ No firmware 3 release or production migration is approved by these tests.
 | C61 | 1881472 | 47.85% |
 | S31 | 1776000 | 45.17% |
 
-The private reference produced 7466 bytes from 55118 input bytes in the
-[portable format](lpcfg.md). Manager recovery after simulated NVS storage
+The private reference produced 8807 bytes from 55118 input bytes in schema 2 of
+the [portable format](lpcfg.md). Manager recovery after simulated NVS storage
 preserved every byte. The [field inventory](steinel-matrix.md) records
-observed keys only. A simulated confirmed product threshold changed just
+observed keys and separately lists 181 extra app schema columns.
+A simulated confirmed product threshold changed just
 one field in the reconstructed JSON. The account flow used mocked responses.
 
 ## Gates before switching the gateway
 
 1. Preserve the active gateway state, original backup and separate recovery
    material. Verify restore on an isolated test network.
-2. Check the external schema, vendor properties, app resources and prototypes.
-   Resolve missing operational fields and validate original-app import.
+2. Verify empty collections against populated exports and validate original-app
+   import. The seven external reference files have been inspected. The base APK
+   fingerprint matches the schema and all 52 vendor properties match the catalog.
 3. Complete pairing, authenticated streaming, network and revision checks,
    local identity migration and atomic activation through the configuration API.
 4. Verify the complete round trip through physical ESP flash and a clean

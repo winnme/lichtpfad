@@ -1,11 +1,11 @@
-# LPCF 1 portable backup, schema 1
+# LPCF 1 portable backup, schemas 1 and 2
 
 Draft for Manager 2.0.0-alpha.1. All integers are unsigned little endian.
 Limit input and output to 4 MiB each. Preserve the recovery passphrase
 separately. This portable file has no provisioned gateway identity.
 
 The authenticated header is the concatenation of ASCII LPCF, u16 version 1,
-u16 schema 1, 16 UUID bytes in canonical display order, u64 revision starting
+u16 schema, 16 UUID bytes in canonical display order, u64 revision starting
 at 1, 16 random salt bytes and 12 random nonce bytes. The entire header is
 AAD. Append AES-256-GCM ciphertext and the 16-byte tag. Derive 32 bytes
 with scrypt (N=131072, r=8, p=1) from 12–512 UTF-8 bytes without normalization.
@@ -36,15 +36,31 @@ projection of the archived original before returning it.
     bound u16 indices, remaining u16 subscriptions)
 14. One gzip stream with the original UTF-8 JSON
 
-Records 2–8 contain TLVs numbered consecutively from 1 as listed.
+Schema 2 adds the following records after type 8 and before type 9.
+The manager emits schema 2 and can still recover schema 1 backups.
+
+- Tag 15 Directed neighbor (source group, target group)
+- Tag 16 Reaction (profile id, level, backlight)
+- Tag 17 Window (profile id, kind, enabled, start, end)
+- Tag 18 Temporary scene (node, scene id, profile id, start, end, first scheduler
+  index, last scheduler index)
+- Tag 19 Sequence (address, action, profile id, weekdays, start, end, first
+  scheduler index, last scheduler index)
+- Tag 20 Subscene (address, DALI channel, levels 1 through 5, base light after)
+
+Records 2–8 and 15–20 contain TLVs numbered consecutively from 1 as listed.
 Omit nulls without renumbering. Names, ids, firmware, mode and kind are
 UTF-8. Address lists including function targets are packed u16 arrays.
-Other scalar values use u32 including boolean 0 or 1. Schedules, neighbors
-and local overrides have no operational encoding in this draft.
+Window and temporary scene times, actions and weekdays are UTF-8.
+Sequence times are u32 in source units. Other scalars use u32 including
+boolean 0 or 1. No scheduling or Mesh writes occur on file import.
+Local overrides have no operational encoding in this draft.
 
 Run the synthetic reference and corruption tests with
 `make manager-check`. Set `LICHTPFAD_REFERENCE` to an absolute private
-backup path for the additional offline round trip. Never commit that file.
+backup path for the additional offline round trip. Set LICHTPFAD_SOURCES
+to the private source directory for the optional APK, vendor catalog,
+terminology and schema checks. Keep both inputs outside the repository.
 
 ## Storage prototype
 

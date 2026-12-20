@@ -42,6 +42,12 @@ try {
           json: {
             view: {
               network: "Example",
+              neighbors: [{ source: 49152, target: 49154 }],
+              reactions: [],
+              windows: [],
+              temporary: [],
+              sequences: [],
+              subscenes: [],
               areas: [{ id: "a", name: "North" }],
               zones: [{ id: "z", area: "a" }],
               products: [{ address: 2, zone: "z", name: "Lamp", group: 49152 }],
@@ -203,6 +209,8 @@ try {
   });
   await page.getByRole("button", { name: "Preview", exact: true }).click();
   await page.getByText("Evening scene").waitFor();
+  await page.getByText("Neighbor groups · 1").click();
+  await page.getByText("C000 → C002").waitFor();
   assert.ok(
     await page
       .getByRole("radio", { name: /Group brightness sensor.*0005/ })
