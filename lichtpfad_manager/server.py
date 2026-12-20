@@ -222,7 +222,16 @@ def watch_gateways(stop, token):
     global managed
     while not stop.is_set():
         try:
-            found = discovery.discover(token)
+            with database() as db:
+                bound = discovery.bindings(db)
+            try:
+                found = discovery.discover(token, bound)
+            except discovery.DISCOVERY_ERRORS:
+                # Do not keep a previous authorization on an incomplete exchange.
+                logging.getLogger(__name__).warning(
+                    "Home Assistant discovery unavailable"
+                )
+                found = {}
             with database() as db:
                 updated = discovery.merge(db, manual_gateways(), found)
             managed = updated
@@ -235,6 +244,7 @@ def watch_gateways(stop, token):
             sqlite3.Error,
             WebSocketException,
         ):
+            managed = None
             # Protocol errors can contain credentials. Never include a payload in logs.
             logging.getLogger(__name__).warning("Home Assistant discovery unavailable")
         stop.wait(45)

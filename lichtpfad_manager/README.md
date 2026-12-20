@@ -1,6 +1,6 @@
 # Lichtpfad Manager
 
-Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.1-alpha.34 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 3.2.1. This restricted alpha covers existing networks. Direct commissioning, physical reset and lamp firmware installation are disabled in the add-on. Do not rely on the add-on for recovery of Mesh keys.
+Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.1-alpha.35 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 3.2.2. This restricted alpha covers existing networks. Direct commissioning, physical reset and lamp firmware installation are disabled in the add-on. Do not rely on the add-on for recovery of Mesh keys.
 
 For an existing installation, [export the previous manager configuration](../docs/migration.md) before changing the add-on ID.
 
@@ -9,6 +9,15 @@ For an existing installation, [export the previous manager configuration](../doc
 The root repository.yaml advertises an add-on for amd64 and aarch64. The Dockerfile builds the Vue interface and runs FastAPI on the internal Ingress port. No host port is published. Only the Supervisor Ingress peer at 172.30.32.2 is accepted. Keep proxy header processing disabled. With an empty roles list, everyone admitted to this panel has administrative access.
 
 For [3.1.0](../docs/releases/v3.1.0.md), leave the gateway list empty. Pair ESPHome with Home Assistant on a trusted network. Every 45 seconds after a scan, Manager checks loaded ESPHome entries, device MAC connections and HA Zeroconf announcements. The gateway returns its current LAN address and a dedicated Digest credential over the paired native API. The credential stays in memory. Manager stores the MAC and inventory reference in SQLite. An address change preserves profiles, inventories and history. Offline gateways retain their slots. Revoke or rotate delegated access with the ESPHome action ending in `_lichtpfad_access`. Revocation leaves independently configured manual credentials valid.
+
+Manager processes Zeroconf additions and removals through the matching
+unsubscribe acknowledgement. If a previously bound gateway still belongs
+to a loaded ESPHome entry but lacks a matching announcement, Manager checks
+once more over a new connection. It checks ownership and addressing again.
+Each gateway gets at most one authorization request per cycle. A denied or
+empty response leaves the delegated gateway offline. A failed second lookup
+preserves the first lookup's results for other gateways. Manager never
+reuses a delegated credential from a previous cycle.
 
 For manual setup or older firmware, configure one entry per gateway in the Supervisor options. Supply a project label, network label, private IPv4 address in host, and the gateway's web username and password. Use a unique combination of project, network and host. Changes to that combination create a separate local inventory. Keep the existing ESPHome integration for entities. The backend uses Digest authentication on port 80. The local HTTP link is unencrypted. Keep it on a trusted isolated network.
 

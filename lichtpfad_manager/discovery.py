@@ -2,11 +2,21 @@
 
 import ipaddress
 import json
+import logging
 import re
 import time
 
+from websockets.exceptions import WebSocketException
 from websockets.sync.client import connect
 
+DISCOVERY_ERRORS = (
+    OSError,
+    ValueError,
+    TypeError,
+    KeyError,
+    AttributeError,
+    WebSocketException,
+)
 SERVICE = "_esphomelib._tcp.local."
 PRIVATE = tuple(
     ipaddress.ip_network(cidr)
@@ -23,8 +33,8 @@ def private(host):
         return False
 
 
-def candidates(registry, records, entries):
-    known = {
+def loaded_macs(registry, entries):
+    return {
         value.replace(":", "").lower()
         for device in registry
         if not device.get("disabled_by")
@@ -32,6 +42,10 @@ def candidates(registry, records, entries):
         for kind, value in device.get("connections", [])
         if kind == "mac"
     }
+
+
+def candidates(registry, records, entries):
+    known = loaded_macs(registry, entries)
     for record in records:
         txt = record.get("properties") or {}
         mac = str(txt.get("mac", "")).replace(":", "").lower()
@@ -53,7 +67,23 @@ def candidates(registry, records, entries):
             yield mac, name + "_lichtpfad_authorize", record["ip_addresses"]
 
 
-def discover(token):
+def discover(token, bound=()):
+    found, missing = _discover(token, bound)
+    if missing:
+        # Never retry an authorization. Recheck only missing advertisements
+        # on a fresh socket, including ownership and loaded integration state.
+        try:
+            extra, _ = _discover(token, only=missing)
+        except DISCOVERY_ERRORS:
+            logging.getLogger(__name__).warning(
+                "Home Assistant discovery retry unavailable"
+            )
+        else:
+            found.update(extra)
+    return found
+
+
+def _discover(token, bound=(), only=None):
     with connect(
         "ws://supervisor/core/websocket",
         proxy=None,
@@ -73,39 +103,69 @@ def discover(token):
         send(type="auth", access_token=token)
         if receive()["type"] != "auth_ok":
             raise ValueError
+        records = {}
+
+        def read_frame(deadline, collect=False):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError
+            frame = receive(remaining)
+            if (
+                collect
+                and frame.get("type") == "event"
+                and type(frame.get("id")) is int
+                and frame["id"] == 3
+            ):
+                event = frame["event"]
+                for record in event.get("add", []):
+                    records[record["name"]] = record
+                for record in event.get("remove", []):
+                    records.pop(record["name"], None)
+            return frame
+
+        def result(seq, timeout=8):
+            deadline = time.monotonic() + timeout
+            while True:
+                frame = read_frame(deadline, collect=seq in (3, 4))
+                if (
+                    frame.get("type") == "result"
+                    and type(frame.get("id")) is int
+                    and frame["id"] == seq
+                ):
+                    if frame.get("success") is not True:
+                        if seq >= 5:
+                            return {}
+                        raise ValueError
+                    return frame.get("result")
+
         send(id=1, type="config/device_registry/list")
-        registry = receive()["result"]
-        # Parent devices may have only a MAC connection. The child
-        # identifiers do not establish which integration owns the parent.
+        registry = result(1)
         send(id=2, type="config_entries/get", domain="esphome")
         entries = {
             entry["entry_id"]
-            for entry in receive()["result"]
+            for entry in result(2)
             if entry["domain"] == "esphome" and entry["state"] == "loaded"
         }
         send(id=3, type="zeroconf/subscribe_discovery")
-        if not receive()["success"]:
-            raise ValueError
-        records = {}
+        result(3)
         deadline = time.monotonic() + 3
-        while (remaining := deadline - time.monotonic()) > 0:
-            try:
-                event = receive(remaining).get("event", {})
-            except TimeoutError:
-                break
-            for record in event.get("add", []):
-                records[record["name"]] = record
-            for record in event.get("remove", []):
-                records.pop(record["name"], None)
+        try:
+            while True:
+                read_frame(deadline, collect=True)
+        except TimeoutError:
+            pass
         send(id=4, type="unsubscribe_events", subscription=3)
-        deadline = time.monotonic() + 8
-        while receive(max(0, deadline - time.monotonic())).get("id") != 4:
-            if time.monotonic() >= deadline:
-                raise TimeoutError
+        result(4)
         found = {}
+        missing = loaded_macs(registry, entries).intersection(bound)
+        attempted = set()
         for seq, (mac, action, addresses) in enumerate(
             candidates(registry, records.values(), entries), 5
         ):
+            if mac in attempted or (only is not None and mac not in only):
+                continue
+            missing.discard(mac)
+            attempted.add(mac)
             send(
                 id=seq,
                 type="call_service",
@@ -114,10 +174,10 @@ def discover(token):
                 service_data={"station": mac},
                 return_response=True,
             )
-            result = receive(15)
-            if result.get("id") != seq or not result.get("success"):
+            reply = result(seq, 15)
+            response = reply.get("response") if isinstance(reply, dict) else None
+            if not isinstance(response, dict):
                 continue
-            response = result["result"].get("response") or {}
             host = response.get("host")
             key = response.get("credential")
             if (
@@ -132,15 +192,20 @@ def discover(token):
                     "password": key,
                     "service": action.removesuffix("_authorize") + "_access",
                 }
-        return found
+        return found, missing
 
 
-def merge(db, manual, found):
+def bindings(db):
     # Keep numeric slots stable while a device is offline. The original network
     # key is also used by archive, profile, journal and transaction lookups.
     db.execute(
         "CREATE TABLE IF NOT EXISTS ha_gateways(mac TEXT PRIMARY KEY,net TEXT UNIQUE)"
     )
+    return dict(db.execute("SELECT mac,net FROM ha_gateways ORDER BY rowid"))
+
+
+def merge(db, manual, found):
+    known = bindings(db)
     db.execute(
         "CREATE TABLE IF NOT EXISTS ha_services(mac TEXT PRIMARY KEY,service TEXT)"
     )
@@ -149,14 +214,13 @@ def merge(db, manual, found):
         [(mac, item["service"]) for mac, item in found.items() if "service" in item],
     )
     services = dict(db.execute("SELECT mac,service FROM ha_services"))
-    bindings = dict(db.execute("SELECT mac,net FROM ha_gateways ORDER BY rowid"))
     entries = [item.copy() for item in manual]
     indices = {
         json.dumps([g["project"], g["network"], g["host"]]): i
         for i, g in enumerate(entries)
     }
     for mac, item in sorted(found.items()):
-        if mac in bindings:
+        if mac in known:
             continue
         matching = [
             net for net, i in indices.items() if entries[i]["host"] == item["host"]
@@ -168,11 +232,11 @@ def merge(db, manual, found):
             if matching
             else json.dumps(["Home Assistant", "Lichtpfad " + mac, mac])
         )
-        if net in bindings.values():
+        if net in known.values():
             continue
         db.execute("INSERT INTO ha_gateways VALUES(?,?)", (mac, net))
-        bindings[mac] = net
-    for mac, net in bindings.items():
+        known[mac] = net
+    for mac, net in known.items():
         if mac in services and mac not in found and net in indices:
             entries[indices[net]]["service"] = services[mac]
         if net in indices:

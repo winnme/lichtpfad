@@ -95,3 +95,18 @@ A new scan clears prior positive evidence. An explicit retry resumes
 the recent scan and skips known answers, including denials. Tie each
 request to the revision the operator checked. A lost acknowledgement
 does not justify sending another request without fresh operator intent.
+
+## Keep gateway slots independent of delegated access
+
+**Id:** 9e0caab3-b9a8-457b-b8a8-349d2951e3ba
+**Type:** decision
+**Status:** active
+**Evidence:** confirmed
+**Source:** lichtpfad_manager/tests/test_discovery.py
+**Revisit when:** Home Assistant supplies an atomic discovery snapshot
+
+Zeroconf events can arrive while a subscription changes. Ignoring a late
+addition makes an existing slot appear offline. Ignoring a removal can
+select a stale address. Apply both until the matching acknowledgement.
+A stored slot justifies one fresh lookup for a missing announcement.
+It never justifies retaining a prior credential or retrying a denial.

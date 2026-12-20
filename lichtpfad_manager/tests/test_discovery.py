@@ -40,55 +40,114 @@ def test_candidates_untrusted_or_unpaired_ignored(device, changed):
     assert not list(discovery.candidates([device], [row], {"parent"}))
 
 
+def result(seq, payload=None, success=True):
+    return {"id": seq, "type": "result", "success": success, "result": payload}
+
+
+ADD = {"id": 3, "type": "event", "event": {"add": [RECORD]}}
+REMOVE = {"id": 3, "type": "event", "event": {"remove": [RECORD]}}
+GRANT = result(5, {"response": {"host": IP, "credential": "a" * 64}})
+
+
+class Socket:
+    def __init__(self, *messages, devices=(DEVICE,)):
+        self.frames = iter(
+            [
+                {"type": "auth_required"},
+                {"type": "auth_ok"},
+                result(1, devices),
+                result(
+                    2, [{"entry_id": "parent", "domain": "esphome", "state": "loaded"}]
+                ),
+                *messages,
+            ]
+        )
+        self.requests = []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        pass
+
+    def send(self, message):
+        self.last = json.loads(message)
+        self.requests.append(self.last["type"])
+
+    def recv(self, timeout):
+        assert 0 < timeout <= 15
+        frame = next(self.frames)
+        if frame is None:
+            raise TimeoutError
+        return json.dumps(frame)
+
+
+def sockets(monkeypatch, *items):
+    connections = iter(items)
+    monkeypatch.setattr(discovery, "connect", lambda *a, **kw: next(connections))
+
+
+@pytest.mark.parametrize(
+    "messages,expected",
+    [
+        ([ADD, result(3), None, result(4), GRANT], True),
+        ([result(3), None, ADD, result(4), GRANT], True),
+        ([result(3), ADD, None, REMOVE, result(4)], False),
+        ([result(3), ADD | {"id": 4}, None, result(4)], False),
+        ([result(3), None, result(8), ADD, result(4), REMOVE, result(6), GRANT], True),
+    ],
+)
+def test_subscription_retains_only_own_events_until_ack(
+    monkeypatch, messages, expected
+):
+    ws = Socket(*messages)
+    sockets(monkeypatch, ws)
+    assert bool(discovery.discover("test")) is expected
+    assert ws.requests.count("call_service") == int(expected)
+
+
+@pytest.mark.parametrize(
+    "last,error", [(None, TimeoutError), (result(4, success=False), ValueError)]
+)
+def test_missing_unsubscribe_ack_blocks_delegation(monkeypatch, last, error):
+    ws = Socket(result(3), ADD, None, result(9), last)
+    sockets(monkeypatch, ws)
+    with pytest.raises(error):
+        discovery.discover("test", {MAC})
+    assert "call_service" not in ws.requests
+
+
+@pytest.mark.parametrize("devices,found", [([DEVICE], True), ([], False)])
+def test_bound_missing_gets_one_fresh_ownership_check(monkeypatch, devices, found):
+    first = Socket(result(3), None, result(4))
+    second = Socket(result(3), ADD, None, result(4), GRANT, devices=devices)
+    sockets(monkeypatch, first, second)
+    assert bool(discovery.discover("test", {MAC})) is found
+    assert second.requests.count("call_service") == int(found)
+
+
+def test_absent_gateway_has_only_one_additional_window(monkeypatch):
+    first, second = [Socket(result(3), None, result(4)) for _ in range(2)]
+    sockets(monkeypatch, first, second)
+    assert discovery.discover("test", {MAC}) == {}
+    assert second.last["type"] == "unsubscribe_events"
+
+
 @pytest.mark.parametrize(
     "host,key",
     [(IP, "a" * 64), ("192.168.10.3", "b" * 64), (IP, ""), ("127.0.0.1", "c" * 64)],
 )
 def test_discover_only_encrypted_action_matching_address(monkeypatch, host, key):
-    class Socket:
-        def __enter__(self):
-            self.frames = iter(
-                [
-                    {"type": "auth_required"},
-                    {"type": "auth_ok"},
-                    {"result": [DEVICE]},
-                    {
-                        "result": [
-                            {
-                                "entry_id": "parent",
-                                "domain": "esphome",
-                                "state": "loaded",
-                            }
-                        ]
-                    },
-                    {"success": True},
-                    {"event": {"add": [RECORD]}},
-                    None,
-                    {"id": 4},
-                    {
-                        "id": 5,
-                        "success": True,
-                        "result": {"response": {"host": host, "credential": key}},
-                    },
-                ]
-            )
-            return self
-
-        def __exit__(self, *args):
-            pass
-
-        def send(self, message):
-            self.last = json.loads(message)
-
-        def recv(self, timeout):
-            frame = next(self.frames)
-            if frame is None:
-                raise TimeoutError
-            return json.dumps(frame)
-
-    ws = Socket()
-    monkeypatch.setattr(discovery, "connect", lambda *a, **kw: ws)
-    found = discovery.discover("test")
+    ws = Socket(
+        result(3),
+        ADD,
+        None,
+        result(4),
+        result(5, {"response": {"host": host, "credential": key}}),
+    )
+    sockets(monkeypatch, ws)
+    found = discovery.discover("test", {MAC})
+    assert ws.requests.count("call_service") == 1
     assert ws.last["service"] == "lichtpfad_gateway_lichtpfad_authorize"
     assert ws.last["service_data"] == {"station": MAC}
     assert bool(found) == bool(host == IP and key)
@@ -141,3 +200,58 @@ def test_access_service_survives_revocation_without_storing_credentials():
     db.close()
     with pytest.raises(ValueError):
         discovery.access("test", "unrelated", True)
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        result(5),
+        result(5, success=False),
+        result(5, {"response": {"host": IP, "credential": ""}}),
+    ],
+)
+def test_empty_or_revoked_credential_never_retried(monkeypatch, reply):
+    ws = Socket(result(3), ADD, None, result(4), reply)
+    sockets(monkeypatch, ws)
+    assert discovery.discover("test", {MAC}) == {}
+    assert ws.requests.count("call_service") == 1
+
+
+def test_failed_retry_preserves_first_grant_and_denial(monkeypatch):
+    denied, missing = "112233445566", "001122334455"
+    device = DEVICE | {"connections": [("mac", mac) for mac in (MAC, denied, missing)]}
+    other = RECORD | {
+        "name": "other." + discovery.SERVICE,
+        "properties": RECORD["properties"] | {"mac": denied},
+    }
+    both = ADD | {"event": {"add": [RECORD, other]}}
+    first = Socket(result(3), both, None, result(4), GRANT, result(6), devices=[device])
+    second = Socket(result(3), both, None, None, devices=[device])
+    sockets(monkeypatch, first, second)
+    found = discovery.discover("test", {MAC, denied, missing})
+    assert list(found) == [MAC]
+    assert first.requests.count("call_service") == 2
+    assert "call_service" not in second.requests
+
+
+def test_incomplete_exchange_clears_previous_delegation(tmp_path, monkeypatch):
+    monkeypatch.setattr(server, "DATA", tmp_path)
+    monkeypatch.setattr(server, "manual_gateways", list)
+    with server.database() as db:
+        initial = discovery.merge(db, [], {MAC: {"host": IP, "password": "d" * 64}})
+    monkeypatch.setattr(server, "managed", initial)
+    sockets(monkeypatch, Socket(result(3), ADD, None, None))
+
+    class Stop:
+        done = False
+
+        def is_set(self):
+            return self.done
+
+        def wait(self, seconds):
+            self.done = True
+            assert seconds == 45
+
+    server.watch_gateways(Stop(), "test")
+    assert server.managed[0]["host"] == ""
+    assert "password" not in server.managed[0]
