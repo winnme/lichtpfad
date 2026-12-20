@@ -1,8 +1,11 @@
-# Steinel Connect 4.2.3-101 and gateway 2.9.0
+# Steinel Connect 4.2.3-101 and Lichtpfad Gateway
 
 Evidence comes from the supplied STEINEL-MESH-PROTOKOLL.md, steinel-mesh-schema.json and steinel-mesh-vendor-properties.csv.
 APK SHA-256 `cdfdcc23a8bed1f1e9b284fb7638c8d354bf9f929dfe224df52023c69cadf753`.
 The SQL strings include migrations. Columns below identify representative fields from the first observed variant. SQL types describe local storage only. Backup names need confirmation against exports from each app release.
+
+The model binding check below uses gateway 3.2.2. DEX offsets are hexadecimal
+code units from the first instruction of each method in `classes.dex`.
 
 ## Application data
 
@@ -85,6 +88,46 @@ Generic OnOff, Lightness and Recall use one-byte TIDs. The app writes transition
 
 Local schedules and editor backups have no proven one-to-one app equivalent. Validate them by export and restore in a separate network. Native ESPHome entities and authenticated HTTP diagnostics are gateway features. Test availability and identity after reboot.
 
+## Model binding evidence
+
+- During configuration, `qp6.B` at `0x09A–0x0A8` tests index 0 against the
+  model's cached list (`tp6.b`, `c58.z` calls `List.contains`). The bind
+  branch at `0x0BE–0x0EE` constructs `kg1` and expects Model App Status
+  `803E`. `kg1.d 0x009` selects Model App Bind `803D`. This is a device
+  write. On a successful bind response, `ha2.h 0x88E–0x8AB` calls `t49.j`,
+  which adds the returned index only if absent (`0x02D–0x03F`).
+- A separate receive path handles Config Vendor Model App List `804E`
+  (`ug1.d 0x009`). `ug1.<init> 0x114–0x170` decodes the element, company
+  and model after the status byte. `xg1.g` reads packed 12-bit key indices
+  from byte 7. On success `ha2.h 0x747–0x765` replaces that model's cached
+  indices through `tp6.f`. This proves support for list responses.
+  It does not establish a fresh list request before every operation.
+
+The gateway sends Config Vendor Model App Get `804D` to the primary
+configuration server using the device key. The payload contains the
+target element address, company and model as little-endian 16-bit fields.
+For `0563:1001` the bytes after the element are `63 05 01 10`.
+ESP-IDF's `cfg_cli.c` functions `mod_app_get` and `mod_app_list` agree
+with the app's response layout. The gateway checks source, opcode, element,
+company, model, status and index list in `steinel_groups.cpp` and
+`group_protocol.h::app_bound`.
+
+In a two-lamp sample, both complete exports listed a binding for SIG
+`1310` and vendor `0563:1001` on element index 1 of each lamp. The gateway
+confirmed both SIG bindings and one vendor binding. The other vendor
+binding remained unknown. Export data describes saved configuration.
+Composition confirms model presence. Neither establishes current acceptance
+of a particular key. A matching list from a fresh read-only configuration
+query can resolve this without a Bind. A valid list omitting the key is
+negative evidence.
+
+The read-only `/api/events` ring uses step 12 for LC Setup and step 13
+for the vendor LC model. Result 2 means timeout, 0 means failure and 1
+means completion. Completion alone does not say whether the key was
+present. The retained 32 events included 16 timeouts but neither step,
+so the cause of the unknown binding remains unresolved. A property write
+and verified restoration still need an isolated hardware test.
+
 ## Vendor properties v1
 
 The gateway exposes reads only. The Manager's offline simulator accepts
@@ -109,8 +152,9 @@ simulate enabling it and `C7 63 05 05 00 01` to report enabled. A client
 still has to check source, binding and freshness outside the byte codec.
 
 The separate sensor model `0563:1003` uses `DC 63 05` without parameters
-and `DD 63 05` for status. Only status registrations are known here for
-1005, 1009, 100D and 100E.
+and `DD 63 05` for status. For `0563:100E` the app also implements
+FC, FD and FE handling, as shown for NightMatic below. For 1005, 1009
+and 100D this comparison covers only status registrations.
 
 ### Per-property evidence
 
@@ -192,8 +236,7 @@ The little-endian order is visible in `ou0.X`, `sne.a` and `v75.j`.
 - `p23(Enum)` uses `ue2.i` at 0x14e and `aq1.o` at 0x0c5. Both use
   `nu0.getId()`. The three-value enums are `ud0` (0x0C), `so0` (0x11)
   and `ag4` (0x12). The two-value enums are `v21` (0x20) and `rfb` (0x31).
-  IDs start at zero. `mu6` for 0x16 includes PWM and voltage modes 2
-  and 3. A Boolean response cannot recover these IDs.
+  IDs start at zero. See the NightMatic exception below.
 - `pgc` pairs `xqb.i` at 0x054 with `ax7.o` at 0x100. `ip4` pairs
   `b1.i` at 0x351 with `hb.o` at 0x080. The integer subset multiplies
   by 1000 or 100 exactly. Reject fractions, remainders and the all-ones
@@ -217,6 +260,83 @@ specify complete C5 payloads for all 50 supported fields. They are
 synthetic examples derived from the app paths above. They do not
 represent recorded radio exchanges.
 
+### Neighbour lightness (0x0007)
+
+- **Identity and dispatch.** `vs5.<clinit>` 0x0bc–0x0c6 assigns enum
+  ordinal 15 and wire ID 7 to `vs5.u0`. `pz6.g` 0x927–0x92d pairs
+  `ds5` with that property and `cs5`. `iq3.n` 0x012 looks up the
+  wire ID. The packed switch in `iq3.o` at 0x006 uses the ordinal.
+  Its table at 0x140 starts at zero and has 52 entries. Entry 15 adds
+  0x0dd to 0x006, reaching `iq3.f` at 0x0e3. That helper tests only
+  whether byte zero equals 1 at 0x00c–0x012.
+- **Profile and UI.** `rb7.toString` 0x013–0x018 identifies `rb7.d`
+  as `neighborLevel`. `gm4.r` 0x017–0x02c chooses a dimmable level
+  or a switch. `rne.b` 0x172–0x19c supplies 0–100 in steps of one and
+  a product minimum above zero. The switch callback `o5.i` case 16
+  at 0x11a–0x128 emits 0 or 100. `nx6.x` 0x0bd–0x102 compares
+  adjusted profile values and builds a command only for a change
+  or a missing prior profile. `nx6.b` 0x000–0x028 can adjust the level
+  for listed full-RGB products with a matching profile. `ple.t`
+  0x000–0x00a and `wi6.e` 0x01c round the adjusted percentage times
+  65535 / 100. Backlight at `nx6.x` 0x150 uses property 0x000B and
+  the endpoints 0 and 65535.
+- **Access messages.** `sj4.b` 0x2b4 and `ws5.<init>(xy,vs5)` 0x012–0x025
+  build GET `C4 63 05 07 00`. `cs5.i` 0x006–0x008 selects `hd8(int)`.
+  `b1.i` 0x035–0x048 writes a little-endian uint16. `ly3.i` 0x500–0x50e
+  and `ws5.<init>(xy,vs5,se2)` 0x018–0x032 append it to the SET.
+  An unadjusted 40% gives the synthetic packet `C5 63 05 07 00 66 66`.
+  `xje.a` 0x007–0x011 checks C7 and `bt5.<init>` 0x017–0x038
+  separates a missing value from the decoder path. Both hypothetical
+  replies ending in `66 66` and `00 00` yield false there.
+- **Verification limit.** `at5.o` 0x02f–0x049 matches the property
+  and forwards its decoded value. `ad0.l` 0x04c–0x064 compares
+  against cached state. Neither comparison proves a 16-bit readback.
+  The other `xje.a` callers inspect a scene (`hw8.y` 0x047–0x07a)
+  or identify a property (`sle.h` 0x07c–0x08a). The 100E registrations
+  in `pz6.g` 0x0ed8–0x0f51 omit ID 7. Their parser `b16.<init>`
+  0x03e also uses `iq3.o`. No independent numeric reader for this
+  property was found. Keep raw diagnostics and block typed changes.
+
+### NightMatic mode (0x0016)
+
+`kge.A` builds the brightness settings choices from `uj7` at 0x070–0x08B
+and constructs `rs2` at 0x153. The UI reads the mode and choices in
+`nne.h` at 0x0F2–0x0F4. `uj7.b` checks product support, including
+`DIM_NM_SUPPORTED` for PWM and both voltage options. `hn0.k` resolves the
+effective profile choice before `sm4.l` maps it to a `mu6` byte.
+`lu6.<clinit>` and `mu6.<clinit>` give the following mapping.
+
+| Effective choice | SET enum | ID |
+|---|---|---|
+| No effective mode (`null`) | `INACTIVE` | 0 |
+| `NIGHTMATIC`, `SENSOR_NIGHTMATIC` | `ACTIVE` | 1 |
+| `PWM` | `DIMMING_MODE_PWM` | 2 |
+| `ZERO_TO_TEN_V`, `ONE_TO_TEN_V` | `DIMMING_MODE_VOLTAGE` | 3 |
+
+The two voltage profiles can still affect other settings. For example,
+`hn0.e` at 0x002–0x00F adjusts a level for `ONE_TO_TEN_V`. A level
+cannot identify the mode uniquely.
+
+On model `0563:1001`, `nx6.s` uses `et5.v` at 0x1C6.
+`pz6.g` registers `hs5` with `gs5` at 0x974. `gs5.i` wraps the enum
+in `p23` and `ue2.i` calls `nu0.getId()` at 0x155. The two `ws5`
+constructors produce GET `C4 63 05 16 00` and SET `C5 63 05 16 00 <ID>`.
+For STATUS `C7 63 05 16 00`, `bt5.<init>` returns no value for an
+absent body. With data it calls `iq3.o` at 0x034. The packed switch at
+0x006 selects 0x0C0 via ordinal 21 of `vs5.A0` (property ID 22).
+`iq3.f` at 0x00C–0x012 converts the first byte to a Boolean by comparing
+it with 1. Hypothetical replies containing 0, 2 or 3 therefore all
+produce false.
+
+The alternative model `0563:100E` uses the same decoder. `nx6.t` at 0x93F
+calls `i26.k` with the enum. The `y06` registration in `pz6.g` at
+0xF04 uses `x06.i` and the same `p23` encoding. `vf5.i` at 0x2EA and
+`qz3.o` at 0x34F encode the property in FC and FD packets with subtype 06.
+`pc0.b` checks FE and the subtype. `z06.i` at 0x394 calls `b16.<init>`,
+which delegates the value to `iq3.o` at 0x03E. The UI choice and the two
+response paths cannot establish a distinct lamp response for every ID.
+Keep typed writes and restore disabled.
+
 ## Reproducing the Connect 4.2.3-101 comparison
 
 Run `LICHTPFAD_SOURCES=/private/connect make manager-check` with the original
@@ -227,17 +347,7 @@ terms, 52 property IDs with names and decoders, and the documented fields
 for 36 of the 38 Steinel sections. Location and version have no table
 comparison. The public test compares all 52 rows here with the C++ catalog.
 
-### Neighbour group example
-
-For property 0x0007, the Access GET is `C4 63 05 07 00`. A status of
-`C7 63 05 07 00` alone means no value. Preserve that distinction from zero.
-The app's profile path adjusts brightness for the product before rounding
-a percentage onto 0–65535. Its separate backlight path uses 0 or 65535
-for 0x000B. The registered 0x0007 status decoder tests a single byte.
-These observations do not establish a reversible encoding. Keep writes
-disabled until readback is verified per element, product and firmware.
-
-### Product firmware
+## Product firmware
 
 Join product records through product-firmware associations to candidate
 firmware records. Check target dependencies in `minVersions` before selecting

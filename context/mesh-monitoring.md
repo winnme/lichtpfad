@@ -113,6 +113,12 @@ decoder. Two fields lose information. Neighbour lightness 0x0007 sends a
 decoders check a Boolean. Keep both fields available for diagnostic GET
 and reject typed SET and value-bearing simulated STATUS for them.
 
+The alternate 100E response path also dispatches NightMatic to the same
+Boolean decoder. Counting two transport paths as independent readbacks
+would overstate the evidence. Keep model presence, exported bindings
+and fresh AppKey confirmation separate. An unknown binding justifies a
+read-only list query. It does not justify a configuration write.
+
 For the other 50 fields the offline simulator uses a reversible subset.
 Require exact integer scales and canonical list padding. Reject fractional
 responses and unknown sentinels to prevent a rounded or missing value
