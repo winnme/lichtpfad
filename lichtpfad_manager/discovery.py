@@ -126,7 +126,12 @@ def discover(token):
                 and isinstance(key, str)
                 and re.fullmatch("[a-f0-9]{64}", key)
             ):
-                found[mac] = {"host": host, "username": "lp-manager", "password": key}
+                found[mac] = {
+                    "host": host,
+                    "username": "lp-manager",
+                    "password": key,
+                    "service": action.removesuffix("_authorize") + "_access",
+                }
         return found
 
 
@@ -136,6 +141,14 @@ def merge(db, manual, found):
     db.execute(
         "CREATE TABLE IF NOT EXISTS ha_gateways(mac TEXT PRIMARY KEY,net TEXT UNIQUE)"
     )
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS ha_services(mac TEXT PRIMARY KEY,service TEXT)"
+    )
+    db.executemany(
+        "INSERT OR REPLACE INTO ha_services VALUES(?,?)",
+        [(mac, item["service"]) for mac, item in found.items() if "service" in item],
+    )
+    services = dict(db.execute("SELECT mac,service FROM ha_services"))
     bindings = dict(db.execute("SELECT mac,net FROM ha_gateways ORDER BY rowid"))
     entries = [item.copy() for item in manual]
     indices = {
@@ -160,6 +173,8 @@ def merge(db, manual, found):
         db.execute("INSERT INTO ha_gateways VALUES(?,?)", (mac, net))
         bindings[mac] = net
     for mac, net in bindings.items():
+        if mac in services and mac not in found and net in indices:
+            entries[indices[net]]["service"] = services[mac]
         if net in indices:
             if mac in found:
                 entries[indices[net]].update(found[mac], net=net)
@@ -170,7 +185,34 @@ def merge(db, manual, found):
                 project=project,
                 network=network,
                 net=net,
-                **found.get(mac, {"host": ""}),
+                **found.get(mac, {"host": "", "service": services.get(mac)}),
             )
         )
     return entries
+
+
+def access(token, service, enabled):
+    if not re.fullmatch("[a-z0-9_]{1,63}_lichtpfad_access", service):
+        raise ValueError
+    with connect(
+        "ws://supervisor/core/websocket", proxy=None, open_timeout=6, close_timeout=2
+    ) as ws:
+        if json.loads(ws.recv(timeout=8))["type"] != "auth_required":
+            raise ValueError
+        ws.send(json.dumps({"type": "auth", "access_token": token}))
+        if json.loads(ws.recv(timeout=8))["type"] != "auth_ok":
+            raise ValueError
+        ws.send(
+            json.dumps(
+                {
+                    "id": 1,
+                    "type": "call_service",
+                    "domain": "esphome",
+                    "service": service,
+                    "service_data": {"enabled": enabled},
+                }
+            )
+        )
+        result = json.loads(ws.recv(timeout=15))
+        if result.get("id") != 1 or not result.get("success"):
+            raise ValueError

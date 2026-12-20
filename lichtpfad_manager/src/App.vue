@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Administration from "./Administration.vue";
 import Overview from "./Overview.vue";
 import ProfileReview from "./ProfileReview.vue";
 import Portable from "./Portable.vue";
@@ -454,6 +455,19 @@ onMounted(() => load(0));
         v-if="projects.length && !(dashboard(section) && data)"
         :disabled="busy || readOnly"
       >
+        <Administration
+          v-if="
+            !readOnly &&
+            ([1, 3, 6, 10].includes(section) ||
+              (section === 7 && data?.mode === 'local'))
+          "
+          :key="index + '/' + section"
+          :base="api('')"
+          :page="section"
+          :request="request"
+          :lang="lang"
+          @refresh="load(section)"
+        />
         <template v-if="section === 1"
           ><article v-for="p in projects">
             {{ p.project }} / {{ p.network }}

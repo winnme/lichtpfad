@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented in this file.
 
+## 3.2.0 - Unreleased
+
+- Extend delegated access to group, scene and schedule editing and guarded release management.
+- Add [Manager administration and encrypted snapshots](docs/releases/v3.2.0.md) in 2.0.0-alpha.18.
+
 ## 3.1.0 - Unreleased
 
 - Enable per-device ESPHome encryption with a ten-minute pairing window.

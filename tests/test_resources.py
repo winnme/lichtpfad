@@ -163,12 +163,12 @@ int main(){
   assert(downstream.requests==1 && downstream.chunks==1);
   r.authorized=false;
   r.manager=gateway.manager_access();
-  for(auto path:{"/api/v2/devices","/api/health","/api/schedules"}){
+  for(auto path:{"/api/v2/devices","/api/health","/api/schedules","/api/groups","/api/scenes","/api/backup","/api/v2/release"}){
     r.raw.uri=path;
     assert(gateway.authorized_(&r));
   }
   r.verb=HTTP_POST;
-  for(auto path:{"/steinel/password","/steinel/api-setup","/steinel/factory-reset","/api/schedules"}){
+  for(auto path:{"/steinel/password","/steinel/api-setup","/steinel/factory-reset","/api/backup","/steinel/update"}){
     r.raw.uri=path;
     assert(!gateway.authorized_(&r));
   }

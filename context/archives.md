@@ -14,3 +14,19 @@ projects only the operational data the gateway needs. Keeping just the
 projection would discard unknown extensions needed for recovery. Parsing
 the full backup on every ESP costs scarce memory. Recovery therefore
 depends on keeping the archive password separately.
+
+## Bind local recovery to the original network
+
+**Id:** 86249256-3ce0-449a-a4f7-e784f5fdbd6f
+**Type:** decision
+**Status:** active
+**Evidence:** confirmed
+**Source:** lichtpfad_manager/administration.py and tests/test_administration.py
+**Revisit when:** the gateway can safely recover sender state online
+
+Renaming a gateway must preserve its inventory and backup history. Use the
+original network key for lookup and authenticated encryption, then verify
+device and network identity before replacing local settings. Keep the
+archive and editor separate from sender state because replaying an old
+sender counter could invalidate subsequent Mesh traffic. The local key
+lives in add-on data, so a complete HA backup also needs protection.

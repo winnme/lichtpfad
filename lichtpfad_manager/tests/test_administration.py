@@ -1,0 +1,221 @@
+import asyncio
+import json
+import zlib
+
+import httpx
+import pytest
+from fastapi import HTTPException
+
+import administration as a
+import server
+
+IDENTITY = {
+    "network": "12" * 16,
+    "device": "01" * 6,
+    "pairing": 1,
+    "revision": 3,
+    "phase": 0,
+    "archive": True,
+    "bytes": 100,
+}
+ITEM = {
+    "host": "192.168.10.3",
+    "username": "lp-manager",
+    "password": "x" * 64,
+    "project": "Home",
+    "network": "LAN",
+}
+
+
+def test_admin_roles_and_encrypted_pairing(tmp_path, monkeypatch):
+    monkeypatch.setattr(server, "DATA", tmp_path)
+    monkeypatch.setattr(server, "managed", [ITEM])
+    monkeypatch.setattr(server, "fetch", lambda *args: IDENTITY)
+    (tmp_path / "options.json").write_text(
+        json.dumps(
+            {
+                "roles": [
+                    {"user_id": "a", "role": "admin"},
+                    {"user_id": "b", "role": "operator"},
+                ]
+            }
+        )
+    )
+
+    async def exercise():
+        transport = httpx.ASGITransport(app=server.app, client=("172.30.32.2", 1234))
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://test", headers={"X-Steinel": "1"}
+        ) as c:
+            path = "/api/0/admin"
+            assert (await c.get(path)).json()["role"] == "viewer"
+            assert (await c.post(path, json={})).status_code == 403
+            assert (await c.get("/api/0/snapshot/1/configuration")).status_code == 403
+            c.headers["x-remote-user-id"] = "b"
+            assert (await c.post(path, json={})).status_code == 403
+            assert (await c.post("/api/0/scan", json={})).is_success
+            c.headers["x-remote-user-id"] = "a"
+            settings = (await c.get(path)).json()["settings"]
+            secret = (
+                b"LPP1".hex() + IDENTITY["device"] + IDENTITY["network"] + "da" * 16
+            )
+            net = server.gateway(0)[1]
+            settings.update(project="Garden", archive_pairing=secret, https=True)
+            assert (await c.post(path, json=settings)).is_success
+            assert server.gateway(0)[1] == net
+            assert server.gateway(0)[0]["archive_pairing"] == secret
+            assert secret not in (await c.get(path)).text
+            with server.database() as db:
+                assert secret not in "".join(db.iterdump())
+            with server.gateway_config.client_connection(
+                server.gateway(0)[0]
+            ) as client:
+                assert client.base_url.scheme == "https"
+            assert (
+                await c.post(path, json=settings | {"archive_pairing": ""})
+            ).is_success
+            assert not (await c.get(path)).json()["paired"]
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.parametrize(
+    ("resource", "fields"),
+    [
+        (
+            "groups",
+            {
+                "action": "save",
+                "index": 1,
+                "revision": 4,
+                "roles": "0" * 16,
+                "name": "A",
+            },
+        ),
+        (
+            "scenes",
+            {"action": "create", "index": 2, "revision": 4, "targets": 3, "value": 10},
+        ),
+        ("schedules", {"index": 3, "remove": 1}),
+        ("remove", {"address": 7, "uuid": "ab" * 16}),
+    ],
+)
+def test_editor_binds_review_to_user_gateway_and_time(resource, fields, monkeypatch):
+    writes = []
+    identity = IDENTITY.copy()
+
+    def fetch(item, path, values=None):
+        if path.endswith("status"):
+            return identity
+        if not values:
+            return {"mode": "local"}
+        if values.get("action") == "remove-preview":
+            return fields | {"id": 123}
+        if values.get("preview"):
+            return {"token": 123}
+        writes.append(values)
+
+    def review():
+        return a.preview(
+            ITEM, "x", a.Edit(resource=resource, fields=fields), fetch, "one"
+        )["token"]
+
+    def submit(token, user="one"):
+        return a.confirm(ITEM, "x", token, fetch, user)
+
+    token = review()
+    with pytest.raises(HTTPException):
+        submit(token, "two")
+    identity["device"] = "changed"
+    with pytest.raises(HTTPException):
+        submit(token)
+    token = review()
+    with monkeypatch.context() as m:
+        m.setattr(a.time, "monotonic", lambda: float("inf"))
+        with pytest.raises(HTTPException):
+            submit(token)
+    assert not writes
+    token = review()
+    submit(token)
+    with pytest.raises(HTTPException):
+        submit(token)
+    assert len(writes) == 1 and writes[0]["confirm"] == fields.get("uuid", 123)
+
+
+def test_disallow_imported_removal_and_client_confirmation():
+    with pytest.raises(HTTPException):
+        a.validate(a.Edit(resource="groups", fields={"index": 1, "confirm": 123}))
+    with pytest.raises(HTTPException):
+        a.preview(
+            ITEM,
+            "x",
+            a.Edit(resource="remove", fields={"address": 7, "uuid": "ab" * 16}),
+            lambda *_: IDENTITY | {"mode": "imported"},
+            "one",
+        )
+
+
+def test_encrypted_snapshot_retention_and_crc(tmp_path, monkeypatch):
+    monkeypatch.setattr(a.gateway_config, "export", lambda _: b"LPCF" + bytes(96))
+    data = "a" * 54
+    record = [80, data, zlib.crc32(data.encode())]
+
+    def fetch(item, path):
+        if path.endswith("status"):
+            return IDENTITY
+        return {"version": 1, "records": [record] if path.endswith("=80") else []}
+
+    for _ in range(8):
+        name = a.backup(tmp_path, "net", ITEM, fetch, {"profiles": []})
+    assert len(a.backups(tmp_path, "net")) == 7
+    assert data.encode() not in (a.backup_folder(tmp_path, "net") / name).read_bytes()
+    assert a.snapshot(tmp_path, "net", name)["editor"]["records"] == [record]
+    record[-1] += 1
+    with pytest.raises(HTTPException):
+        a.backup(tmp_path, "net", ITEM, fetch, {})
+
+
+def test_release_rechecks_exact_asset_and_factory_lock(monkeypatch):
+    info = {
+        "locked": True,
+        "version": "3.2.0",
+        "size": 1000,
+        "prefix": "lichtpfad-esp32-c3-gateway-v",
+    }
+    name = info["prefix"] + "3.2.1-ota.bin"
+    asset = {
+        "name": name,
+        "size": 900,
+        "browser_download_url": "https://github.com/winnme/lichtpfad/releases/download/v3.2.1/"
+        + name,
+        "digest": "sha256:" + "a" * 64,
+    }
+
+    def latest(url, **kwargs):
+        return a.httpx.Response(
+            200,
+            request=a.httpx.Request("GET", url),
+            json={
+                "draft": False,
+                "prerelease": False,
+                "tag_name": "v3.2.1",
+                "assets": [asset],
+            },
+        )
+
+    monkeypatch.setattr(a.httpx, "get", latest)
+
+    def fetch(item, path):
+        return IDENTITY if path.endswith("status") else info
+
+    edit = a.Edit(resource="release", fields={})
+    with pytest.raises(HTTPException):
+        a.preview(ITEM, "x", edit, fetch, "admin")
+    info["locked"] = False
+    token = a.preview(ITEM, "x", edit, fetch, "admin")["token"]
+    asset["digest"] = "sha256:" + "b" * 64
+    with pytest.raises(HTTPException):
+        a.confirm(ITEM, "x", token, fetch, "admin")
+    asset["browser_download_url"] = "https://example.invalid/"
+    with pytest.raises(HTTPException):
+        a.preview(ITEM, "x", edit, fetch, "admin")

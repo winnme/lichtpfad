@@ -844,7 +844,7 @@ enum class Route : uint8_t {
   STEINEL_MODE,
   STEINEL_THRESHOLD,
   STEINEL_REFRESH,
-  API_SETUP, STEINEL_PASSWORD,
+  API_SETUP, API_RELEASE, STEINEL_PASSWORD,
   STEINEL_WIFI,
   STEINEL_UPDATE,
   STEINEL_FACTORY_RESET,
@@ -856,6 +856,7 @@ static Route find_route(AsyncWebServerRequest *request) {
   static constexpr Endpoint endpoints[]{
       {"/steinel", Route::INDEX_PAGE, READ},
       {"/", Route::INDEX_PAGE, READ},
+      {"/api/v2/release", Route::API_RELEASE, BOTH},
       {"/api/v2/firmware", Route::LAMP_PACKAGE, BOTH},
       {"/api/v2/model", Route::API_MODEL, BOTH},
       {"/api/v2/commission", Route::API_COMMISSION, BOTH},
@@ -916,7 +917,8 @@ bool SteinelMesh::authorized_(AsyncWebServerRequest *request) const {
   char decoded[32];
   auto path = route_path(request, decoded);
   if (path.substr(0, 8) != "/api/v2/" && path != "/steinel/node" &&
-      !(request->method() == HTTP_GET && (path == "/api/health" || path == "/api/schedules")))
+      path != "/api/groups" && path != "/api/scenes" && path != "/api/schedules" &&
+      !(request->method() == HTTP_GET && (path == "/api/health" || path == "/api/backup")))
     return false;
   auto secret = manager_secret(false);
   return secret.size() == 64 && request->authenticate("lp-manager", secret.c_str());
@@ -1037,6 +1039,17 @@ void SteinelMesh::handleRequest(AsyncWebServerRequest *request) {
        (route == Route::API_MODEL && std::string_view(request->arg("action").c_str()) == "apply")))
     return send_json_(request, 403, R"({"error":"change_factory_password"})");
   switch (route) {
+    case Route::API_RELEASE: {
+      if (request->method() == HTTP_POST) {
+        if (using_factory_admin_password_) return send_json_(request, 403, "{}");
+        return handle_auto_update_(request);
+      }
+      const auto *slot = esp_ota_get_next_update_partition(nullptr);
+      return send_json_(request, 200, std::string("{\"version\":\"") + ESPHOME_PROJECT_VERSION +
+          "\",\"prefix\":\"" + RELEASE_ASSET_PREFIX + "\",\"size\":" +
+          std::to_string(slot ? slot->size : 0) + ",\"locked\":" +
+          (using_factory_admin_password_ ? "true}" : "false}"));
+    }
     case Route::CONFIG_V2: return config_api_(request);
     case Route::INDEX_PAGE: return this->handle_index_(request);
     case Route::LAMP_PACKAGE: return lamp_package_(request);

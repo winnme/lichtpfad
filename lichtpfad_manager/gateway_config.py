@@ -286,13 +286,7 @@ def finish(client, net, verb, token):
 
 
 def exchange(item, net, directory, action, body, password, rows=None):
-    auth = httpx.DigestAuth(item["username"], item["password"])
-    with (
-        LOCK,
-        httpx.Client(
-            base_url="http://" + item["host"], auth=auth, timeout=15, trust_env=False
-        ) as client,
-    ):
+    with LOCK, client_connection(item) as client:
         if action in ("area-preview", "area-save"):
             return area_exchange(
                 client, net, action, body, password, pairing=item.get("archive_pairing")
@@ -476,3 +470,12 @@ def area_exchange(client, net, action, body, password, *, pairing=None):
         and result["restartRequired"] is True
     )
     return result
+
+
+def client_connection(item, timeout=15):
+    return httpx.Client(
+        base_url=("https://" if item.get("https") else "http://") + item["host"],
+        auth=httpx.DigestAuth(item["username"], item["password"]),
+        timeout=timeout,
+        trust_env=False,
+    )

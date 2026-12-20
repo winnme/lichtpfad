@@ -35,6 +35,14 @@ try {
       return route.fulfill({ path: resolve("dist", path || "index.html") });
     if (request.method() === "POST") {
       assert.equal(request.headers()["x-steinel"], "1");
+      if (path === "api/0/edit") {
+        assert.equal(request.postDataJSON().fields.roles, "1000000000000000");
+        return route.fulfill({
+          json: { summary: { index: 0 }, token: "review" },
+        });
+      }
+      if (path === "api/0/edit/review")
+        return route.fulfill({ json: { state: "submitted" } });
       if (path === "api/0/profile-review") {
         assert.equal(request.postData(), "test backup only");
         return route.fulfill({
@@ -268,7 +276,17 @@ try {
       "api/0/health": { timeouts: 0 },
       "api/0/devices": [device],
       "api/0/history": [],
-      "api/0/groups": { groups: [], definitions: [] },
+      "api/0/admin": {
+        role: "admin",
+        settings: { project: "A", network: "B" },
+        snapshots: [],
+      },
+      "api/0/groups": {
+        groups: [],
+        definitions: [],
+        revision: 9,
+        members: [{ id: 0, address: 12 }],
+      },
       "api/0/schedules": [],
       "api/0/commission": { mode: "imported" },
       "api/0/catalog": [],
@@ -502,6 +520,14 @@ try {
     .waitFor();
   await page.getByRole("button", { name: /8807 B/ }).click();
   await page.getByText("f".repeat(64) + ".lpcfg", { exact: true }).waitFor();
+  await tabs.nth(3).click();
+  await page.getByText("Manage gateway").click();
+  await page.getByLabel("Motion", { exact: true }).check();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Preview", exact: true }).click();
+  await page
+    .getByText("Submitted. Reload after completion to verify.")
+    .waitFor({ timeout: 5000 });
   // Playwright's clock exercises rollover to stale, refresh failure and recovery
   // without waiting on the physical gateway or issuing any Mesh writes.
   const live = await browser.newPage({

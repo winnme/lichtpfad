@@ -22,6 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from websockets.exceptions import WebSocketException
 
+import administration
 import dfu
 import discovery
 import gateway_config
@@ -70,6 +71,23 @@ async def ingress(request: Request, call_next):
     if LIVE_READONLY and request.method != "GET":
         return Response(status_code=403)
     if request.method != "GET" and request.headers.get("x-steinel") != "1":
+        return Response(status_code=403)
+    path = DATA / "options.json"
+    options = json.loads(path.read_text()) if path.exists() else {}
+    request.state.role = administration.role(
+        options, request.headers.get("x-remote-user-id", "")
+    )
+    if request.state.role != "admin" and (
+        "/snapshot/" in request.url.path
+        or request.method != "GET"
+        and not (
+            request.state.role == "operator"
+            and re.fullmatch(
+                r"/api/[0-9]+/(read|journal|scan|profile-review|profile-confirm|preview|confirm/[a-zA-Z0-9_-]+)",
+                request.url.path,
+            )
+        )
+    ):
         return Response(status_code=403)
     response = await call_next(request)
     if LIVE_READONLY:
@@ -152,7 +170,21 @@ def watch_gateways(stop, token):
 
 
 def gateways():
-    return managed if managed is not None and not LIVE_READONLY else manual_gateways()
+    items = managed if managed is not None and not LIVE_READONLY else manual_gateways()
+
+    if not DATA.exists() or LIVE_READONLY:
+        return items
+    with database() as db:
+        return [
+            administration.apply(
+                db,
+                DATA,
+                item,
+                item.get("net")
+                or json.dumps([item["project"], item["network"], item["host"]]),
+            )
+            for item in items
+        ]
 
 
 def gateway(index):
@@ -172,14 +204,17 @@ def gateway(index):
 def fetch(item, path, values=None):
     if LIVE_READONLY and values is not None:
         raise HTTPException(403)
-    auth = httpx.DigestAuth(item["username"], item["password"])
     try:
-        with httpx.Client(
-            base_url="http://" + item["host"], auth=auth, timeout=8, trust_env=False
-        ) as client:
+        with gateway_config.client_connection(item, 8) as client:
             response = (
                 client.get(path) if values is None else client.post(path, params=values)
             )
+            if values is None and path.startswith("/api/backup?"):
+                for _ in range(10):
+                    if response.status_code != 409:
+                        break
+                    time.sleep(0.5)
+                    response = client.get(path)
             response.raise_for_status()
             return response.json()
     except (httpx.HTTPError, ValueError):
@@ -622,12 +657,7 @@ PROFILE_REVIEWS = {}
 
 
 def profile_archive(item):
-    with httpx.Client(
-        base_url="http://" + item["host"],
-        auth=httpx.DigestAuth(item["username"], item["password"]),
-        timeout=15,
-        trust_env=False,
-    ) as client:
+    with gateway_config.client_connection(item) as client:
         status = gateway_config.request(client, "status")
         if status.get("archiveOnly") or status["phase"] != 0 or not status["bytes"]:
             raise HTTPException(409, "No idle archive")
@@ -1062,6 +1092,23 @@ def schedule(stop):
             configured = gateways()
             count = len(configured)
             for index, item in enumerate(configured):
+                if item.get("automatic_backup") and item["host"] and not stop.is_set():
+                    names = administration.backups(DATA, item["net"])
+                    if not names or time.time_ns() - int(names[0]) >= 86400 * 10**9:
+                        try:
+                            backup(index)
+                        except (
+                            OSError,
+                            ValueError,
+                            HTTPException,
+                            sqlite3.Error,
+                            httpx.HTTPError,
+                            KeyError,
+                            TypeError,
+                        ):
+                            logging.getLogger(__name__).warning(
+                                "Gateway %d backup unavailable", index
+                            )
                 if item.get("journal") is True and not stop.is_set():
                     try:
                         sync_journal(index)
@@ -1189,6 +1236,123 @@ def products(index: int):
                 }
                 | {"catalog": matches}
             )
+    return result
+
+
+def selected(index):
+    items = gateways()
+    if not 0 <= index < len(items):
+        raise HTTPException(404)
+    return items[index]
+
+
+@app.get("/api/{index}/admin")
+def admin(index: int, request: Request):
+    item = selected(index)
+    settings = {
+        k: item.get(k, False)
+        for k in administration.Settings.model_fields
+        if k != "archive_pairing"
+    }
+    result = {
+        "settings": settings,
+        "role": request.state.role,
+        "paired": bool(item.get("archive_pairing")),
+        "access": bool(item.get("service")),
+        "delegated": item.get("username") == "lp-manager",
+        "online": False,
+        "snapshots": administration.backups(DATA, item["net"]),
+    }
+    if discovery.private(item["host"]):
+        try:
+            fetch(item, "/api/health")
+            result["online"] = True
+            info = fetch(item, "/api/v2/release")
+            result["release"] = {k: info[k] for k in ("version", "locked")}
+        except (HTTPException, KeyError):
+            pass
+    return result
+
+
+@app.post("/api/{index}/admin")
+def configure(index: int, values: administration.Settings):
+    item = selected(index)
+    identity = (
+        fetch(gateway(index)[0], "/api/v2/config/status")
+        if values.archive_pairing
+        else {}
+    )
+    with database() as db:
+        administration.configure(db, DATA, item["net"], values, identity)
+    return {}
+
+
+@app.post("/api/{index}/access/{action}")
+def access(index: int, action: Literal["rotate", "revoke"]):
+    item = selected(index)
+    administration.require(item.get("service") and os.getenv("SUPERVISOR_TOKEN"))
+    try:
+        discovery.access(
+            os.environ["SUPERVISOR_TOKEN"], item["service"], action == "rotate"
+        )
+    except (OSError, ValueError, KeyError, WebSocketException):
+        raise HTTPException(502, "Access change failed") from None
+    return {"state": "submitted"}
+
+
+@app.post("/api/{index}/backup")
+def backup(index: int):
+    item, net = gateway(index)
+    return {"name": administration.backup(DATA, net, item, fetch, configuration(index))}
+
+
+@app.get("/api/{index}/snapshot/{name}/{part}")
+def download(
+    index: int, name: str, part: Literal["archive", "editor", "configuration"]
+):
+    record = administration.snapshot(DATA, selected(index)["net"], name)
+    if part == "archive":
+        return Response(
+            bytes.fromhex(record[part]), media_type="application/octet-stream"
+        )
+    return record[part]
+
+
+@app.post("/api/{index}/snapshot/{name}/restore")
+def restore(index: int, name: str):
+    item, net = gateway(index)
+    record = administration.snapshot(DATA, net, name)
+    identity = fetch(item, "/api/v2/config/status")
+    administration.require(all(identity[k] == record[k] for k in ("device", "network")))
+    return save(index, Configuration.model_validate(record["configuration"]))
+
+
+@app.post("/api/{index}/scan")
+def scan(index: int):
+    return fetch(gateway(index)[0], "/api/groups", {"action": "scan"})
+
+
+@app.post("/api/{index}/edit")
+def edit(index: int, change: administration.Edit, request: Request):
+    item, net = gateway(index)
+    with administration.LOCK:
+        return administration.preview(
+            item, net, change, fetch, request.headers.get("x-remote-user-id", "")
+        )
+
+
+@app.post("/api/{index}/edit/{token}")
+def submit(index: int, token: str, request: Request):
+    item, net = gateway(index)
+    with administration.LOCK:
+        result = administration.confirm(
+            item, net, token, fetch, request.headers.get("x-remote-user-id", "")
+        )
+    with database() as db:
+        db.execute(
+            "INSERT INTO transactions(net,action,result) VALUES(?,?,?)",
+            (net, "edit/" + result["resource"], json.dumps([result])),
+        )
     return result
 
 

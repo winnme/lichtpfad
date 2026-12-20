@@ -1,16 +1,26 @@
 # Lichtpfad Manager
 
-Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.17 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 3.1.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
+Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.18 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 3.2.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
 
 For an existing installation, [export the previous manager configuration](../docs/migration.md) before changing the add-on ID.
 
 ## Home Assistant
 
-The root repository.yaml advertises an add-on for amd64 and aarch64. The Dockerfile builds the Vue interface and runs FastAPI on the internal Ingress port. No host port is published. Only the Supervisor Ingress peer at 172.30.32.2 is accepted. Keep proxy header processing disabled. Anyone granted access to this panel can submit changes.
+The root repository.yaml advertises an add-on for amd64 and aarch64. The Dockerfile builds the Vue interface and runs FastAPI on the internal Ingress port. No host port is published. Only the Supervisor Ingress peer at 172.30.32.2 is accepted. Keep proxy header processing disabled. With an empty roles list, everyone admitted to this panel has administrative access.
 
 For [3.1.0](../docs/releases/v3.1.0.md), leave the gateway list empty. Pair ESPHome with Home Assistant on a trusted network. Every 45 seconds after a scan, Manager checks loaded ESPHome entries, device MAC connections and HA Zeroconf announcements. The gateway returns its current LAN address and a dedicated Digest credential over the paired native API. The credential stays in memory. Manager stores the MAC and inventory reference in SQLite. An address change preserves profiles, inventories and history. Offline gateways retain their slots. Revoke or rotate delegated access with the ESPHome action ending in `_lichtpfad_access`. Revocation leaves independently configured manual credentials valid.
 
 For manual setup or older firmware, configure one entry per gateway in the Supervisor options. Supply a project label, network label, private IPv4 address in host, and the gateway's web username and password. Use a unique combination of project, network and host. Changes to that combination create a separate local inventory. Keep the existing ESPHome integration for entities. The backend uses Digest authentication on port 80. The local HTTP link is unencrypted. Keep it on a trusted isolated network.
+
+## Gateway administration
+
+Set `roles` in the Supervisor options to a list of Home Assistant `user_id` and `role` pairs. Include an admin before restricting access. When configured, unmatched or missing Ingress user IDs have viewer rights. Operators can scan, read properties, sync the journal and submit reviewed profile or LC changes. Administrators can manage settings, access, snapshots and the Mesh editor. Keep the panel restricted to trusted users.
+
+Open **Projects and networks → Manage gateway** to rename a gateway without changing its inventory key, configure journal sync and profile writes, or enter the USB pairing record as 84 hex digits. A blank field preserves the stored record. Manual Supervisor settings remain the fallback. HA / Noise indicates delegated credentials. HTTPS requires a TLS endpoint at the configured private IPv4 address with a trusted certificate matching that address. The ESPHome web server itself uses HTTP. Enabling HTTPS without a proxy blocks requests until disabled.
+
+A daily backup is opt-in. The last seven successful snapshots contain the existing encrypted LPCFG, editor records and local profiles and neighbor edges. The local restore button replaces profiles and neighbors only after checking the device and network. Download the LPCFG for the portable backup workflow and editor JSON for the gateway editor. Treat downloaded JSON as sensitive. Keep protected HA backups including the add-on data and management.key. Losing that key makes local snapshots and saved pairing records unreadable. Keep the archive password separately. Sender identity recovery still requires the offline snapshot procedure.
+
+In **Groups** or **Scenes and schedules**, scan members, wait until idle and reload. Select the slot, review changes and confirm within 60 seconds. Save roles first, then apply each publication or subscription independently. Review any existing publication before replacing it. Neighbor edges remain local. Reload after submission to verify asynchronous results. Schedule coordinates use thousandths of a degree. In **Firmware**, the gateway update preview uses the latest stable GitHub asset for this board and checks size, URL and SHA-256. Change the factory password first. Lamp firmware installation is disabled.
 
 ## Operator workflow
 
@@ -34,7 +44,7 @@ An empty test gateway can create a network locally and reboot. Opening Commissio
 
 The gateway reserves 256 unicast addresses before each attempt and accepts at most eight elements per supported node. It reads Composition Data, adds the AppKey to Steinel nodes, binds supported models sequentially and saves the catalog before restarting. A pending UUID can resume configuration if ESP-IDF retained the provisioned node. A failed link without a retained device remains blocked to prevent address reuse. No automatic deletion or reassignment takes place.
 
-Encrypted network recovery, safe node removal and guided publication and subscription changes are pending. Keep existing Steinel exports. The ordinary export cannot recover an autonomous network if the ESP32 fails. Do not reset a gateway containing the only copy of a network.
+For locally created networks only, review the address and UUID before confirming removal. Wait for completion and refresh before provisioning a replacement with a new allocation. No roles or settings transfer automatically. Keep existing Steinel exports. The ordinary export cannot recover an autonomous network if the ESP32 fails. Do not reset a gateway containing the only copy of a network.
 
 ## Development
 

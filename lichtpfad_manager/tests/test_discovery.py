@@ -127,3 +127,17 @@ def test_candidates_cached_initial_advertisement_still_checks_firmware():
     assert list(
         discovery.candidates([DEVICE], [RECORD | {"properties": txt}], {"parent"})
     ) == [(MAC, "lichtpfad_gateway_lichtpfad_authorize", [IP])]
+
+
+def test_access_service_survives_revocation_without_storing_credentials():
+    service = "gateway_lichtpfad_access"
+    with sqlite3.connect(":memory:") as db:
+        discovery.merge(
+            db, [], {MAC: {"host": IP, "password": "d" * 64, "service": service}}
+        )
+        offline = discovery.merge(db, [], {})[0]
+        assert offline["service"] == service and not offline["host"]
+        assert "d" * 64 not in "".join(db.iterdump())
+    db.close()
+    with pytest.raises(ValueError):
+        discovery.access("test", "unrelated", True)
