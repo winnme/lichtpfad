@@ -1,6 +1,6 @@
 # LPCFG migration status, 2026-12-20
 
-Manager 2.0.0-alpha.14 supports offline editing and recovery. Gateway 2.12.1 at
+Manager 2.0.0-alpha.15 supports offline editing and recovery. Gateway 2.12.1 at
 `a4d8b97` is the development baseline and still has the legacy import paths.
 Keep the installed firmware image and existing gateway recovery material.
 No firmware 3 release or production migration is approved by these tests.
@@ -242,11 +242,11 @@ does not cover sustained load.
 2. Verify empty collections against populated exports and validate original-app
    import. The seven external reference files have been inspected. The base APK
    fingerprint matches the schema and all 52 vendor properties match the catalog.
-3. Validate USB pairing on a blank gateway. Complete local sender identity
+3. Validate USB pairing on a blank gateway. Verify local sender identity
    migration and atomic activation of the operating configuration.
 4. Test physical power loss and rejection of duplicate sender identities on
    isolated hardware. Host simulations alone do not cover these cases.
-5. Replace local JSON commissioning after validating sender migration.
+5. Verify the encrypted first boot on blank hardware.
    Verify the 61 existing entity identifiers and new capability-based entities.
 6. Limit each hardware test to 30 minutes. Test disconnected operation on
    isolated hardware and compare resource consumption with the baseline.
@@ -294,3 +294,64 @@ rejection. At 129 seconds the gateway reported 71920 free heap bytes, a
 minimum of 52444, and zero allocation failures. Minimum stack reserves were
 5052 bytes on the loop task and 2144 on HTTP. This short run did not test
 physical power interruption, onboarding or real radio command delivery.
+
+## Local check for 3.0.0-rc.7 and Manager 2.0.0-alpha.15
+
+The original JSON parser is a host-only compatibility fixture. The new
+[Manager projection](lpcfg.md#paired-mesh-commissioning-in-300-rc7)
+reproduced the reference network and application keys, device keys, UUIDs,
+addresses, scene defaults, element capabilities and sensor publications.
+The native handlers tested wrong keys, validation, discard, commit and
+reopening the committed projection with simulated NVS. Tests interrupted
+the preference saves and sync operations and retried with Mesh disabled.
+
+| Target | OTA bytes | Slot used | Static RAM bytes |
+| --- | ---: | ---: | ---: |
+| C3 | 1669296 | 90.97% | 156000 |
+| WROOM-32 | 1562928 | 85.17% | 92428 |
+| S3 | 1531392 | 83.45% | 151739 |
+| C6 | 1915760 | 48.72% | 200670 |
+| C5 | 1916816 | 48.75% | 188044 |
+| C61 | 1871296 | 47.59% | 177762 |
+| S31 | 1766544 | 44.93% | 166822 |
+
+C5 uses the HP SRAM figure from the IDF map. All images passed the host
+and legacy endpoint checks. The largest image occupied 90.97% of its slot.
+
+### Live tests before the rc.7 update
+
+On rc.6, the ESP acknowledged manual lamp output through its Mesh readback
+after 2.66 seconds for On and 2.63 seconds for Off, including polling.
+The second lamp retained automatic mode. Staging and discarding two profile
+targets preserved revision 1. Restoring the encrypted archive created revision
+2. The readback and fresh Docker recovery reproduced all 55118 original
+bytes. The [temporary Home Assistant check](ha-live-check.md) registered
+61 entities with 59 enabled and available.
+
+### Live acceptance after the rc.7 update
+
+The WROOM-32 received one OTA upload. Its HTTP response timed out after
+120 seconds. The initial upload log therefore records an unconfirmed
+operation. A separate read-only verification confirmed rc.7 with validation
+complete, incoming Mesh messages, both selected addresses and UUIDs, all
+81 editor pages and the unchanged encrypted revision 2 archive. The rc.6
+rollback image and encrypted backups were retained outside Git. The release
+tool now runs the same post-update checks after a response timeout without
+repeating the POST. A simulated archive mismatch still fails verification.
+
+The served page matched the embedded 184448 bytes. Both profile targets
+were staged and discarded on rc.7. Revision 2 stayed byte-identical.
+All 61 native entities and registry IDs matched the baseline. All 59 enabled
+entities were available in temporary Home Assistant Core. Lamp 0002 initially
+reported an unknown output even after refresh. A manual Off command confirmed
+the pre-update state in 2.79 seconds. The subsequent Core service calls
+confirmed On in 3.26 seconds and Off in 10.28 seconds. These timings include
+polling. Lamp 0006 retained automatic mode. Both lamps ended Off with zero
+pending commands. Availability alone cannot establish a known output state.
+
+The standalone Manager passed all 11 live read-only views, uptime and
+write-rejection checks. After container shutdown the gateway reported
+72048 bytes free heap, a 49128-byte minimum, loop and HTTP stack minima
+of 5052 and 1936 bytes and zero allocation failures at 257 seconds uptime.
+This run did not exercise Supervisor Ingress, a physical power cut, USB
+commissioning, migration to a different sender or cloud writes.
