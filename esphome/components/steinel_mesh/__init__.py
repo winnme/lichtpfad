@@ -22,7 +22,7 @@ from esphome.components import (
 from .native_api_devices import install_build_hook
 
 CODEOWNERS = []
-DEPENDENCIES = ["esp32", "web_server"]
+DEPENDENCIES = ["esp32"]
 AUTO_LOAD = ["binary_sensor", "esp32_ble", "number", "select", "sensor", "switch", "text_sensor", "web_server_base"]
 
 CONF_LUX_SENSOR_ID = "lux_sensor_id"
@@ -48,8 +48,17 @@ SteinelMesh = steinel_ns.class_(
 )
 
 
-CONFIG_SCHEMA = cv.Schema(
+def validate_transport(config):
+    if "tls_certificate" in config:
+        from esphome.components import web_server_idf
+        return web_server_idf.consume_ssl_sockets(config)
+    return cv.requires_component("web_server")(config)
+
+
+CONFIG_SCHEMA = cv.All(cv.Schema(
     {
+        cv.Inclusive("tls_certificate", "tls"): cv.string_strict,
+        cv.Inclusive("tls_key", "tls"): cv.sensitive(cv.string_strict),
         cv.GenerateID(): cv.declare_id(SteinelMesh),
         cv.GenerateID(esp32_ble.CONF_BLE_ID): cv.use_id(esp32_ble.ESP32BLE),
         cv.GenerateID(CONF_WEB_SERVER_BASE_ID): cv.use_id(web_server_base.WebServerBase),
@@ -70,7 +79,7 @@ CONFIG_SCHEMA = cv.Schema(
         cv.Required(CONF_WEB_USERNAME): cv.string_strict,
         cv.Required(CONF_WEB_PASSWORD): cv.sensitive(cv.string_strict),
     }
-).extend(cv.polling_component_schema("30s"))
+).extend(cv.polling_component_schema("30s")), validate_transport)
 
 
 async def to_code(config):
@@ -94,6 +103,14 @@ async def to_code(config):
 
     base = await cg.get_variable(config[CONF_WEB_SERVER_BASE_ID])
     ota = await cg.get_variable(config[CONF_OTA_ID])
+    if "tls_certificate" in config:
+        cg.add_define("USE_STEINEL_HTTPS")
+        cg.add_define("USE_WEBSERVER_OTA")
+        esp32.add_idf_component(name="zorxx/multipart-parser", ref="1.0.1")
+        cg.add_define("USE_WEBSERVER_AUTH")
+        cg.add_define("USE_WEBSERVER_AUTH_DIGEST")
+        cg.add(base.set_port(443))
+        cg.add(base.set_ssl_credentials(config["tls_certificate"], config["tls_key"]))
     var = cg.new_Pvariable(config[CONF_ID], base, ota)
     await cg.register_component(var, config)
     ble = await cg.get_variable(config[esp32_ble.CONF_BLE_ID])

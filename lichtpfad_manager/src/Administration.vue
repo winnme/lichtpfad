@@ -44,6 +44,7 @@ const defaults = () => ({
   lon: 0,
 });
 const schedule = ref(defaults());
+const audit = ref<any[][]>([]);
 const links = ref<any[]>([]);
 const group = computed(() => p.page === 3);
 const call = (path: string, body?: unknown) => p.request(p.base + path, body);
@@ -339,6 +340,19 @@ function toggleRole(id: number, bit: number) {
       </p>
       <fieldset :disabled="busy || info.role !== 'admin'">
         <template v-if="page === 1">
+          <button
+            @click="
+              run(async () => {
+                audit = await call('audit');
+              })
+            "
+          >
+            {{ t("audit") }} · UTC
+          </button>
+          <details v-if="audit.length" open>
+            <summary>{{ audit.length }}</summary>
+            <p v-for="row in audit">{{ row.join(" · ") }}</p>
+          </details>
           <aside
             v-if="
               !info.restricted ||
@@ -363,7 +377,7 @@ function toggleRole(id: number, bit: number) {
               journal: 'Journal',
               profile_writes: t('Allow profile writes'),
               automatic_backup: t('Daily backup'),
-              https: 'HTTPS (TLS Proxy)',
+              https: 'HTTPS',
             }"
             ><input type="checkbox" v-model="info.settings[key]" />{{
               label
@@ -378,6 +392,12 @@ function toggleRole(id: number, bit: number) {
               maxlength="84"
               autocomplete="new-password"
           /></label>
+          <label v-if="info.settings.https"
+            >gateway.pem<textarea
+              v-model.trim="info.settings.certificate"
+              maxlength="4096"
+            ></textarea>
+          </label>
           <label v-if="info.paired"
             ><input type="checkbox" v-model="clear" />{{
               t("Clear local pairing")

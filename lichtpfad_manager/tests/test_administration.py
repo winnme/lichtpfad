@@ -55,6 +55,7 @@ def test_admin_roles_and_encrypted_pairing(tmp_path, monkeypatch):
             assert (await c.post(path, json={})).status_code == 403
             assert (await c.post("/api/0/scan", json={})).is_success
             c.headers["x-remote-user-id"] = "a"
+            assert (await c.get("/api/0/audit")).status_code == 200
             settings = (await c.get(path)).json()["settings"]
             secret = (
                 b"LPP1".hex() + IDENTITY["device"] + IDENTITY["network"] + "da" * 16
@@ -65,6 +66,12 @@ def test_admin_roles_and_encrypted_pairing(tmp_path, monkeypatch):
             assert server.gateway(0)[1] == net
             assert server.gateway(0)[0]["archive_pairing"] == secret
             assert secret not in (await c.get(path)).text
+            log = await c.get("/api/0/audit")
+            assert secret not in log.text and log.json()[0][-1] == 200
+            assert any(row[-1] == 403 for row in log.json())
+            assert (
+                await c.get("/api/0/audit", headers={"x-remote-user-id": "b"})
+            ).status_code == 403
             with server.database() as db:
                 assert secret not in "".join(db.iterdump())
             with server.gateway_config.client_connection(
@@ -293,3 +300,76 @@ async def test_https_transition_checks_identity_and_hides_secrets(
                 path, headers=[("x-remote-user-id", "a"), ("x-remote-user-id", "b")]
             )
         ).status_code == 403
+
+
+def test_certificate_requires_tls_and_rejects_invalid_pem():
+    for https in (False, True):
+        with pytest.raises(ValueError):
+            a.gateway_config.client_connection(
+                ITEM | {"https": https, "certificate": "broken"}
+            )
+
+
+def test_private_tls_pins_device_and_address(tmp_path):
+    import datetime
+    import ipaddress
+    import ssl
+
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, ITEM["host"])])
+    now = datetime.datetime.now(datetime.UTC)
+    cert = (
+        x509.CertificateBuilder()
+        .subject_name(name)
+        .issuer_name(name)
+        .public_key(key.public_key())
+        .serial_number(1)
+        .not_valid_before(now - datetime.timedelta(minutes=1))
+        .not_valid_after(now + datetime.timedelta(days=1))
+        .add_extension(
+            x509.SubjectAlternativeName(
+                [x509.IPAddress(ipaddress.ip_address(ITEM["host"]))]
+            ),
+            False,
+        )
+        .sign(key, hashes.SHA256())
+    )
+    pem = cert.public_bytes(serialization.Encoding.PEM)
+    (tmp_path / "test.pem").write_bytes(
+        pem
+        + key.private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        )
+    )
+    server_context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    server_context.load_cert_chain(tmp_path / "test.pem")
+
+    def handshake(host):
+        with a.gateway_config.client_connection(
+            ITEM | {"https": True, "certificate": pem.decode()}
+        ) as client:
+            context = client._transport._pool._ssl_context
+            a_in, b_in = ssl.MemoryBIO(), ssl.MemoryBIO()
+            first = context.wrap_bio(a_in, b_in, server_hostname=host)
+            second = server_context.wrap_bio(b_in, a_in, server_side=True)
+            for _ in range(8):
+                try:
+                    first.do_handshake()
+                    second.do_handshake()
+                    return
+                except ssl.SSLWantReadError:
+                    try:
+                        second.do_handshake()
+                    except ssl.SSLWantReadError:
+                        pass
+            pytest.fail("Handshake stalled")
+
+    handshake(ITEM["host"])
+    with pytest.raises(ssl.SSLCertVerificationError):
+        handshake("192.168.10.4")

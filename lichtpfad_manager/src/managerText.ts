@@ -1,4 +1,10 @@
 export const messages: Record<string, [string, string, string, string]> = {
+  audit: [
+    "Zugriffsprotokoll",
+    "Access log",
+    "Journal d’accès",
+    "Dziennik dostępu",
+  ],
   disabled: ["Deaktiviert", "Disabled", "Désactivé", "Wyłączony"],
   name: ["Name", "Name", "Nom", "Nazwa"],
   Publication: ["Veröffentlichung", "Publication", "Publication", "Publikacja"],

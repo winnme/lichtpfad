@@ -84,6 +84,49 @@ async def ingress(request: Request, call_next):
         return Response(status_code=403)
     if LIVE_READONLY and request.method != "GET":
         return Response(status_code=403)
+    if request.method == "GET" and "/snapshot/" not in request.url.path:
+        return await authorized(request, call_next)
+    status = 500
+    try:
+        response = await authorized(request, call_next)
+        status = response.status_code
+        return response
+    finally:
+        user = request.headers.getlist("x-remote-user-id")
+        actor = (
+            hashlib.sha256(user[0].encode()).hexdigest()[:16]
+            if len(user) == 1 and user[0]
+            else "-"
+        )
+        route = getattr(request.scope.get("route"), "path", "denied")
+        await asyncio.to_thread(
+            record_access, actor, getattr(request.state, "role", "-"), route, status
+        )
+
+
+def record_access(actor, role, route, status):
+    with database() as db:
+        db.execute(
+            "INSERT INTO audit(actor,role,route,status) VALUES(?,?,?,?)",
+            (actor, role, route, status),
+        )
+        db.execute("DELETE FROM audit WHERE id <= (SELECT max(id) FROM audit)-500")
+
+
+@app.get("/api/{index}/audit")
+def audit(index: int, request: Request):
+    if request.state.role != "admin":
+        raise HTTPException(403)
+    with database() as db:
+        return [
+            list(row)
+            for row in db.execute(
+                "SELECT created,actor,role,route,status FROM audit ORDER BY id DESC LIMIT 500"
+            )
+        ]
+
+
+async def authorized(request, call_next):
     if request.method != "GET" and request.headers.get("x-steinel") != "1":
         return Response(status_code=403)
     path = DATA / "options.json"
@@ -156,6 +199,9 @@ def database():
                 """)
             if db.execute("pragma user_version").fetchone()[0] != 3:
                 raise HTTPException(503)
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, created TEXT DEFAULT CURRENT_TIMESTAMP, actor TEXT, role TEXT, route TEXT, status INTEGER)"
+            )
             yield db
     finally:
         db.close()
@@ -1374,13 +1420,14 @@ def selected(index):
 def admin(index: int, request: Request):
     item = selected(index)
     settings = {
-        k: item.get(k, False)
+        k: item.get(k, "" if k == "certificate" else False)
         for k in administration.Settings.model_fields
         if k != "archive_pairing"
     }
     result = {
         "settings": settings,
         "role": request.state.role,
+        "identified": bool(request.headers.get("x-remote-user-id")),
         "paired": bool(item.get("archive_pairing")),
         "access": bool(item.get("service")),
         "delegated": item.get("username") == "lp-manager",
@@ -1408,13 +1455,31 @@ def admin(index: int, request: Request):
 def configure(index: int, values: administration.Settings):
     item = selected(index)
     identity = {}
+    if values.certificate and not values.https:
+        raise HTTPException(422)
     if values.https or values.archive_pairing:
-        candidate = gateway(index)[0] | {"https": values.https}
+        candidate = gateway(index)[0] | {
+            "https": values.https,
+            "certificate": values.certificate,
+        }
         identity = fetch(candidate, "/api/v2/config/status")
         administration.require(
             identity.get("device") and identity.get("network"), "Invalid endpoint"
         )
-        if values.https and not item.get("https"):
+        if values.certificate:
+            with database() as db:
+                if db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='ha_gateways'"
+                ).fetchone():
+                    bound = db.execute(
+                        "SELECT mac FROM ha_gateways WHERE net=?", (item["net"],)
+                    ).fetchone()
+                    if bound:
+                        administration.require(
+                            identity["device"].lower() == bound[0].lower(),
+                            "Different gateway",
+                        )
+        if values.https and not item.get("https") and not values.certificate:
             prior = fetch(item, "/api/v2/config/status")
             administration.require(
                 all(prior[k] == identity[k] for k in ("device", "network")),

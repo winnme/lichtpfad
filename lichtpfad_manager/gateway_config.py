@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import os
 import secrets
+import ssl
 import struct
 import threading
 import time
@@ -11,7 +12,9 @@ from pathlib import Path
 from uuid import UUID
 
 import httpx
+from cryptography import x509
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.serialization import Encoding
 from fastapi import HTTPException
 
 import journal
@@ -479,7 +482,18 @@ def area_exchange(client, net, action, body, password, *, pairing=None):
 
 
 def client_connection(item, timeout=15):
+    verify = True
+    if certificate := item.get("certificate"):
+        if not item.get("https") or certificate.count("-----BEGIN") != 1:
+            raise ValueError("Expected one HTTPS certificate")
+        cert = x509.load_pem_x509_certificate(certificate.encode("ascii"))
+        verify = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        verify.load_verify_locations(
+            cadata=ssl.DER_cert_to_PEM_cert(cert.public_bytes(Encoding.DER))
+        )
+        verify.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN
     return httpx.Client(
+        verify=verify,
         base_url=("https://" if item.get("https") else "http://") + item["host"],
         auth=httpx.DigestAuth(item["username"], item["password"]),
         timeout=timeout,

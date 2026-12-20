@@ -155,6 +155,7 @@ async def test_ingress_portable_export_and_restore(network, tmp_path, monkeypatc
 
     import server
 
+    monkeypatch.setattr(server, "DATA", tmp_path)
     raw = json.dumps(network).encode()
     password = os.urandom(32)
     prefix = struct.pack("<H", len(password)) + password

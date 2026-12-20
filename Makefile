@@ -87,3 +87,8 @@ manager-pair:
 .PHONY: ha-live-check
 ha-live-check:
 	timeout 90 python3 scripts/ha_live_check.py
+
+.PHONY: private-https
+private-https:
+	python3 scripts/private_https.py "$(IP)"
+	$(ESPHOME) compile output/private-https-$(IP)/gateway.yaml

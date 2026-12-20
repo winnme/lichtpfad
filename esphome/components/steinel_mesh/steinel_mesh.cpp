@@ -1041,6 +1041,9 @@ void SteinelMesh::setup() {
   this->functions_preference_ = global_preferences->make_preference<StoredFunctions>(0x4E4D5112U);
   this->load_admin_credentials_();
   this->apply_admin_credentials_();
+#ifdef USE_STEINEL_HTTPS
+  this->base_->init();
+#endif
   this->base_->add_handler_without_auth(new GatewayGuard(this));
   const bool auto_update_pending = this->load_auto_update_();
   this->load_advertised_identity_();

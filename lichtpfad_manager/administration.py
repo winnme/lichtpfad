@@ -95,6 +95,7 @@ class Settings(BaseModel, extra="forbid"):
     automatic_backup: bool
     archive_pairing: str | None = Field(default=None, pattern=r"^(?:[0-9a-fA-F]{84})?$")
     https: bool = False
+    certificate: str = Field(default="", max_length=4096)
 
 
 def preferences(db, net):

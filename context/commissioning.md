@@ -61,3 +61,16 @@ an imported node list can reuse a reserved or retired address. Accept
 changes from a fresh full export and compare identity and element ranges.
 Carry individual settings across compatible replacements, leaving the
 incoming device keys and model bindings intact.
+
+## Keep private HTTPS provisioning separate from public artifacts
+
+**Id:** d82b80e3-be88-4798-8e81-cb8054e0295e
+**Type:** decision
+**Status:** active
+**Evidence:** confirmed
+**Revisit when:** hardware provisioning can issue a key without embedding it
+
+A shared firmware image would expose a shared TLS key. Generate one
+private USB build per reserved IP. Pin the public certificate and check
+the HA binding when available. Keep administrative logs bounded and
+exclude bodies, URLs and query values because they can contain credentials.

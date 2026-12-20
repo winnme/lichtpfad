@@ -1,6 +1,6 @@
 # Lichtpfad Manager
 
-Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.23 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 3.2.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
+Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.24 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 3.2.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
 
 For an existing installation, [export the previous manager configuration](../docs/migration.md) before changing the add-on ID.
 
@@ -530,3 +530,20 @@ The project panel reports the active HTTP or HTTPS connection separately from HA
 Light and profile approvals follow the Ingress user and gateway inventory. Previous approval tokens expire on upgrade. When no user header is supplied, Manager cannot distinguish users in unrestricted mode. Configure role assignments to limit unknown identities to viewing. Invalid request bodies are rejected without echoing submitted data.
 
 The editor shows named slots and targets. Review each change in German, English, French or Polish. Confirmation sends one command and checks results with up to 20 reads. A confirmed schedule means that the gateway has stored the selected settings. Execution at the scheduled time still depends on clock sync and reachable devices.
+
+## Private HTTPS on a paired WROOM
+
+Reserve the device IPv4 address. Run `make private-https IP=192.168.10.3`
+from the repository root, substituting the reserved IP. Keep the entire
+generated directory private, including firmware, key, build logs and
+the unique initial password in secrets.yaml. The public gateway.pem is
+the only file to paste into the Manager HTTPS field. Install via USB
+with a verified recovery copy. This experimental profile omits the
+captive portal and generic ESPHome web UI. Keep physical access and
+change the initial password over verified TLS. Rebuild before certificate
+expiry (365 days) or a change of IP. Never install a public firmware
+update over a private profile. Hardware TLS headroom remains unverified.
+
+Admins can inspect the most recent 500 write attempts and snapshot reads
+under Project. Times are UTC. Entries use a truncated user hash, role,
+route template and status. Rejected requests may lack a matched route.
