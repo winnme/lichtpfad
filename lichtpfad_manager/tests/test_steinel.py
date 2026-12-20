@@ -169,3 +169,36 @@ async def test_ingress_portable_export_and_restore(network):
         blob = (await request("protect", raw)).content
         assert blob.startswith(b"LPCF")
         assert (await request("original", blob)).content == raw
+
+
+def test_updated_only_confirmed_independent_profile(network):
+    import json
+    from copy import deepcopy
+
+    vendor = network["steinel"]
+    network["nodes"][0]["UUID"] = "07" * 16
+    vendor["nodeInfos"][0]["defaultSceneNumber"] = 3
+    vendor["profiles"] = [{"name": "P", "id": "p", "sceneNumber": 3}]
+    vendor["addressProfiles"] = [{"address": 2, "profileId": "p"}]
+    vendor["lightingSettings"] = [{"profileId": "p", "mainLightTime": 120}]
+    row = {
+        "state": "confirmed",
+        "uuid": "07" * 16,
+        "field": "run_time",
+        "address": 2,
+        "before": 120000,
+        "actual": 90000,
+        "desired": 90000,
+    }
+    raw = json.dumps(network).encode()
+    expected = deepcopy(network)
+    expected["steinel"]["lightingSettings"][0]["mainLightTime"] = 90
+    assert json.loads(steinel.updated(raw, [row])) == expected
+    for change in (
+        {"state": "unconfirmed"},
+        {"uuid": "09" * 16},
+        {"before": 1000},
+        {"actual": 90001, "desired": 90001},
+    ):
+        with pytest.raises(ValueError):
+            steinel.updated(raw, [row | change])

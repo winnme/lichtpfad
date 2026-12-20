@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-const props = defineProps<{ lang: string }>();
+const props = defineProps<{ lang: string; gateway: number }>();
 const labels: Record<string, string> = {
-  de: "Vorschau|Sicherungspasswort (mind. 12 Bytes)|Verschlüsseln|Original herunterladen (enthält Schlüssel)|Diagnose|Datei, Zugang oder Passwort prüfen|Cloud-Passwort|Tresorpasswort (mind. 12 Bytes)|Anmelden und speichern|Netze laden|Zugang löschen|Bereiche|Produkte|Hauptlicht|Grundlicht|Dämmerungsschwelle|Helligkeitssensor der Gruppe|Vollautomatik|Passwörter getrennt sichern. Kein Schreiben auf Geräte.",
-  en: "Preview|Backup passphrase (12 bytes minimum)|Encrypt|Download original (contains keys)|Diagnostics|Check file, credentials or passphrase|Cloud password|Vault passphrase (12 bytes minimum)|Sign in and save|Load networks|Forget account|Areas|Products|Main light|Basic light|Twilight threshold|Group brightness sensor|Fully automatic|Keep passwords separately. No device writes.",
-  fr: "Aperçu|Mot de passe de sauvegarde (12 octets minimum)|Chiffrer|Télécharger l’original (contient des clés)|Diagnostic|Vérifiez le fichier et les mots de passe|Mot de passe cloud|Mot de passe du coffre (12 octets minimum)|Connexion et enregistrement|Charger les réseaux|Effacer le compte|Zones|Produits|Éclairage principal|Balisage|Seuil de luminosité|Capteur de luminosité du groupe|Automatique|Conservez les mots de passe séparément. Aucune écriture sur les appareils.",
-  pl: "Podgląd|Hasło kopii (minimum 12 bajtów)|Szyfruj|Pobierz oryginał (zawiera klucze)|Diagnostyka|Sprawdź plik i hasła|Hasło w chmurze|Hasło sejfu (minimum 12 bajtów)|Zaloguj i zapisz|Wczytaj sieci|Usuń konto|Obszary|Produkty|Światło główne|Światło bazowe|Próg zmierzchu|Czujnik jasności grupy|Pełna automatyka|Przechowuj hasła oddzielnie. Brak zapisu do urządzeń.",
+  de: "Vorschau|Sicherungspasswort (mind. 12 Bytes)|Verschlüsseln|Original herunterladen (enthält Schlüssel)|Diagnose|Datei, Zugang oder Passwort prüfen|Cloud-Passwort|Tresorpasswort (mind. 12 Bytes)|Anmelden und speichern|Netze laden|Zugang löschen|Bereiche|Produkte|Hauptlicht|Grundlicht|Dämmerungsschwelle|Helligkeitssensor der Gruppe|Vollautomatik|Passwörter getrennt sichern. Kein Schreiben auf Geräte.|Verlauf Nr.|Aktualisiertes JSON (enthält Schlüssel)",
+  en: "Preview|Backup passphrase (12 bytes minimum)|Encrypt|Download original (contains keys)|Diagnostics|Check file, credentials or passphrase|Cloud password|Vault passphrase (12 bytes minimum)|Sign in and save|Load networks|Forget account|Areas|Products|Main light|Basic light|Twilight threshold|Group brightness sensor|Fully automatic|Keep passwords separately. No device writes.|History ID|Updated JSON (contains keys)",
+  fr: "Aperçu|Mot de passe de sauvegarde (12 octets minimum)|Chiffrer|Télécharger l’original (contient des clés)|Diagnostic|Vérifiez le fichier et les mots de passe|Mot de passe cloud|Mot de passe du coffre (12 octets minimum)|Connexion et enregistrement|Charger les réseaux|Effacer le compte|Zones|Produits|Éclairage principal|Balisage|Seuil de luminosité|Capteur de luminosité du groupe|Automatique|Conservez les mots de passe séparément. Aucune écriture sur les appareils.|N° historique|JSON actualisé (contient des clés)",
+  pl: "Podgląd|Hasło kopii (minimum 12 bajtów)|Szyfruj|Pobierz oryginał (zawiera klucze)|Diagnostyka|Sprawdź plik i hasła|Hasło w chmurze|Hasło sejfu (minimum 12 bajtów)|Zaloguj i zapisz|Wczytaj sieci|Usuń konto|Obszary|Produkty|Światło główne|Światło bazowe|Próg zmierzchu|Czujnik jasności grupy|Pełna automatyka|Przechowuj hasła oddzielnie. Brak zapisu do urządzeń.|Nr historii|Zaktualizowany JSON (zawiera klucze)",
 };
 const t = computed(() => labels[props.lang].split("|"));
+const transaction = ref<number>();
 const file = ref<File>(),
   preview = ref<any>(),
   pass = ref(""),
@@ -36,15 +37,22 @@ async function run(action: string, id = "") {
       : file.value!;
     if (action === "login" || action === "networks") networks.value = [];
     password.value = "";
-    const response = await fetch("api/portable/" + action, {
-      method: "POST",
-      headers: { "X-Steinel": "1" },
-      body: new Blob([
-        new Uint8Array([secret.length & 255, secret.length >> 8]),
-        secret,
-        payload,
-      ]),
-    });
+    const response = await fetch(
+      "api/portable/" +
+        action +
+        (action === "updated"
+          ? "/" + props.gateway + "/" + transaction.value
+          : ""),
+      {
+        method: "POST",
+        headers: { "X-Steinel": "1" },
+        body: new Blob([
+          new Uint8Array([secret.length & 255, secret.length >> 8]),
+          secret,
+          payload,
+        ]),
+      },
+    );
     if (!response.ok) throw Error();
     if (action === "logout") {
       networks.value = [];
@@ -68,11 +76,13 @@ async function run(action: string, id = "") {
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
     link.download =
-      action === "protect"
-        ? "lichtpfad.lpcfg"
-        : action === "original"
-          ? "steinel-backup.json"
-          : "diagnostics.json";
+      action === "updated"
+        ? "steinel-updated-backup.json"
+        : action === "protect"
+          ? "lichtpfad.lpcfg"
+          : action === "original"
+            ? "steinel-backup.json"
+            : "diagnostics.json";
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   } catch {
@@ -131,6 +141,14 @@ async function run(action: string, id = "") {
       >
         {{ t[[0, 2, 3, 4][i]] }}
       </button>
+      <div>
+        <label
+          >{{ t[19] }} <input type="number" min="1" v-model="transaction"
+        /></label>
+        <button :disabled="!file || !transaction" @click="run('updated')">
+          {{ t[20] }}
+        </button>
+      </div>
       <p v-if="failed" role="alert">{{ t[5] }}</p>
     </fieldset>
     <template v-if="preview">

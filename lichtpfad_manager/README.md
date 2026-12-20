@@ -63,3 +63,11 @@ its backup as input. Use Forget account to delete the local credential file.
 Older Supervisor snapshots may retain encrypted copies. The manager does
 not keep the selected backup after leaving this panel. Download it before
 navigating away. Use the [format notes](../docs/lpcfg.md) for test instructions.
+
+For **Updated JSON**, enter the transaction ID shown in Light profiles →
+History for the selected gateway. One finished transaction can update confirmed
+threshold and run-time values on individually assigned default profiles.
+The product UUID, address and prior value must match. Conflicts, ambiguous
+profiles and fractional lux or seconds block export. Other transaction states
+are skipped. The download contains plain Mesh keys. Compatibility with the
+original app still needs an import test. This operation never uploads a file.

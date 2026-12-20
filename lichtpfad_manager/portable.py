@@ -32,7 +32,7 @@ def download(name, data):
     )
 
 
-def convert(action, password, body):
+def convert(action, password, body, rows):
     if body.startswith(b"LPCF"):
         raw, revision, optional = lpcfg.decode(body, password)
     else:
@@ -44,6 +44,8 @@ def convert(action, password, body):
         return download(
             "lichtpfad.lpcfg", lpcfg.encode(raw, password, revision, optional)
         )
+    if action == "updated" and rows:
+        return download("steinel-updated-backup.json", steinel.updated(raw, rows))
     if action == "original":
         return download("steinel-backup.json", raw)
     if action == "diagnostics":
@@ -143,7 +145,7 @@ def cloud(action, password, body, path):
         return entries
 
 
-async def handle(action, request: Request, directory):
+async def handle(action, request: Request, directory, rows=None):
     limit = (
         8192
         if action in ("login", "networks", "network", "logout")
@@ -164,7 +166,7 @@ async def handle(action, request: Request, directory):
                 cloud, action, password, payload, directory / "cloud.enc"
             )
         steinel.require(len(payload) <= lpcfg.LIMIT)
-        return await run_in_threadpool(convert, action, password, payload)
+        return await run_in_threadpool(convert, action, password, payload, rows)
     except httpx.HTTPError:
         raise HTTPException(502, "Cloud request failed") from None
     except (

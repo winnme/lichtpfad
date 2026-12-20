@@ -139,6 +139,19 @@ async def portable_backup(action: str, request: Request):
     return await portable.handle(action, request, DATA)
 
 
+@app.post("/api/portable/updated/{index}/{transaction}")
+async def updated_backup(index: int, transaction: int, request: Request):
+    _, net = gateway(index)
+    with database() as db:
+        record = db.execute(
+            "SELECT result FROM transactions WHERE net=? AND id=? AND action='finished'",
+            (net, transaction),
+        ).fetchone()
+    if not record:
+        raise HTTPException(404)
+    return await portable.handle("updated", request, DATA, json.loads(record[0]))
+
+
 @app.get("/api/projects")
 def projects():
     return [{"project": g["project"], "network": g["network"]} for g in gateways()]
@@ -507,9 +520,9 @@ def history(index: int):
     _, net = gateway(index)
     with database() as db:
         return [
-            {"time": stamp, "action": action, "rows": json.loads(result)}
-            for stamp, action, result in db.execute(
-                "SELECT created,action,result FROM transactions WHERE net=? AND action IN ('applying','finished') ORDER BY id DESC LIMIT 20",
+            {"id": tx, "time": stamp, "action": action, "rows": json.loads(result)}
+            for tx, stamp, action, result in db.execute(
+                "SELECT id,created,action,result FROM transactions WHERE net=? AND action IN ('applying','finished') ORDER BY id DESC LIMIT 20",
                 (net,),
             )
         ]

@@ -206,3 +206,49 @@ def project(data):
             for s in data.get("scenes", [])
         ],
     }
+
+
+def updated(raw, rows):
+    """Apply one verified transaction to its matching product profiles only."""
+    data = parse(raw)
+    view = project(data)
+    vendor = data["steinel"]
+    nodes = {address(n["unicastAddress"]): n for n in data["nodes"]}
+    infos = indexed(vendor["nodeInfos"], "nodeAddress")
+    fields = {
+        "threshold": ("brightnessSettings", "minAmbientLuxLevel", 100),
+        "run_time": ("lightingSettings", "mainLightTime", 1000),
+    }
+    changed = False
+    for row in rows:
+        if row["state"] != "confirmed":
+            continue
+        node = row["address"]
+        require(UUID(nodes[node]["UUID"]) == UUID(row["uuid"]))
+        section, key, scale = fields[row["field"]]
+        actual = row["actual"]
+        require(
+            actual == row["desired"]
+            and type(actual) is int
+            and 0 <= actual <= 0xFFFFFE
+            and actual % scale == 0
+        )
+        scene = infos[node]["defaultSceneNumber"]
+        (profile,) = [
+            p
+            for p in view["profiles"]
+            if node in p["addresses"] and p["scene"] == scene
+        ]
+        require(profile["addresses"] == [node])
+        setting = indexed(vendor[section], "profileId")[profile["id"]]
+        require(
+            type(setting[key]) is int
+            and setting[key] * scale in (row["before"], actual)
+        )
+        setting[key] = actual // scale
+        changed = True
+    require(changed)
+    result = json.dumps(data, ensure_ascii=False, allow_nan=False).encode()
+    require(parse(result) == data)
+    project(data)
+    return result

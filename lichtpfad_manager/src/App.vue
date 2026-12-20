@@ -344,7 +344,12 @@ onMounted(() => load(0));
       </button>
     </nav>
     <main>
-      <Portable v-if="section === 9" :lang="lang" />
+      <Portable
+        :key="index"
+        :gateway="index"
+        v-if="section === 9"
+        :lang="lang"
+      />
       <div class="line">
         <h1>{{ tabs[section] }}</h1>
         <button @click="load(section)" :disabled="busy">
@@ -455,7 +460,7 @@ onMounted(() => load(0));
         <template v-if="section === 4"
           ><h2>{{ t[31] }}</h2>
           <article v-for="entry in history">
-            {{ entry.time }} UTC · {{ entry.action }}
+            #{{ entry.id }} · {{ entry.time }} UTC · {{ entry.action }}
             <div v-for="row in entry.rows">
               {{ row.address }} · {{ row.field }} · {{ row.before }} →
               {{ row.desired }} · {{ row.state }}
