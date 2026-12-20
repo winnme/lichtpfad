@@ -47,3 +47,28 @@ The neighbour brightness profile scales values to 16 bits, while the
 registered status decoder for property 0x0007 checks one byte. Reversing
 that decoder to construct a write could select the wrong brightness.
 Keep the value diagnostic and preserve an empty status as missing.
+
+## Retain composition and verify model bindings independently
+
+**Id:** 4cbd2765-7c35-4000-bc9c-1ec509ec65ce
+**Type:** decision
+**Status:** active
+**Evidence:** confirmed
+**Revisit when:** imported catalogs carry independently verified bindings for every model
+
+The group scan previously marked the device identity as verified while
+discarding the model list needed by property reads. Keep the validated
+page from either discovery path. A repeated identical page retains
+binding evidence. A changed page replaces it. A full scan clears prior
+positive results before any request, so even an identity timeout cannot
+present an old success as a new confirmation. Keep explicit denials
+until contradicted and preserve replies when resuming the same scan. Retry a failed page
+allocation after one minute to avoid the six-hour identity interval.
+
+Legacy imports can lack LC Setup and vendor capability flags. A model
+listed in composition can still lack the active AppKey. Query the model
+AppKey list during group scans and match source, element, company,
+model and key index. A confirmed match permits reads on older imports.
+A confirmed absence blocks reads and writes. LC writes still require
+matching import evidence. Expose live and imported evidence separately
+so consumers can distinguish unknown status from a negative reply.

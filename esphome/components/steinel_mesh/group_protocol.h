@@ -18,6 +18,9 @@ enum Step : uint8_t {
   TIME_SETUP_BIND,
   SCHEDULER_BIND,
   SCHEDULER_SETUP_BIND,
+  LC_SETUP_BIND,
+  VENDOR_LC_BIND,
+  VENDOR_SENSOR_BIND,
   REGISTER,
   SCENE,
   LC,
@@ -72,7 +75,7 @@ struct Member {
   std::array<uint16_t, protocol::MAX_ELEMENTS> caps{};
   Publication pub{};
   List lc_sub, on_sub, dim_sub, scene_sub, scenes;
-  int8_t bindings[4]{-1, -1, -1, -1};
+  int8_t bindings[7]{-1, -1, -1, -1, -1, -1, -1};
   int setup{-1}, level{-1}, result{-1};
   List& subscriptions(Step s) {
     return s == LC_SUB ? lc_sub : s == DIM_SUB ? dim_sub : s == SCENE_SUB ? scene_sub : on_sub;
@@ -92,7 +95,7 @@ struct Member {
     return true;
   }
   bool known(Step step) const {
-    if (step >= TIME_BIND && step <= SCHEDULER_SETUP_BIND) return bindings[step - TIME_BIND] >= 0;
+    if (step >= TIME_BIND && step <= VENDOR_SENSOR_BIND) return bindings[step - TIME_BIND] >= 0;
     switch (step) {
       case IDENTITY:
         return identity;

@@ -437,6 +437,19 @@ int main() {
   assert(composition(lamp_composition, sizeof(lamp_composition), caps, count, true));
   assert(count == 4 && caps[0] == (ONOFF | LIGHTNESS | SCENE | SCHEDULER | SCENE_SETUP | TIME_SERVER | TIME_SETUP | SCHEDULER_SETUP) &&
          caps[1] == (ONOFF | LC | LC_SETUP) && caps[2] == SENSOR && caps[3] == SENSOR);
+  assert(composition(lamp_composition, sizeof(lamp_composition), caps, count, true, true));
+  assert(count == 4 &&
+         caps[1] == (ONOFF | LC | LC_SETUP | VENDOR_LC) && caps[2] == (SENSOR | VENDOR_SENSOR) && caps[3] == SENSOR);
+  auto saved = ModelPage::copy(lamp_composition, sizeof(lamp_composition));
+  assert(ModelPage::record(saved, 1, 0x0563, 0x1001, 0, true));
+  assert(ModelPage::record(saved, 1, 0xffff, 0x1310, 0, false));
+  auto refreshed = ModelPage::copy(lamp_composition, sizeof(lamp_composition), saved);
+  assert(refreshed->binding(1, 0x0563, 0x1001, 0) == 1 && refreshed->binding(1, 0xffff, 0x1310, 0) == 0);
+  uint8_t changed[sizeof(lamp_composition)];
+  std::memcpy(changed, lamp_composition, sizeof(changed));
+  ++changed[4];
+  refreshed = ModelPage::copy(changed, sizeof(changed), saved);
+  assert(refreshed->binding(1, 0x0563, 0x1001, 0) == -1 && refreshed->binding(1, 0xffff, 0x1310, 0) == -1);
   ModelPage page;
   page.length = sizeof(lamp_composition);
   std::memcpy(page.bytes, lamp_composition, page.length);

@@ -1056,14 +1056,7 @@ bool SteinelMesh::node_composition_event_(esp_ble_mesh_cfg_client_cb_event_t eve
     std::lock_guard<std::mutex> lock(this->node_mutex_);
     const auto &node = this->catalog_.nodes[this->active_node_request_.node];
     auto &state = this->node_states_[this->active_node_request_.node];
-    state.models.reset();
-    if (buffer->len <= sizeof(protocol::ModelPage::bytes)) {
-      state.models.reset(new (std::nothrow) protocol::ModelPage);
-      if (state.models) {
-        state.models->length = buffer->len;
-        std::memcpy(state.models->bytes, buffer->data, buffer->len);
-      }
-    }
+    state.models = protocol::ModelPage::copy(buffer->data, buffer->len, state.models);
     const bool identity_changed = state.composition_checked &&
         (state.company != protocol::le16(buffer->data) || state.product != protocol::le16(buffer->data + 2) ||
          state.composition_version != protocol::le16(buffer->data + 4));
@@ -1071,7 +1064,7 @@ bool SteinelMesh::node_composition_event_(esp_ble_mesh_cfg_client_cb_event_t eve
     state.company = protocol::le16(buffer->data); state.product = protocol::le16(buffer->data + 2);
     state.composition_version = protocol::le16(buffer->data + 4);
     state.composition_checked = true;
-    state.composition_at = millis() + IDENTITY_INTERVAL;
+    state.composition_at = millis() + (state.models ? IDENTITY_INTERVAL : 60000);
     state.composition_matches = count == node.element_count && state.company == 0x0563 &&
                                 (node.product_id == 0 || node.product_id == state.product);
     for (size_t i = 0; i < node.element_count; ++i)

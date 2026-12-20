@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented in this file.
 
+## 3.2.1 - Unreleased
+
+- Retain the device model page after a group scan and retry missing pages.
+- A group scan checks the active AppKey on LC Setup and Steinel LC and
+  Sensor models. Each device model reports nullable `live_bound`. Confirmed
+  live bindings permit property reads on legacy imports. LC writes still
+  require matching import evidence, and a negative live result blocks both.
+
 ## 3.2.0 - Unreleased
 
 - Extend delegated access to group, scene and schedule editing and guarded release management.

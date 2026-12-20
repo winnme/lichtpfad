@@ -1167,11 +1167,14 @@ void SteinelMesh::property_api_(AsyncWebServerRequest *request, bool submit, boo
         if (!node.selected || !state.composition_matches || !state.models || !state.last_seen ||
             now - state.last_seen >= state.stale_after) continue;
         state.models->visit([&](uint8_t index, uint16_t cid, uint16_t mid) {
-          if (index >= node.element_count || node.address + index != address ||
-              node.elements[index].app_key != config_.app_key_index) return;
+          if (index >= node.element_count || node.address + index != address) return;
           const auto flag = standard ? protocol::LC_SETUP : property ? protocol::VENDOR_LC : protocol::VENDOR_SENSOR;
           if (cid == (standard ? 0xFFFF : 0x0563) && mid == (standard ? 0x1310 : property ? 0x1001 : 0x1003) &&
-              (node.elements[index].capabilities & flag)) eligible = true;
+              state.models->binding(index, cid, mid, config_.app_key_index) != 0) {
+            const bool imported = node.elements[index].app_key == config_.app_key_index &&
+                                  (node.elements[index].capabilities & flag);
+            eligible = imported || (!apply && state.models->binding(index, cid, mid, config_.app_key_index) == 1);
+          }
         });
       }
       if (!eligible || !mesh_ready_.load() || (!standard && !vendor_ready_.load()) || reboot_pending_.load()) code = 409;
@@ -1246,6 +1249,9 @@ void SteinelMesh::handle_nodes_(AsyncWebServerRequest *request) {
       if (cid == 0xFFFF) json.append(R"(,"company":null)");
       else json.number(",\"company\":", cid);
       json.number(",\"model\":", mid);
+      const int live = state.models->binding(index, cid, mid, config_.app_key_index);
+      json.append(R"(,"live_bound":)");
+      json.append(live < 0 ? "null" : live ? "true" : "false");
       const uint16_t flag = cid == 0xFFFF ? protocol::binding_capability(mid) :
           cid != 0x0563 ? 0 : mid == 0x1001 ? protocol::VENDOR_LC : mid == 0x1003 ? protocol::VENDOR_SENSOR : 0;
       if (index < node.element_count && (node.elements[index].capabilities & flag))

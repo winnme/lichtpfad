@@ -9,9 +9,10 @@ namespace esphome::steinel_mesh {
 using namespace groups;
 namespace {
 int element(const protocol::Node& n, const Member& m, Step step) {
-  if (step >= TIME_BIND && step <= SCHEDULER_SETUP_BIND) {
+  if (step >= TIME_BIND && step <= VENDOR_SENSOR_BIND) {
     constexpr uint16_t caps[]{protocol::TIME_SERVER, protocol::TIME_SETUP, protocol::SCHEDULER,
-                              protocol::SCHEDULER_SETUP};
+                              protocol::SCHEDULER_SETUP, protocol::LC_SETUP, protocol::VENDOR_LC,
+                              protocol::VENDOR_SENSOR};
     if (m.identity)
       for (int i = 0; i < n.element_count; ++i)
         if (m.caps[i] & caps[step - TIME_BIND]) return i;
@@ -38,8 +39,8 @@ int element(const protocol::Node& n, const Member& m, Step step) {
   }
 }
 uint16_t model(Step s) {
-  if (s >= TIME_BIND && s <= SCHEDULER_SETUP_BIND) {
-    constexpr uint16_t ids[]{0x1200, 0x1201, 0x1206, 0x1207};
+  if (s >= TIME_BIND && s <= VENDOR_SENSOR_BIND) {
+    constexpr uint16_t ids[]{0x1200, 0x1201, 0x1206, 0x1207, 0x1310, 0x1001, 0x1003};
     return ids[s - TIME_BIND];
   }
   switch (s) {
@@ -180,8 +181,24 @@ bool SteinelMesh::scan_group_() {
   auto& j = editor_;
   static_cast<Operation&>(j) = Operation{};
   j.members.clear();
-  for (uint8_t i = 0; i < catalog_.count; i++)
-    if (catalog_.nodes[i].selected) j.members.emplace_back().node = i;
+  for (uint8_t i = 0; i < catalog_.count; i++) {
+    if (!catalog_.nodes[i].selected) continue;
+    j.members.emplace_back().node = i;
+    // A new scan must prove positive bindings again, even if identity times out.
+    // Retry resumes the same scan and never enters here. Keep explicit denials.
+    auto& state = node_states_[i];
+    auto& page = state.models;
+    if (!page) continue;
+    if (page.use_count() > 1) {
+      page.reset(new (std::nothrow) protocol::ModelPage(*page));
+      if (!page) {
+        state.composition_at = millis() + 60000;
+        continue;
+      }
+    }
+    for (auto& value : page->evidence)
+      if (value > 0) value = 0;
+  }
   if (j.members.empty()) return false;
   j.step = IDENTITY;
   return true;
@@ -492,7 +509,7 @@ bool SteinelMesh::advance_group_(uint32_t now) {
         write.scene_store.scene_number = j.value;
       }
     }
-  } else if (s == IDENTITY || (s >= PUB && s <= SCHEDULER_SETUP_BIND)) {
+  } else if (s == IDENTITY || (s >= PUB && s <= VENDOR_SENSOR_BIND)) {
     p.model = node_model_(0);
     p.ctx.addr = n.address;
     p.ctx.app_idx = ESP_BLE_MESH_KEY_DEV;
@@ -505,9 +522,15 @@ bool SteinelMesh::advance_group_(uint32_t now) {
         m.setup = -1;
       else
         m.bindings[s - TIME_BIND] = -1;
-      p.opcode = ESP_BLE_MESH_MODEL_OP_SIG_MODEL_APP_GET;
-      j.status = ESP_BLE_MESH_MODEL_OP_SIG_MODEL_APP_LIST;
-      get.sig_model_app_get = {j.destination, j.model};
+      if (s == VENDOR_LC_BIND || s == VENDOR_SENSOR_BIND) {
+        p.opcode = ESP_BLE_MESH_MODEL_OP_VENDOR_MODEL_APP_GET;
+        j.status = ESP_BLE_MESH_MODEL_OP_VENDOR_MODEL_APP_LIST;
+        get.vnd_model_app_get = {j.destination, j.model, 0x0563};
+      } else {
+        p.opcode = ESP_BLE_MESH_MODEL_OP_SIG_MODEL_APP_GET;
+        j.status = ESP_BLE_MESH_MODEL_OP_SIG_MODEL_APP_LIST;
+        get.sig_model_app_get = {j.destination, j.model};
+      }
     } else if (s == PUB) {
       j.status = ESP_BLE_MESH_MODEL_OP_MODEL_PUB_STATUS;
       if (j.step == CHANGE) {
@@ -637,7 +660,7 @@ bool SteinelMesh::group_reply_(esp_ble_mesh_client_common_param_t* p, int family
         auto* buf = c.comp_data_status.composition_data;
         uint8_t count = 0;
         ok = buf && c.comp_data_status.page == 0 &&
-             protocol::composition(buf->data, buf->len, m.caps, count, true) && count == n.element_count &&
+             protocol::composition(buf->data, buf->len, m.caps, count, true, true) && count == n.element_count &&
              protocol::le16(buf->data) == 0x0563 &&
              (!n.product_id || protocol::le16(buf->data + 2) == n.product_id);
         for (int i = 0; i < n.element_count; i++)
@@ -645,6 +668,8 @@ bool SteinelMesh::group_reply_(esp_ble_mesh_client_common_param_t* p, int family
         m.identity = ok;
         if (ok) {
           auto& state = node_states_[m.node];
+          state.models = protocol::ModelPage::copy(buf->data, buf->len, state.models);
+          if (!state.models) state.composition_at = millis() + 60000;
           state.company = protocol::le16(buf->data);
           state.product = protocol::le16(buf->data + 2);
           state.composition_version = protocol::le16(buf->data + 4);
@@ -655,11 +680,17 @@ bool SteinelMesh::group_reply_(esp_ble_mesh_client_common_param_t* p, int family
             std::snprintf(state.firmware, sizeof(state.firmware), "%u.%u.%u", major, minor, patch);
           state.dirty = true;
         }
-      } else if (j.step >= SETUP && j.step <= SCHEDULER_SETUP_BIND) {
+      } else if (j.step >= SETUP && j.step <= VENDOR_SENSOR_BIND) {
         auto& v = c.model_app_list;
-        if (v.element_addr != j.destination || v.model_id != j.model) return true;
-        if ((ok = !v.status)) {
-          bool bound = v.app_idx && app_bound(v.app_idx->data, v.app_idx->len, config_.app_key_index);
+        const uint16_t company = j.step == VENDOR_LC_BIND || j.step == VENDOR_SENSOR_BIND ? 0x0563 : 0xffff;
+        if (v.element_addr != j.destination || v.model_id != j.model || v.company_id != company) return true;
+        if ((ok = !v.status && v.app_idx && v.app_idx->len % 3 != 1)) {
+          bool bound = app_bound(v.app_idx->data, v.app_idx->len, config_.app_key_index);
+          if (j.step >= LC_SETUP_BIND) {
+            auto& state = node_states_[m.node];
+            ok = protocol::ModelPage::record(state.models, j.element, company, j.model, config_.app_key_index, bound);
+            if (!state.models) state.composition_at = millis() + 60000;
+          }
           if (j.step == SETUP)
             m.setup = bound;
           else

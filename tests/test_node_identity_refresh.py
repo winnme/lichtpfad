@@ -66,6 +66,8 @@ int main(){
       if(minute>=400)data[4]=0x84;
       assert(g.node_composition_event_(ESP_BLE_MESH_CFG_CLIENT_GET_STATE_EVT,&reply)&&g.last_success);
       assert(s.composition_matches&&s.composition_at==test_now+IDENTITY_INTERVAL);
+      assert(s.models && s.models->length==sizeof(data) && !std::memcmp(data,s.models->bytes,sizeof(data)));
+      assert(!protocol::ModelPage::copy(data,513));
     }else{++controls;s.last_seen=test_now;s.value_seen[0]=test_now;}
   }
   assert(compositions>=5&&controls>0&&std::strcmp(s.firmware,"1.2.4")==0);

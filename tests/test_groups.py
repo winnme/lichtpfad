@@ -104,7 +104,7 @@ struct SteinelMesh {
   std::atomic<bool> mesh_ready_{true},reboot_pending_{false};
   std::string last_recall_,preview_;
   std::mutex node_mutex_;
-  struct State {int composition_version{},supported{};bool was_available=true,composition_checked=true,composition_matches=true;} node_states_[16];
+  struct State {std::shared_ptr<protocol::ModelPage> models;uint32_t composition_at{};int composition_version{},supported{};bool was_available=true,composition_checked=true,composition_matches=true;} node_states_[16];
   int status{},record_error_{};
   void send_json_(AsyncWebServerRequest* r,int code,const std::string& data){status=code;r->raw.body=data;}
   bool save_catalog_(protocol::Catalog&){return true;}
@@ -131,6 +131,47 @@ int main(){
   assert(model(SETUP)==0x1204 && model(SCENE_SUB)==0x1203);
   assert(model(TIME_BIND)==0x1200 && model(TIME_SETUP_BIND)==0x1201);
   assert(model(SCHEDULER_BIND)==0x1206 && model(SCHEDULER_SETUP_BIND)==0x1207);
+  assert(model(LC_SETUP_BIND)==0x1310 && model(VENDOR_LC_BIND)==0x1001 && model(VENDOR_SENSOR_BIND)==0x1003);
+  {
+    protocol::Node node{}; node.element_count=2;
+    Member member{};
+    uint8_t count=0;
+    uint8_t bytes[]={0x63,5,0,0,0,0,0,0,0,0, 0,0,0,0, 0,0,1,3, 0x10,0x13, 0x63,5,1,0x10, 0x63,5,3,0x10, 0x61,5,1,0x10};
+    assert(protocol::composition(bytes,sizeof(bytes),member.caps,count,true,true)&&count==2);
+    assert(element(node,member,VENDOR_LC_BIND)==-1);
+    member.identity=true;
+    for(auto step:{LC_SETUP_BIND,VENDOR_LC_BIND,VENDOR_SENSOR_BIND})assert(element(node,member,step)==1);
+    // Exercise the production list callback against mismatched or truncated responses.
+    Job j{};
+    j.step=VENDOR_LC_BIND;j.destination=7;j.model=0x1001;j.element=1;
+    auto& m=member;
+    struct {uint16_t app_key_index=3;} config_;
+    struct {std::shared_ptr<protocol::ModelPage> models;uint32_t composition_at{};} node_states_[1];
+    auto& cached=node_states_[0].models;
+    cached=protocol::ModelPage::copy(bytes,sizeof(bytes));
+    uint8_t indexes[]={3,0};
+    struct Buf {uint8_t *data;size_t len;} keys{indexes,sizeof(indexes)};
+    struct Reply {uint16_t element_addr,model_id,company_id,status;Buf *app_idx;};
+    struct {Reply model_app_list;} c{{7,0x1001,0x0563,0,&keys}};
+    auto receive=[&](){
+      bool ok=false;
+''' + source[source.index("        auto& v = c.model_app_list;"):source.index("      } else if (j.step == PUB ||")] + r'''
+      return ok;
+    };
+    c.model_app_list.company_id=0x0562;receive();
+    c.model_app_list.company_id=0x0563;c.model_app_list.element_addr=6;receive();
+    c.model_app_list.element_addr=7;c.model_app_list.model_id=0x1003;receive();
+    c.model_app_list.model_id=0x1001;keys.len=1;assert(!receive());
+    assert(cached->binding(1,0x0563,0x1001,3)==-1);
+    keys.len=2;assert(receive() && cached->binding(1,0x0563,0x1001,3)==1);
+    indexes[0]=4;assert(receive() && cached->binding(1,0x0563,0x1001,3)==0);
+    j.step=LC_SETUP_BIND;j.model=0x1310;
+    c.model_app_list={7,0x1310,0xffff,0,&keys};
+    indexes[0]=3;assert(receive() && cached->binding(1,0xffff,0x1310,3)==1);
+    bytes[20]=0x61;
+    assert(protocol::composition(bytes,sizeof(bytes),member.caps,count,true,true));
+    assert(element(node,member,VENDOR_LC_BIND)==-1);
+  }
   Link l;
   l.observe(false,900,10);
   assert(l.deadline()==2200);
@@ -260,8 +301,18 @@ int main(){
   assert(!g.run_scene_(0,DELETE_SCENE,2)&&g.run_scene_(0,DELETE_SCENE,1));
   g.group_done_(true);g.group_done_(true);g.group_done_(true);a.scenes.count=0;g.group_done_(true);
   assert(!j.failed&&!g.scenes_[0].owned&&g.scenes_[0].targets==2);
+  auto& prior=g.node_states_[0].models;
+  prior=std::make_shared<protocol::ModelPage>();prior->key=1;
+  prior->evidence[0]=1;prior->evidence[1]=-1;
+  auto http=prior;
   assert(g.scan_group_());auto finished=now;
+  assert(http->evidence[0]==1 && prior->evidence[0]==0 && prior->evidence[1]==-1);
   j.members.resize(1);j.step=OUTPUT;g.group_done_(true);assert(j.finished==finished);
+  prior->evidence[0]=1;j.members[0].bindings[LC_SETUP_BIND-TIME_BIND]=1;
+  r.args={{"action","retry"},{"revision",std::to_string(j.revision)}};
+  g.handle_groups_(&r,false);
+  assert(j.resume && j.members[0].known(LC_SETUP_BIND) && prior->evidence[0]==1);
+  j.step=OUTPUT;g.group_done_(true);
   now+=300001;assert(!post(true,true));
   // Restore metadata into a fresh slot. Imported ownership is never trusted.
   c.nodes[0].uuid[0]=42;

@@ -650,6 +650,55 @@ template<typename Consumer> bool sensor_records(const uint8_t *data, size_t size
 // Only constructed after validating the complete page. Snapshots can outlive
 // the node lock while streaming HTTP responses.
 struct ModelPage {
+  // Signed element offset + 1. Zero is unknown. Publish immutable pages to
+  // the HTTP task since it can still be serializing the previous snapshot.
+  int8_t evidence[3]{};
+  uint16_t key{UNKNOWN_BINDING};
+  static int slot(uint16_t cid, uint16_t mid) {
+    if (cid == 0xffff && mid == 0x1310) return 0;
+    if (cid == 0x0563 && mid == 0x1001) return 1;
+    if (cid == 0x0563 && mid == 0x1003) return 2;
+    return -1;
+  }
+  int binding(uint8_t element, uint16_t cid, uint16_t mid, uint16_t app) const {
+    const int index = slot(cid, mid);
+    if (index < 0 || app != key) return -1;
+    const int code = evidence[index];
+    return code == element + 1 ? 1 : code == -(element + 1) ? 0 : -1;
+  }
+  static bool record(std::shared_ptr<ModelPage> &page, uint8_t element, uint16_t cid,
+                     uint16_t mid, uint16_t app, bool bound) {
+    const int index = slot(cid, mid);
+    if (!page || index < 0 || app > 4095 || element >= MAX_ELEMENTS) return false;
+    bool found = false;
+    page->visit([&](uint8_t e, uint16_t c, uint16_t m) {
+      if (e == element && c == cid && m == mid) found = true;
+    });
+    if (!found) return false;
+    if (page.use_count() > 1) {
+      std::shared_ptr<ModelPage> next(new (std::nothrow) ModelPage(*page));
+      if (!next) {
+        page.reset();
+        return false;
+      }
+      page = next;
+    }
+    if (page->key != app) std::memset(page->evidence, 0, sizeof(page->evidence));
+    page->key = app;
+    page->evidence[index] = bound ? element + 1 : -(element + 1);
+    return true;
+  }
+  static std::shared_ptr<ModelPage> copy(const uint8_t *data, size_t size,
+                                         const std::shared_ptr<ModelPage> &previous = {}) {
+    if (!data || size > sizeof(bytes)) return {};
+    if (previous && size == previous->length && !std::memcmp(data, previous->bytes, size)) return previous;
+    std::shared_ptr<ModelPage> result(new (std::nothrow) ModelPage);
+    if (result) {
+      result->length = size;
+      std::memcpy(result->bytes, data, size);
+    }
+    return result;
+  }
   uint16_t length{};
   uint8_t bytes[512]{};
   template<class Visitor> void visit(Visitor visitor) const {
@@ -664,7 +713,7 @@ struct ModelPage {
   }
 };
 inline bool composition(const uint8_t *data, size_t size, std::array<uint16_t, MAX_ELEMENTS> &caps,
-                        uint8_t &count, bool include_setup = false) {
+                        uint8_t &count, bool include_setup = false, bool include_vendor = false) {
   if (data == nullptr || size < 10) return false;
   std::array<uint16_t, MAX_ELEMENTS> parsed{};
   size_t offset = 10;
@@ -681,6 +730,15 @@ inline bool composition(const uint8_t *data, size_t size, std::array<uint16_t, M
       parsed[elements] |= !include_setup ? capability(model) :
           model == 0x1204 ? SCENE_SETUP : model == 0x1200 ? TIME_SERVER :
           model == 0x1201 ? TIME_SETUP : model == 0x1207 ? SCHEDULER_SETUP : capability(model);
+    }
+    if (include_vendor) {
+      for (size_t i = 0; i < vendor; ++i) {
+        const auto *v = data + offset + sig * 2 + i * 4;
+        if (le16(v) == 0x0563) {
+          if (le16(v + 2) == 0x1001) parsed[elements] |= VENDOR_LC;
+          if (le16(v + 2) == 0x1003) parsed[elements] |= VENDOR_SENSOR;
+        }
+      }
     }
     offset += needed;
     ++elements;
