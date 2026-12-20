@@ -69,3 +69,16 @@ certificate. Repeating the change blindly could lock out the operator.
 Checking the outer archive alone misses address overlap and model errors.
 Build the same LPM1 bytes as staging without reserving or sending them.
 Check local reservation files again at staging and reserve only on commit.
+
+## Require evidence before transferring settings or firmware
+
+**Id:** 5fde65b3-8b97-4407-92fe-98b9d4a018ad
+**Type:** decision
+**Status:** active
+**Evidence:** confirmed
+**Revisit when:** physical bootloader recovery and device replacement are validated
+
+Matching model names can hide missing bindings on both devices. Require
+a shared LC binding before copying an individual lighting profile. Exercise
+every data object in the virtual receiver after losing uncommitted bytes.
+That replay policy still needs independent validation on physical lamps.

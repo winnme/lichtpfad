@@ -1142,7 +1142,10 @@ def test_roster_transfer_only_reviewed_compatible_individual_profile(network):
 
     import roster
 
-    network["nodes"][0]["UUID"] = "07" * 16
+    network["nodes"][0].update(UUID="07" * 16, cid="0563", pid="1B57")
+    network["nodes"][0]["elements"][0]["models"].extend(
+        [{"modelId": m, "bind": [1], "subscribe": []} for m in ("130F", "1310")]
+    )
     vendor = network["steinel"]
     vendor["profiles"] = [{"name": "Bed", "id": "p", "sceneNumber": 1}]
     vendor["addressProfiles"] = [{"address": 2, "profileId": "p"}]
@@ -1168,6 +1171,35 @@ def test_roster_transfer_only_reviewed_compatible_individual_profile(network):
     parsed = steinel.parse(updated)
     assert parsed["nodes"] == new["nodes"]
     assert parsed["steinel"]["lightingSettings"] == vendor["lightingSettings"]
+    new["nodes"][0]["elements"][0]["models"][0]["bind"] = [1]
+    with pytest.raises(ValueError):
+        compare()
+    del new["nodes"][0]["elements"][0]["models"][0]["bind"]
+    for subject in (network, new):
+        subject["nodes"][0]["elements"][0]["models"][-1]["bind"] = []
+    assert not roster.compare(json.dumps(network).encode(), json.dumps(new).encode())[
+        0
+    ]["pairs"]
+    with pytest.raises(ValueError):
+        compare()
+    for subject in (network, new):
+        subject["nodes"][0]["elements"][0]["models"][-1]["bind"] = [1]
+    new["nodes"][0]["pid"] = "1B58"
+    with pytest.raises(ValueError):
+        compare()
+    new["nodes"][0]["pid"] = "1B57"
+    new["partial"] = True
+    with pytest.raises(ValueError):
+        compare()
+    del new["partial"]
+    retained = copy.deepcopy(network)
+    retained["nodes"][0]["elements"][0]["models"][0]["bind"] = [1]
+    change, _ = roster.compare(
+        json.dumps(network).encode(), json.dumps(retained).encode()
+    )
+    assert change["bindings"] == [
+        {"element": 0, "address": 2, "model": "1100", "before": (), "after": (1,)}
+    ]
     new["nodes"][0]["deviceKey"] = "04" * 16
     with pytest.raises(ValueError):
         compare()

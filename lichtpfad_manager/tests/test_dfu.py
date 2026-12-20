@@ -222,6 +222,14 @@ async def test_ingress_rehearsal(monkeypatch, tmp_path):
         report = response.json()
         assert report["simulation"] and not report["install"]
         assert report["objects"] == 63 and report["packets"] == 12586
+        replay = await client.post(
+            path, content=blob, headers={"X-DFU-Simulation": "recovery"}
+        )
+        assert replay.status_code == 200
+        retried = replay.json()
+        assert retried["simulation"] and not retried["install"]
+        assert retried["reconnections"] == 62 and retried["packets"] == 12648
+        assert retried["objects"] == 63 and retried["crc32"] == report["crc32"]
         if os.environ.get("SFU"):
             assert report["crc32"] == "ed5d1ac6"
             print(report)

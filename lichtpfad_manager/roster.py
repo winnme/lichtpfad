@@ -10,7 +10,34 @@ import steinel
 from steinel import require
 
 
+def binding_map(node):
+    result = {}
+    for e in node["elements"]:
+        for model in e["models"]:
+            key = e["index"], model["modelId"].upper()
+            require(key not in result)
+            indices = model.get("bind", [])
+            require(all(type(i) is int and 0 <= i <= 4095 for i in indices))
+            result[key] = tuple(sorted(indices))
+    return result
+
+
+def binding_changes(first, last):
+    before, after = binding_map(first), binding_map(last)
+    return [
+        {
+            "element": element,
+            "model": model,
+            "before": before.get((element, model)),
+            "after": after.get((element, model)),
+        }
+        for element, model in sorted(before.keys() | after.keys())
+        if before.get((element, model)) != after.get((element, model))
+    ]
+
+
 def roster(data):
+    require(not data.get("partial"))
     view = steinel.project(data)
     products = steinel.indexed(view["products"], "address")
     nodes = {}
@@ -52,6 +79,31 @@ def settings(data, address):
         require(key not in result)
         result[key] = (i, field["value"])
     return result
+
+
+def replacement_allowed(source_entry, target_entry, apps):
+    _, source, src = source_entry
+    _, target, dst = target_entry
+    if not (
+        src
+        and dst
+        and src["group"] == dst["group"]
+        and src["zone"] == dst["zone"]
+        and all(
+            source.get(k) and source.get(k) == target.get(k) for k in ("cid", "pid")
+        )
+        and str(source["cid"]).upper() == "0563"
+        and str(source["pid"]) != "0000"
+        and signature(source) == signature(target)
+        and not binding_changes(source, target)
+    ):
+        return False
+    bindings = binding_map(source)
+    controls = [e for e, m in bindings if m == "130F"]
+    if len(controls) != 1:
+        return False
+    e = controls[0]
+    return bool(apps.intersection(bindings[e, "130F"], bindings.get((e, "1310"), ())))
 
 
 def compare(base, latest, old=0, new=0):
@@ -96,26 +148,27 @@ def compare(base, latest, old=0, new=0):
             for a in sorted(addresses)
         ]
 
+    apps = {app["index"] for app in before["appKeys"]}
     result = {
+        "pairs": [
+            [a, b]
+            for a in sorted(removed)
+            for b in sorted(added)
+            if replacement_allowed(first[a], last[b], apps)
+        ],
         "removed": describe(first, removed),
         "added": describe(last, added),
         "retained": len(first) - len(removed),
         "changes": [],
+        "bindings": [
+            {"address": a, **diff}
+            for a in sorted(first.keys() & last.keys())
+            for diff in binding_changes(first[a][1], last[a][1])
+        ],
     }
     if not (old or new):
         return result, latest
-    require(old in removed and new in added)
-    _, source, src = first[old]
-    _, target, dst = last[new]
-    require(
-        src
-        and dst
-        and src["group"] == dst["group"]
-        and src["zone"] == dst["zone"]
-        and signature(source) == signature(target)
-    )
-    for k in ("cid", "pid"):
-        require(source.get(k) == target.get(k))
+    require([old, new] in result["pairs"])
     values = settings(before, old)
     targets = settings(after, new)
     require(values and values.keys() == targets.keys())

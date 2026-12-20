@@ -1,6 +1,6 @@
 # Lichtpfad Manager
 
-Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.1-alpha.32 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 3.2.0. This restricted alpha covers existing networks. Direct commissioning, physical reset and lamp firmware installation are disabled in the add-on. Do not rely on the add-on for recovery of Mesh keys.
+Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.1-alpha.33 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 3.2.0. This restricted alpha covers existing networks. Direct commissioning, physical reset and lamp firmware installation are disabled in the add-on. Do not rely on the add-on for recovery of Mesh keys.
 
 For an existing installation, [export the previous manager configuration](../docs/migration.md) before changing the add-on ID.
 
@@ -332,7 +332,7 @@ must stay within its maximum. The editor preserves unknown fields.
 
 ### Recover the original after editing
 
-Starting with 2.0.1-alpha.32 a new edited LPCFG includes the first input
+Starting with 2.0.0-alpha.9 a new edited LPCFG includes the first input
 file as an encrypted, compressed original. Further edits retain that
 original. **Download original** returns those exact bytes. Under
 **Differences from original**, the Manager shows the number of structural
@@ -624,3 +624,22 @@ The rehearsal cannot establish that an address is unused on other
 controllers. It also cannot prove available flash, pairing or recovery on
 a replacement. Keep those checks separate. Preserve the HA add-on backup
 for Manager-only data such as audit history, roles and reservations.
+
+### Replacement and interrupted transfer checks
+
+The device comparison highlights changes in model AppKey indexes on
+retained nodes. Copying an individual lighting profile requires matching
+Steinel product IDs, zone, group, models and binding lists, with a known
+AppKey shared by the LC Server and Setup Server on one element. The
+Manager checks eligibility during review and export. An incompatible
+replacement can still be imported as a fresh export without copying
+the previous settings.
+
+In Firmware, select the supported reference package and choose the
+disconnect-per-object rehearsal. It disconnects after the first packet
+of each data object, discards uncommitted bytes in the virtual receiver,
+and resumes from the verified offset and checksum. Only a byte-for-byte
+match finishes successfully. The physical installation path stays
+disabled. A real device must separately prove bootloader identity,
+compatibility, behavior after interrupted writes, and the post-update
+application version.

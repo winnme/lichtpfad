@@ -243,6 +243,17 @@ try {
           },
         });
       }
+      if (path === "api/portable/gateway/0/roster")
+        return route.fulfill({
+          json: {
+            retained: 0,
+            removed: [{ name: "A", address: 2 }],
+            added: [{ name: "B", address: 5 }],
+            changes: [],
+            review: "01".repeat(32),
+            pairs: [],
+          },
+        });
       if (path === "api/0/firmware/rehearse") {
         if (request.headers()["x-dfu-simulation"] === "step")
           return route.fulfill({
@@ -267,6 +278,11 @@ try {
             install: false,
             objects: 63,
             packets: 12586,
+            reconnections:
+              request.headers()["x-dfu-simulation"] === "recovery"
+                ? 62
+                : undefined,
+            block_bytes: 4096,
             image_bytes: 251308,
             init_bytes: 142,
             crc32: "ed5d1ac6",
@@ -421,12 +437,39 @@ try {
   await page.getByText("Simulation complete", { exact: false }).waitFor();
   await page.getByText("CRC32 ed5d1ac6", { exact: false }).waitFor();
   assert.equal(simulations, 1);
+  await page
+    .getByRole("button", { name: "Simulate a disconnect per data object" })
+    .click();
+  await page.getByText(/Verified reconnects.*62/).waitFor();
   await page.getByRole("button", { name: "Step through simulation" }).click();
   await page.getByRole("button", { name: "Simulate disconnect" }).click();
   await page.getByText(/Interrupted.*32768/).waitFor({ timeout: 5000 });
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.getByText(/Cancelled.*32768/).waitFor({ timeout: 5000 });
   assert.equal(await page.getByRole("button", { name: /install/i }).count(), 0);
+  await tabs.nth(4).click();
+  await tabs.nth(7).click();
+  const roster = page
+    .locator("details")
+    .filter({
+      has: page.getByText("Device changes from Steinel export", {
+        exact: true,
+      }),
+    })
+    .last();
+  await roster.locator("summary").click();
+  await roster.locator('input[type="file"]').setInputFiles({
+    name: "incoming.json",
+    mimeType: "application/json",
+    buffer: Buffer.from("{}"),
+  });
+  const compareRoster = roster.getByRole("button", { name: "Compare devices" });
+  await compareRoster.click();
+  await roster.locator("select").nth(0).selectOption("2");
+  await roster.locator("select").nth(1).selectOption("5");
+  await roster.getByText(/Transfer blocked/).waitFor();
+  assert.ok(await compareRoster.isDisabled());
+  assert.equal(await roster.getByText(/↓ LPCFG/).count(), 0);
   await tabs.nth(4).click();
   const review = page.locator("[data-profile-review]");
   await review.locator("summary").click();

@@ -60,6 +60,30 @@ export const messages: Record<string, [string, string, string, string]> = {
     "Sans accès radio. Vérifier la réservation et la cible avant activation.",
     "Bez połączenia radiowego. Sprawdź rezerwację i cel przed aktywacją.",
   ],
+  dfuRecovery: [
+    "Abbruch je Datenobjekt simulieren",
+    "Simulate a disconnect per data object",
+    "Simuler une coupure par objet de données",
+    "Symuluj rozłączenie dla każdego obiektu",
+  ],
+  reconnections: [
+    "Geprüfte Wiederverbindungen",
+    "Verified reconnects",
+    "Reconnexions vérifiées",
+    "Zweryfikowane ponowne połączenia",
+  ],
+  bindingChanges: [
+    "Geänderte Modellbindungen",
+    "Changed model bindings",
+    "Liaisons de modèles modifiées",
+    "Zmienione powiązania modeli",
+  ],
+  blockedReplacement: [
+    "Übernahme gesperrt. Produkt, Zone, Gruppe oder LC-Bindungen fehlen oder weichen ab.",
+    "Transfer blocked. Product, zone, group or LC bindings missing or mismatched.",
+    "Transfert bloqué. Produit, zone, groupe ou liaisons LC absents ou différents.",
+    "Transfer zablokowany. Sprawdź produkt, strefę, grupę i powiązania LC.",
+  ],
   resilience: [
     "Betrieb und Sicherungen prüfen",
     "Check operation and backups",

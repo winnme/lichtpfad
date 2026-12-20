@@ -174,6 +174,8 @@ const lab = computed(() => labWords[lang.value]);
 const labFile = ref<File>();
 const labResult = ref<{
   image_bytes: number;
+  reconnections?: number;
+  block_bytes?: number;
   init_bytes: number;
   objects: number;
   packets: number;
@@ -209,7 +211,7 @@ function step(action: string) {
     }
   });
 }
-function rehearse(stepped = false) {
+function rehearse(stepped = false, recovery = false) {
   checkpoint.value = undefined;
   run(async () => {
     labError.value = false;
@@ -226,7 +228,9 @@ function rehearse(stepped = false) {
     const response = await fetch(api("firmware/rehearse"), {
       method: "POST",
       headers: {
-        ...(stepped ? { "X-DFU-Simulation": "step" } : {}),
+        ...(stepped || recovery
+          ? { "X-DFU-Simulation": stepped ? "step" : "recovery" }
+          : {}),
         "X-Steinel": "1",
         "Content-Type": "application/octet-stream",
       },
@@ -775,6 +779,9 @@ onMounted(() => load(0));
             <button :disabled="!labFile" @click="rehearse(true)">
               {{ translate(lang, "step") }}
             </button>
+            <button :disabled="!labFile" @click="rehearse(false, true)">
+              {{ translate(lang, "dfuRecovery") }}
+            </button>
             <div v-if="checkpoint">
               <p>
                 {{ translate(lang, checkpoint.state) }} ·
@@ -811,6 +818,10 @@ onMounted(() => load(0));
                 BIN {{ labResult.image_bytes }} B · DAT
                 {{ labResult.init_bytes }} B · {{ labResult.objects }}
                 {{ lab[5] }} · {{ labResult.packets }} {{ lab[6] }}
+              </p>
+              <p v-if="labResult.reconnections">
+                {{ translate(lang, "reconnections") }} ·
+                {{ labResult.reconnections }} × {{ labResult.block_bytes }} B
               </p>
               <pre>CRC32 {{labResult.crc32}}<br>SHA-256 {{labResult.sha256}}</pre>
             </div>

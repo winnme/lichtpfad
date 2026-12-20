@@ -195,6 +195,47 @@ def transfer(peer, init, image, *, resume=False, batch=None):
             exchange(b"\x04")
 
 
+class _LinkLoss(Exception):
+    pass
+
+
+class _UnstableReceiver(VirtualBootloader):
+    """Disconnect once per data object before Execute, retaining only committed bytes."""
+
+    def __init__(self):
+        super().__init__()
+        self.interruptions = []
+
+    def packet(self, part):
+        super().packet(part)
+        offset = len(self.committed[2])
+        if self.kind == 2 and (
+            not self.interruptions or self.interruptions[-1] != offset
+        ):
+            self.interruptions.append(offset)
+            self.pending.clear()
+            self.expected = 0
+            raise _LinkLoss
+
+
+def rehearse_recovery(blob):
+    init, image = package(blob)
+    peer = _UnstableReceiver()
+    count = (len(image) + peer.limits[2] - 1) // peer.limits[2]
+    for attempt in range(count + 1):
+        try:
+            transfer(peer, init, image, resume=attempt > 0)
+        except _LinkLoss:
+            continue
+        if len(peer.interruptions) != count:
+            raise ProtocolError("Incomplete reconnect coverage")
+        return report(peer, init, image) | {
+            "reconnections": count,
+            "block_bytes": peer.limits[2],
+        }
+    raise ProtocolError("Retry limit reached")
+
+
 def rehearse(blob):
     init, image = package(blob)
     peer = VirtualBootloader()

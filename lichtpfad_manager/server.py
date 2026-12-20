@@ -1602,6 +1602,8 @@ async def simulate_upload(index: int, request: Request):
         if request.headers.get("x-dfu-simulation") == "step":
             owner = (gateway(index)[1], request.headers.get("x-remote-user-id", ""))
             return simulation_action(owner, None, "next", blob)
+        if request.headers.get("x-dfu-simulation") == "recovery":
+            return await asyncio.to_thread(dfu.rehearse_recovery, blob)
         return dfu.rehearse(blob)
     except TimeoutError:
         raise HTTPException(408) from None
