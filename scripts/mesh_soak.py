@@ -1,0 +1,152 @@
+"""Sample a single gateway with Digest authentication. Only write allowlisted metrics."""
+
+import argparse
+import getpass
+import itertools
+import json
+import os
+import time
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import requests
+from requests.auth import HTTPDigestAuth
+
+
+def sample(get):
+    status = get("/steinel/status")
+    health = get("/api/health")
+    result = {
+        key: health[key]
+        for key in (
+            "uptimeMs",
+            "heap",
+            "heapFreeMin",
+            "largest",
+            "fragmentationPct",
+            "loopStackFreeMin",
+            "httpStackFreeMin",
+            "allocationFailures",
+            "queue",
+            "capacity",
+            "timeouts",
+            "resetReason",
+        )
+    }
+    result["version"] = status["gateway_version"]
+    result["ready"] = status["mesh_ready"]
+    result["pending"] = status["firmware_pending_validation"]
+    result["tx"] = status["mesh_tx_attempts"]
+    result["rx"] = status["mesh_rx_messages"]
+    result["nodes"] = []
+    for node in get("/api/nodes")["nodes"]:
+        if not node["selected"]:
+            continue
+        row = {key: node[key] for key in ("address", "available", "pending_controls")}
+        for field in ("threshold", "run_time"):
+            seen = node[field + "_seen_ms"]
+            row[field + "_age_ms"] = (
+                (node["uptime_ms"] - seen) & 0xFFFFFFFF if seen else None
+            )
+        stats = node.get("read_health", {})
+        for key in ("counts", "rssi", "samples", "p50_ms", "p95_ms", "max_ms"):
+            if key in stats:
+                row[key] = stats[key]
+        result["nodes"].append(row)
+    return result
+
+
+def summarize(rows):
+    good = [row for row in rows if "uptimeMs" in row]
+    if not good:
+        return {"samples": len(rows), "errors": len(rows)}
+    # Unsigned counter rollover is normal after ~49.7 days.
+    resets = sum(
+        ((b["uptimeMs"] - a["uptimeMs"]) & 0xFFFFFFFF) > 0x7FFFFFFF
+        for a, b in itertools.pairwise(good)
+    )
+    return {
+        "samples": len(rows),
+        "errors": len(rows) - len(good),
+        "restarts": resets,
+        "duration_s": good[-1]["time"] - good[0]["time"],
+        "versions": sorted({r["version"] for r in good}),
+        "heap_min": min(r["heapFreeMin"] for r in good),
+        "http_stack_min": min(r["httpStackFreeMin"] for r in good),
+        "allocation_failures_max": max(r["allocationFailures"] for r in good),
+        "mesh_unready": sum(not r["ready"] for r in good),
+        "offline_samples": sum(
+            any(not n["available"] for n in r["nodes"]) for r in good
+        ),
+        "heap_delta": good[-1]["heap"] - good[0]["heap"],
+    }
+
+
+def monitor(base, password, path, hours=72, interval=60):
+    url = urlsplit(base)
+    if (
+        url.scheme not in ("http", "https")
+        or not url.hostname
+        or url.username
+        or url.path not in ("", "/")
+        or url.query
+        or url.fragment
+    ):
+        raise ValueError("Expected a gateway origin")
+    if not (0 < hours <= 720 and 15 <= interval <= 3600):
+        raise ValueError("Check duration and interval")
+    with requests.Session() as session:
+        session.trust_env = False
+        session.auth = HTTPDigestAuth("admin", password)
+
+        def get(route):
+            response = session.get(
+                base.rstrip("/") + route, timeout=8, allow_redirects=False
+            )
+            if response.status_code in (401, 403):
+                raise PermissionError("Gateway rejected login")
+            if response.status_code != 200:
+                raise ValueError("Unexpected gateway response")
+            return response.json()
+
+        with os.fdopen(
+            os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w"
+        ) as stream:
+            end = time.monotonic() + 3600 * hours
+            while True:
+                started = time.monotonic()
+                try:
+                    row = sample(get)
+                except (
+                    requests.RequestException,
+                    ValueError,
+                    KeyError,
+                    TypeError,
+                ) as error:
+                    row = {"error": type(error).__name__}
+                row["time"] = int(time.time())
+                print(json.dumps(row, separators=(",", ":")), file=stream, flush=True)
+                if started >= end:
+                    break
+                time.sleep(max(0, min(end, started + interval) - time.monotonic()))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("file", type=Path)
+    parser.add_argument(
+        "--gateway", help="Record a new file. Omit to summarize an existing file."
+    )
+    parser.add_argument("--hours", type=float, default=72)
+    parser.add_argument("--interval", type=int, default=60)
+    args = parser.parse_args()
+    if args.gateway:
+        monitor(args.gateway, getpass.getpass(), args.file, args.hours, args.interval)
+    print(
+        json.dumps(
+            summarize(
+                [json.loads(line) for line in args.file.read_text().splitlines()]
+            ),
+            indent=2,
+        )
+    )

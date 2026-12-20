@@ -78,6 +78,8 @@ New installations use `winnme.lichtpfad`. For an existing installation, read the
 
 ## Mesh diagnostics
 
+See [passive recording and Home Assistant metrics](mesh-monitoring.md).
+
 Open the dashboard and refresh it to see the last eight RSSI readings per selected device. A relayed packet can reflect the last hop. The response time summary uses the last 16 successful ordinary reads, including discovery, measured from dispatch to completion in the main loop. With 16 samples the nearest-rank P95 is the maximum. These times differ from physical switching latency.
 
 `/api/nodes` returns `read_health` for selected devices. Each pair in `counts` holds successful and unsuccessful reads. The order is composition, OnOff, Lightness, LC mode, LC threshold, LC run time, sensor and metadata. Failures include invalid replies and local failures. The pairs halve on saturation and reset on reboot. Writes and diagnostic probes are excluded. The separate gateway timeout count includes more operations and cannot measure packet loss.

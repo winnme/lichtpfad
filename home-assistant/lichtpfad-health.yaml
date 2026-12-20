@@ -1,0 +1,39 @@
+# Optional Home Assistant package for one gateway. Configure secrets.yaml first.
+rest:
+  - resource: !secret lichtpfad_health_url
+    authentication: digest
+    username: admin
+    password: !secret lichtpfad_password
+    scan_interval: 60
+    timeout: 10
+    sensor:
+      - name: Lichtpfad minimum heap
+        unique_id: lichtpfad_minimum_heap
+        value_template: "{{ value_json.heapFreeMin }}"
+        unit_of_measurement: B
+        state_class: measurement
+      - name: Lichtpfad HTTP stack reserve
+        unique_id: lichtpfad_http_stack
+        value_template: "{{ value_json.httpStackFreeMin }}"
+        unit_of_measurement: B
+        state_class: measurement
+      - name: Lichtpfad Mesh queue
+        unique_id: lichtpfad_queue
+        value_template: "{{ value_json.queue }}"
+        state_class: measurement
+      - name: Lichtpfad Mesh timeouts
+        unique_id: lichtpfad_mesh_timeouts
+        value_template: "{{ value_json.timeouts }}"
+        state_class: total_increasing
+      - name: Lichtpfad memory allocation failures
+        unique_id: lichtpfad_allocation_failures
+        value_template: "{{ value_json.allocationFailures }}"
+        state_class: total_increasing
+    binary_sensor:
+      - name: Lichtpfad resource warning
+        unique_id: lichtpfad_resource_warning
+        device_class: problem
+        value_template: >-
+          {{ value_json.allocationFailures > 0 or value_json.heap < 16384
+             or value_json.httpStackFreeMin < 1024 or value_json.loopStackFreeMin < 1024
+             or value_json.queue >= value_json.capacity }}

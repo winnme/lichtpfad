@@ -143,3 +143,22 @@ assert.equal(resolveEntities(hass).threshold,undefined);
 '''
 subprocess.run(["node", "-e", script], check=True)
 print("HA panel: legacy IDs, per-device discovery, renamed entities, availability and explicit selection passed")
+
+# Load the optional health package without resolving any local secrets.
+class PackageLoader(yaml.SafeLoader):
+    pass
+
+
+PackageLoader.add_constructor("!secret", lambda loader, node: loader.construct_scalar(node))
+health = yaml.load((ROOT / "home-assistant/lichtpfad-health.yaml").read_text(), Loader=PackageLoader)["rest"][0]
+assert health["authentication"] == "digest" and health["password"] == "lichtpfad_password"
+metrics = {"heapFreeMin": 48000, "httpStackFreeMin": 2400, "queue": 0, "timeouts": 51,
+           "allocationFailures": 0, "capacity": 16, "heap": 70000, "loopStackFreeMin": 5500}
+environment = jinja2.Environment(undefined=jinja2.StrictUndefined)
+for sensor in health["sensor"]:
+    assert environment.from_string(sensor["value_template"]).render(value_json=metrics).isdigit()
+warning = environment.from_string(health["binary_sensor"][0]["value_template"])
+assert warning.render(value_json=metrics) == "False"
+for field, value in [("heap", 12000), ("allocationFailures", 1), ("queue", 16),
+                     ("httpStackFreeMin", 500), ("loopStackFreeMin", 500)]:
+    assert warning.render(value_json={**metrics, field: value}) == "True"
