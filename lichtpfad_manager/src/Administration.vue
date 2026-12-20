@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import Recovery from "./Recovery.vue";
-import { ref, computed } from "vue";
+import { checkEdit, hhmm } from "./editorCheck";
+import { ref, computed, onBeforeUnmount } from "vue";
 const p = defineProps<{
   base: string;
   page: number;
@@ -8,7 +9,8 @@ const p = defineProps<{
   request: (path: string, body?: unknown) => Promise<any>;
 }>();
 const emit = defineEmits(["refresh"]);
-const t = (de: string, en: string) => (p.lang === "de" ? de : en);
+import { translate } from "./managerText";
+const t = (key: string) => translate(p.lang, key);
 const status = ref(""),
   busy = ref(false),
   info = ref<any>(),
@@ -79,12 +81,70 @@ async function run(fn: () => Promise<void>) {
     await fn();
   } catch {
     status.value = t(
-      "Anfrage fehlgeschlagen. Berechtigung und Gateway-Status prüfen, dann neu laden.",
       "Request failed. Check access and gateway state, then reload.",
     );
   } finally {
     busy.value = false;
   }
+}
+let disposed = false;
+onBeforeUnmount(() => {
+  disposed = true;
+});
+const clock = computed({
+  get: () => hhmm(schedule.value.minute),
+  set: (value: string) => {
+    if (value) {
+      const [h, m] = value.split(":").map(Number);
+      schedule.value.minute = h * 60 + m;
+    }
+  },
+});
+const places = computed(() =>
+  schedule.value.kind === 0
+    ? mesh.value.members.map((m: any) => [
+        m.id,
+        devices.value.find((d) => d.address === m.address)?.name || m.address,
+      ])
+    : schedule.value.kind === 1
+      ? mesh.value.groups
+          .map((g: any, i: number) => [i, g[0], g[1]])
+          .filter((g: any) => g[2])
+      : mesh.value.definitions,
+);
+function switchKind() {
+  const s = schedule.value;
+  s.action = s.kind === 2 ? 4 : 1;
+  s.slot = places.value[0]?.[0] ?? -1;
+}
+async function verify(resource: string, fields: Record<string, any>) {
+  status.value = t("checking");
+  for (let i = 0; i < 20; i++) {
+    if (disposed) return;
+    try {
+      const scheduleView = resource === "schedules";
+      const data = await call(scheduleView ? "schedules" : "groups");
+      if (disposed) return;
+      const state = checkEdit(resource, fields, data);
+      if (state !== "running") {
+        if (scheduleView) plans.value = data.items;
+        else {
+          mesh.value = data;
+          links.value = [];
+          member.value =
+            data.members.find((m: any) => m.id === member.value?.id) ??
+            data.members[0];
+        }
+        select();
+        status.value = t(state);
+        return;
+      }
+    } catch {
+      break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+  }
+  status.value = t("unknown");
 }
 function open() {
   run(async () => {
@@ -93,7 +153,10 @@ function open() {
       mesh.value = await call("groups");
       links.value = [];
       member.value = mesh.value.members[0];
-      if (!group.value) plans.value = (await call("schedules")).items;
+      if (!group.value) {
+        plans.value = (await call("schedules")).items;
+        devices.value = await call("devices");
+      }
       select();
     }
     if (p.page === 7 && (await call("commission")).mode === "local")
@@ -103,35 +166,114 @@ function open() {
 function submit(path: string, body: unknown = {}, warning = "") {
   if (warning && !confirm(warning)) return;
   run(async () => {
-    await call(path, body);
+    const reply = await call(path, body);
+    if (path === "scan")
+      return verify("scan", { revision: mesh.value.revision });
     pairing.value = "";
     clear.value = false;
-    status.value = t(
-      "Angenommen. Status erneut laden.",
-      "Accepted. Reload to check status.",
-    );
-    if (path === "admin") emit("refresh");
+    status.value = t("Accepted. Reload to check status.");
     info.value = await call("admin");
+    if (path === "backup")
+      status.value = t(
+        info.value.snapshots.includes(reply.name) ? "confirmed" : "unknown",
+      );
+    if (path === "admin") {
+      status.value = t("confirmed");
+      emit("refresh");
+    }
   });
 }
-function preview(resource: string, fields: object) {
+function describe(resource: string, f: Record<string, any>) {
+  const lines = [
+    info.value.settings.project + " / " + info.value.settings.network,
+    t(resource),
+  ];
+  if (f.index != null)
+    lines.push(t("slot") + " " + f.index + " · " + (f.name ?? name.value));
+  if (resource === "schedules") {
+    if (f.remove) lines.push(t("delete"));
+    else {
+      const days = t("Mo Tu We Th Fr Sa Su")
+        .split(" ")
+        .filter((_, i) => f.days & (1 << i));
+      const time = f.solar
+        ? t("Time Sunrise Sunset").split(" ")[f.solar] +
+          " " +
+          (f.offset - 360) +
+          " min"
+        : hhmm(f.minute);
+      lines.push(
+        days.join(" ") + " · " + time,
+        t("Device Group Scene").split(" ")[f.kind] +
+          " " +
+          places.value.find((r: any) => r[0] === f.slot)?.[1] +
+          " · " +
+          t("Auto On Off Brightness Scene").split(" ")[f.action] +
+          (f.action === 3 ? " " + f.brightness + "%" : ""),
+      );
+      if (f.solar)
+        lines.push(
+          (f.lat - 90000) / 1000 + "°, " + (f.lon - 180000) / 1000 + "°",
+        );
+      if (!f.enabled) lines.push(t("disabled"));
+    }
+  } else if (resource === "groups" || resource === "scenes") {
+    lines.push(t(f.action) + (f.value != null ? " · " + f.value : ""));
+    if (f.roles) {
+      const names = t("Motion LC Light Scene").split(" ");
+      for (const m of mesh.value.members)
+        lines.push(
+          m.address +
+            " → " +
+            (names
+              .filter((_, k) => parseInt(f.roles[m.id], 16) & (1 << k))
+              .join(", ") || "—"),
+        );
+    }
+    if (f.node != null)
+      lines.push(
+        mesh.value.members.find((m: any) => m.id === f.node)?.address +
+          " · " +
+          t(["Publication", "LC", "On/Off", "Dim", "Scene"][f.model - 2]),
+      );
+    if (f.replace)
+      lines.push(
+        t("Publication") +
+          " " +
+          f.replace +
+          " → " +
+          mesh.value.groups[f.index]?.[1],
+      );
+    if (f.targets)
+      lines.push(
+        t("targets") +
+          " · " +
+          mesh.value.members
+            .filter((m: any) => f.targets & (1 << m.id))
+            .map((m: any) => m.address)
+            .join(", "),
+      );
+  } else lines.push(...Object.entries(f).map(([k, v]) => k + " · " + v));
+  return lines.join("\n");
+}
+function preview(resource: string, fields: Record<string, any>) {
   run(async () => {
     const result = await call("edit", { resource, fields });
     if (
       !confirm(
-        resource +
-          "\n" +
-          JSON.stringify(result.summary, null, 2) +
-          "\n" +
-          t("Jetzt auf dem Gateway ausführen?", "Apply to gateway now?"),
+        describe(resource, result.summary) + "\n" + t("Apply to gateway now?"),
       )
     )
       return;
-    await call("edit/" + result.token, {});
-    status.value = t(
-      "Auftrag angenommen. Nach Abschluss neu laden und Ergebnis prüfen.",
-      "Submitted. Reload after completion to verify.",
-    );
+    try {
+      await call("edit/" + result.token, {});
+    } catch {
+      status.value = t("unknown");
+      return;
+    }
+    if (["groups", "scenes", "schedules"].includes(resource))
+      return verify(resource, fields);
+    status.value = t("Submitted. Reload after completion to verify.");
     mesh.value = undefined;
     devices.value = [];
   });
@@ -183,36 +325,44 @@ function toggleRole(id: number, bit: number) {
 </script>
 <template>
   <details @toggle="($event.target as HTMLDetailsElement).open && open()">
-    <summary>{{ t("Gateway verwalten", "Manage gateway") }}</summary>
+    <summary>{{ t("Manage gateway") }}</summary>
     <button :disabled="busy" @click="open">
-      {{ t("Neu laden", "Reload") }}
+      {{ t("Reload") }}
     </button>
-    <span role="status">{{ busy ? " …" : status }}</span>
+    <span role="status">{{ status || (busy ? " …" : "") }}</span>
     <template v-if="info">
       <p>
-        {{ info.role }} · {{ info.online ? "Online" : "Offline" }} ·
-        {{ info.delegated ? "HA / Noise" : t("Manuell", "Manual") }} ·
-        {{ info.settings.https ? "HTTPS" : "HTTP" }} ·
+        {{ t(info.role) }} · {{ info.online ? "Online" : "Offline" }} ·
+        {{ info.delegated ? "HA / Noise" : t("Manual") }} ·
+        {{ info.transport === "https" ? "HTTPS" : "HTTP" }} ·
         {{ info.release?.version }}
       </p>
       <fieldset :disabled="busy || info.role !== 'admin'">
         <template v-if="page === 1">
+          <aside
+            v-if="
+              !info.restricted ||
+              info.release?.locked ||
+              info.transport === 'http'
+            "
+          >
+            <p v-if="!info.restricted">{{ t("roles") }}</p>
+            <p v-if="info.release?.locked">{{ t("factory") }}</p>
+            <p v-if="info.transport === 'http'">{{ t("http") }}</p>
+          </aside>
           <label
-            >{{ t("Projekt", "Project") }}
+            >{{ t("Project") }}
             <input v-model.trim="info.settings.project" maxlength="64"
           /></label>
           <label
-            >{{ t("Netz", "Network") }}
+            >{{ t("Network") }}
             <input v-model.trim="info.settings.network" maxlength="64"
           /></label>
           <label
             v-for="(label, key) in {
               journal: 'Journal',
-              profile_writes: t(
-                'Profiländerungen zulassen',
-                'Allow profile writes',
-              ),
-              automatic_backup: t('Täglich sichern', 'Daily backup'),
+              profile_writes: t('Allow profile writes'),
+              automatic_backup: t('Daily backup'),
               https: 'HTTPS (TLS Proxy)',
             }"
             ><input type="checkbox" v-model="info.settings[key]" />{{
@@ -230,7 +380,7 @@ function toggleRole(id: number, bit: number) {
           /></label>
           <label v-if="info.paired"
             ><input type="checkbox" v-model="clear" />{{
-              t("Kopplung lokal löschen", "Clear local pairing")
+              t("Clear local pairing")
             }}</label
           >
           <button
@@ -241,7 +391,7 @@ function toggleRole(id: number, bit: number) {
               })
             "
           >
-            {{ t("Speichern", "Save") }}
+            {{ t("Save") }}
           </button>
           <template v-if="info.access">
             <button
@@ -250,26 +400,17 @@ function toggleRole(id: number, bit: number) {
                 submit(
                   'access/' + a,
                   {},
-                  a +
-                    ' · ' +
-                    t(
-                      'Manager-Zugang ändern? Bis zu 45 Sekunden warten.',
-                      'Change access? Allow 45 seconds.',
-                    ),
+                  a + ' · ' + t('Change access? Allow 45 seconds.'),
                 )
               "
             >
-              {{
-                a === "rotate"
-                  ? t("Zugang erneuern", "Rotate access")
-                  : t("Zugang widerrufen", "Revoke access")
-              }}
+              {{ a === "rotate" ? t("Rotate access") : t("Revoke access") }}
             </button>
           </template>
-          <h3>{{ t("Lokale Sicherungen", "Local backups") }}</h3>
+          <h3>{{ t("Local backups") }}</h3>
           <Recovery :base="base" :lang="lang" :snapshots="info.snapshots" />
           <button @click="submit('backup')">
-            {{ t("Jetzt sichern", "Back up now") }}
+            {{ t("Back up now") }}
           </button>
           <article v-for="id in info.snapshots">
             {{ new Date(Number(id) / 1e6).toLocaleString() }}
@@ -279,47 +420,33 @@ function toggleRole(id: number, bit: number) {
               :download="
                 id + '-' + part + (part === 'archive' ? '.lpcfg' : '.json')
               "
-              >{{ part }}</a
+              >{{ t(part) }}</a
             >
             <button
               @click="
                 submit(
                   'snapshot/' + id + '/restore',
                   {},
-                  t(
-                    'Lokale Profile und Nachbarn ersetzen?',
-                    'Replace local profiles and neighbors?',
-                  ),
+                  t('Replace local profiles and neighbors?'),
                 )
               "
             >
-              {{
-                t(
-                  "Profile und Nachbarn wiederherstellen",
-                  "Restore profiles and neighbors",
-                )
-              }}
+              {{ t("Restore profiles and neighbors") }}
             </button>
           </article>
         </template>
         <template v-if="page === 10 && info.release">
           <p v-if="info.release.locked">
-            {{
-              t(
-                "Zuerst das Werkspasswort am Gateway ändern.",
-                "Change the gateway factory password first.",
-              )
-            }}
+            {{ t("Change the gateway factory password first.") }}
           </p>
           <button v-else @click="preview('release', {})">
-            {{ t("Gateway-Update prüfen", "Check gateway update") }}
+            {{ t("Check gateway update") }}
           </button>
         </template>
         <template v-if="page === 7">
           <p v-if="devices.length">
             {{
               t(
-                "Nur im Testnetz. Zurücksetzen entfernt die Leuchte. Ersatz anschließend separat aufnehmen.",
                 "Test network only. Reset removes the lamp. Provision its replacement separately.",
               )
             }}
@@ -328,7 +455,7 @@ function toggleRole(id: number, bit: number) {
             v-for="d in devices"
             @click="preview('remove', { address: d.address, uuid: d.uuid })"
           >
-            {{ t("Zurücksetzen", "Reset") }} {{ d.address }} · {{ d.uuid }}
+            {{ t("Reset") }} {{ d.address }} · {{ d.uuid }}
           </button>
         </template>
         <template v-if="mesh">
@@ -341,16 +468,16 @@ function toggleRole(id: number, bit: number) {
                 })
               "
             >
-              {{ t("Nachbargruppen prüfen", "Check neighbors") }}
+              {{ t("Check neighbors") }}
             </button>
             <p v-for="link in links">
               {{ link.origin }} → {{ link.target }} · {{ link.address }} ·
-              {{ link.state }}
+              {{ t(link.state) }}
               <button
                 v-if="link.fields"
                 @click="preview('groups', link.fields)"
               >
-                {{ t("LC-Verknüpfung prüfen", "Review LC link") }}
+                {{ t("Review LC link") }}
               </button>
             </p></template
           >
@@ -362,11 +489,11 @@ function toggleRole(id: number, bit: number) {
                 slot = 0;
                 select();
               "
-            />{{ t("Zeitplan", "Schedule") }}</label
+            />{{ t("Schedule") }}</label
           >
           <template v-if="!plan">
             <button :disabled="!!mesh.busy" @click="submit('scan')">
-              {{ t("Mitglieder prüfen", "Scan members") }}
+              {{ t("Scan members") }}
             </button>
             <p>
               Revision {{ mesh.revision }} ·
@@ -374,14 +501,21 @@ function toggleRole(id: number, bit: number) {
             </p>
           </template>
           <label
-            >Slot
+            >{{ t("slot") }}
             <select v-model="slot" @change="select">
               <option v-for="i in group ? 16 : 32" :value="i - 1">
-                {{ i - 1 }}
+                {{ i - 1 }} ·
+                {{
+                  plan
+                    ? plans.find((a) => a[0] === i - 1)?.[1][0]
+                    : group
+                      ? mesh.groups[i - 1]?.[0]
+                      : mesh.definitions.find((a: any) => a[0] === i - 1)?.[1]
+                }}
               </option>
             </select></label
           >
-          <label>Name <input v-model="name" maxlength="32" /></label>
+          <label>{{ t("name") }} <input v-model="name" maxlength="32" /></label>
           <template v-if="plan">
             <label
               ><input
@@ -389,13 +523,9 @@ function toggleRole(id: number, bit: number) {
                 v-model="schedule.enabled"
                 :true-value="1"
                 :false-value="0"
-              />{{ t("Aktiv", "Enabled") }}</label
+              />{{ t("Enabled") }}</label
             >
-            <label
-              v-for="(day, i) in t(
-                'Mo Di Mi Do Fr Sa So',
-                'Mo Tu We Th Fr Sa Su',
-              ).split(' ')"
+            <label v-for="(day, i) in t('Mo Tu We Th Fr Sa Su').split(' ')"
               ><input
                 type="checkbox"
                 :checked="!!(schedule.days & (1 << i))"
@@ -404,77 +534,103 @@ function toggleRole(id: number, bit: number) {
             >
             <label
               v-for="(choices, key) in {
-                kind: t('Gerät Gruppe Szene', 'Device Group Scene'),
-                action: t(
-                  'Auto An Aus Helligkeit Szene',
-                  'Auto On Off Brightness Scene',
-                ),
-                solar: t(
-                  'Uhrzeit Sonnenaufgang Sonnenuntergang',
-                  'Time Sunrise Sunset',
-                ),
+                kind: t('Device Group Scene'),
+                action: t('Auto On Off Brightness Scene'),
+                solar: t('Time Sunrise Sunset'),
               }"
-              >{{ key }}
-              <select v-model="schedule[key]">
-                <option v-for="(c, i) in choices.split(' ')" :value="i">
+              >{{ t(key) }}
+              <select
+                v-model="schedule[key]"
+                @change="key === 'kind' && switchKind()"
+                :disabled="key === 'action' && schedule.kind === 2"
+              >
+                <option
+                  v-for="(c, i) in choices.split(' ')"
+                  :value="i"
+                  :disabled="key === 'action' && i === 4 && schedule.kind !== 2"
+                >
                   {{ c }}
                 </option>
               </select></label
             >
             <label
-              v-for="(text, key) in {
-                slot: t('Ziel-ID', 'Target ID'),
-                minute: t('Minuten ab Mitternacht', 'Minutes since midnight'),
-                brightness: '%',
-                offset: '± min',
-                lat: 'Latitude × 1000',
-                lon: 'Longitude × 1000',
-              }"
-              >{{ text }} <input type="number" v-model.number="schedule[key]"
+              >{{ t("targets") }}
+              <select v-model="schedule.slot">
+                <option v-for="place in places" :value="place[0]">
+                  {{ place[1] }} · #{{ place[0] }}
+                </option>
+              </select></label
+            >
+            <label v-if="schedule.action === 3"
+              >{{ t("brightness") }} %
+              <input
+                type="number"
+                min="1"
+                max="100"
+                v-model.number="schedule.brightness"
             /></label>
+            <label v-if="!schedule.solar"
+              >{{ t("time") }} <input type="time" v-model="clock"
+            /></label>
+            <template v-else>
+              <label
+                >{{ t("offset") }}
+                <input
+                  type="number"
+                  min="-360"
+                  max="360"
+                  v-model.number="schedule.offset"
+              /></label>
+              <label v-for="key in ['lat', 'lon'] as const"
+                >{{ t(key === "lat" ? "latitude" : "longitude") }} °
+                <input
+                  type="number"
+                  step="0.001"
+                  :value="schedule[key] / 1000"
+                  @change="
+                    schedule[key] = Math.round(
+                      ($event.target as HTMLInputElement).valueAsNumber * 1000,
+                    )
+                  "
+                />
+              </label>
+            </template>
             <button
               v-if="plans.some((a) => a[0] === slot)"
               @click="preview('schedules', { index: slot, remove: 1 })"
             >
-              {{ t("Löschen", "Delete") }}
+              {{ t("Delete") }}
             </button>
           </template>
           <template v-else>
             <label
-              >{{ t("Aktion", "Action") }}
-              <select v-model="action">
+              >{{ t("Action") }}
+              <select v-model="action" @change="level = 0">
                 <option
+                  :value="op"
                   v-for="op in (group
                     ? 'save apply remove restore mode dim forget'
                     : 'create continue rename targets overwrite recall delete discard'
                   ).split(' ')"
                 >
-                  {{ op }}
+                  {{ t(op) }}
                 </option>
               </select></label
             >
             <label v-if="!group || action === 'save'"
-              >{{
-                group
-                  ? t("Gruppenadresse", "Group address")
-                  : t("Szenennummer", "Scene number")
-              }}
+              >{{ group ? t("Group address") : t("Scene number") }}
               <input type="number" v-model.number="value"
             /></label>
             <template v-if="group">
               <template v-if="action === 'save'">
                 <label
                   ><input type="checkbox" v-model="adopt" />{{
-                    t("Bestehende Adresse übernehmen", "Adopt existing address")
+                    t("Adopt existing address")
                   }}</label
                 >
                 <article v-for="m in mesh.members">
                   {{ m.address }}
-                  <label
-                    v-for="(r, k) in t(
-                      'Bewegung LC Licht Szene',
-                      'Motion LC Light Scene',
-                    ).split(' ')"
+                  <label v-for="(r, k) in t('Motion LC Light Scene').split(' ')"
                     ><input
                       type="checkbox"
                       :checked="!!(roles[m.id] & (1 << k))"
@@ -483,9 +639,22 @@ function toggleRole(id: number, bit: number) {
                   >
                 </article>
               </template>
-              <label v-else-if="['dim', 'mode'].includes(action)"
-                >{{ action === "mode" ? "0–2" : "0–65535" }}
-                <input type="number" v-model.number="level"
+              <label v-else-if="action === 'mode'"
+                >{{ t("mode") }}
+                <select v-model="level">
+                  <option
+                    v-for="(v, i) in t('Auto On Off Brightness Scene')
+                      .split(' ')
+                      .slice(0, 3)"
+                    :value="i"
+                  >
+                    {{ v }}
+                  </option>
+                </select></label
+              >
+              <label v-else-if="action === 'dim'"
+                >{{ t("brightness") }} · 0–65535
+                <input type="number" min="0" max="65535" v-model.number="level"
               /></label>
               <template v-else-if="action !== 'forget'">
                 <select v-model="member">
@@ -504,11 +673,11 @@ function toggleRole(id: number, bit: number) {
                     ]"
                     :value="i + 2"
                   >
-                    {{ v }}
+                    {{ t(v) }}
                   </option>
                 </select>
                 <p v-if="model === 2">
-                  Publication → {{ member?.publication }}
+                  {{ t("Publication") }} → {{ member?.publication }}
                 </p>
               </template>
             </template>
@@ -518,8 +687,20 @@ function toggleRole(id: number, bit: number) {
               }}</label
             >
           </template>
-          <button :disabled="!plan && !!mesh.busy" @click="edit">
-            {{ t("Vorschau", "Preview") }}
+          <button
+            :disabled="
+              plan
+                ? !name.trim() ||
+                  !schedule.days ||
+                  !places.some((r: any) => r[0] === schedule.slot)
+                : !!mesh.busy ||
+                  (group &&
+                    ['apply', 'remove', 'restore'].includes(action) &&
+                    !member)
+            "
+            @click="edit"
+          >
+            {{ t("Preview") }}
           </button>
         </template>
       </fieldset>
@@ -527,6 +708,18 @@ function toggleRole(id: number, bit: number) {
   </details>
 </template>
 <style scoped>
+aside {
+  padding: 0.4rem 1rem;
+  border-inline-start: 4px solid #d99319;
+  background: #d9931914;
+}
+aside p {
+  margin: 0.5rem 0;
+}
+[role="status"] {
+  font-weight: 600;
+}
+
 details {
   padding: 1rem;
   border: 1px solid #879999;

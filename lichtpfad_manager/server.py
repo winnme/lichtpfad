@@ -20,6 +20,7 @@ from uuid import UUID
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from websockets.exceptions import WebSocketException
@@ -66,6 +67,16 @@ async def lifespan(app):
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
 
+@app.exception_handler(RequestValidationError)
+async def invalid_input(request: Request, error: RequestValidationError):
+    # FastAPI includes the submitted values, potentially including pairing keys.
+    return Response(status_code=422)
+
+
+def review_key(user, token):
+    return hashlib.sha256(json.dumps([user, token]).encode()).hexdigest()
+
+
 @app.middleware("http")
 async def ingress(request: Request, call_next):
     ingress_ip = "172.30.32.18" if LIVE_READONLY else "172.30.32.2"
@@ -77,6 +88,8 @@ async def ingress(request: Request, call_next):
         return Response(status_code=403)
     path = DATA / "options.json"
     options = json.loads(path.read_text()) if path.exists() else {}
+    if len(request.headers.getlist("x-remote-user-id")) > 1:
+        return Response(status_code=403)
     request.state.role = administration.role(
         options, request.headers.get("x-remote-user-id", "")
     )
@@ -95,6 +108,11 @@ async def ingress(request: Request, call_next):
     response = await call_next(request)
     if LIVE_READONLY:
         response.headers["X-Lichtpfad-Read-Only"] = "1"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:"
+    )
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["X-Lichtpfad-Role"] = request.state.role
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Content-Type-Options"] = "nosniff"
     return response
@@ -579,7 +597,7 @@ def links(index: int):
 
 
 @app.post("/api/{index}/preview")
-def preview(index: int, change: Change):
+def preview(index: int, change: Change, request: Request):
     item, net = gateway(index)
     if len(set(change.addresses)) != len(change.addresses):
         raise HTTPException(422)
@@ -605,7 +623,12 @@ def preview(index: int, change: Change):
     with database() as db:
         db.execute(
             "INSERT INTO transactions(net,action,result) VALUES(?,?,?)",
-            (net, "preview/" + token, json.dumps(rows)),
+            (
+                net,
+                "preview/"
+                + review_key(request.headers.get("x-remote-user-id", ""), token),
+                json.dumps(rows),
+            ),
         )
     return {"token": token, "rows": rows}
 
@@ -661,7 +684,7 @@ def execute(item, row, *, deadline=None):
 
 
 @app.post("/api/{index}/confirm/{token}")
-def confirm(index: int, token: str):
+def confirm(index: int, token: str, request: Request):
     item, net = gateway(index)
     if not write_lock.acquire(blocking=False):
         raise HTTPException(409)
@@ -671,7 +694,11 @@ def confirm(index: int, token: str):
                 """UPDATE transactions SET action='applying'
                 WHERE net=? AND action=? AND created>datetime('now','-60 seconds')
                 RETURNING id,result""",
-                (net, "preview/" + token),
+                (
+                    net,
+                    "preview/"
+                    + review_key(request.headers.get("x-remote-user-id", ""), token),
+                ),
             ).fetchone()
             if not record:
                 raise HTTPException(409)
@@ -716,7 +743,7 @@ def profile_archive(item):
         )
 
 
-def profile_review(item, net, secret):
+def profile_review(item, net, secret, user):
     with gateway_config.LOCK:
         PROFILE_REVIEWS.pop(net, None)
         blob, origin = profile_archive(item)
@@ -756,7 +783,7 @@ def profile_review(item, net, secret):
                 view["state"] = "equal" if node[field] == desired else "different"
                 if view["state"] == "different" and item.get("profile_writes") is True:
                     token = secrets.token_urlsafe(24)
-                    actions[token] = {
+                    actions[review_key(user, token)] = {
                         **view,
                         "uuid": node["uuid"],
                         "uptime": node["uptime_ms"],
@@ -778,7 +805,13 @@ async def review_profiles(index: int, request: Request):
             raise HTTPException(413)
         secret.extend(part)
     try:
-        return await asyncio.to_thread(profile_review, item, net, bytes(secret))
+        return await asyncio.to_thread(
+            profile_review,
+            item,
+            net,
+            bytes(secret),
+            request.headers.get("x-remote-user-id", ""),
+        )
     except httpx.HTTPError:
         raise HTTPException(502, "Gateway request failed") from None
     except (ValueError, KeyError, TypeError, IndexError, AttributeError):
@@ -790,7 +823,8 @@ class ProfileApproval(BaseModel, extra="forbid"):
 
 
 @app.post("/api/{index}/profile-confirm")
-def confirm_profile(index: int, approval: ProfileApproval):
+def confirm_profile(index: int, approval: ProfileApproval, request: Request):
+    proof = review_key(request.headers.get("x-remote-user-id", ""), approval.token)
     item, net = gateway(index)
     if LIVE_READONLY or item.get("profile_writes") is not True:
         raise HTTPException(403)
@@ -799,12 +833,12 @@ def confirm_profile(index: int, approval: ProfileApproval):
     try:
         with gateway_config.LOCK:
             review = PROFILE_REVIEWS.get(net)
-            if not review or approval.token not in review[2]:
+            if not review or proof not in review[2]:
                 raise HTTPException(409)
             deadline, origin, actions = PROFILE_REVIEWS.pop(net)
             if time.monotonic() >= deadline or profile_archive(item)[1] != origin:
                 raise HTTPException(409)
-            row = actions[approval.token]
+            row = actions[proof]
             row["revision"] = str(origin[2])
             row["state"] = "applying"
             with database() as db:
@@ -1351,7 +1385,13 @@ def admin(index: int, request: Request):
         "access": bool(item.get("service")),
         "delegated": item.get("username") == "lp-manager",
         "online": False,
-        "snapshots": administration.backups(DATA, item["net"]),
+        "snapshots": administration.backups(DATA, item["net"])
+        if request.state.role == "admin"
+        else [],
+        "restricted": bool(
+            json.loads((DATA / "options.json").read_text()).get("roles")
+        ),
+        "transport": "https" if item.get("https") else "http",
     }
     if discovery.private(item["host"]):
         try:
@@ -1367,11 +1407,19 @@ def admin(index: int, request: Request):
 @app.post("/api/{index}/admin")
 def configure(index: int, values: administration.Settings):
     item = selected(index)
-    identity = (
-        fetch(gateway(index)[0], "/api/v2/config/status")
-        if values.archive_pairing
-        else {}
-    )
+    identity = {}
+    if values.https or values.archive_pairing:
+        candidate = gateway(index)[0] | {"https": values.https}
+        identity = fetch(candidate, "/api/v2/config/status")
+        administration.require(
+            identity.get("device") and identity.get("network"), "Invalid endpoint"
+        )
+        if values.https and not item.get("https"):
+            prior = fetch(item, "/api/v2/config/status")
+            administration.require(
+                all(prior[k] == identity[k] for k in ("device", "network")),
+                "Different gateway",
+            )
     with database() as db:
         administration.configure(db, DATA, item["net"], values, identity)
     return {}

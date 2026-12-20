@@ -2,7 +2,8 @@
 import { ref } from "vue";
 const p = defineProps<{ index: number; lang: string }>();
 const expanded = ref(false);
-const t = (de: string, en: string) => (p.lang === "de" ? de : en);
+import { translate } from "./managerText";
+const t = (key: string) => translate(p.lang, key);
 const old = ref(0),
   next = ref(0),
   secret = ref(""),
@@ -64,18 +65,12 @@ async function check(download = false) {
 <template>
   <details @toggle="expanded = ($event.target as HTMLDetailsElement).open">
     <summary>
-      {{
-        t(
-          "Gerätewechsel aus Steinel-Export",
-          "Device changes from Steinel export",
-        )
-      }}
+      {{ t("Device changes from Steinel export") }}
     </summary>
     <fieldset v-if="expanded" :disabled="busy">
       <p>
         {{
           t(
-            "Geräte in Steinel Connect aufnehmen oder entfernen. Neuen vollständigen Export vergleichen. Nur die Sicherung wird geändert.",
             "Add or remove devices in Steinel Connect. Compare a new full export. Only the backup changes.",
           )
         }}
@@ -90,13 +85,13 @@ async function check(download = false) {
         "
       />
       <label
-        >{{ t("Archivpasswort je Schritt", "Archive password for each step")
+        >{{ t("Archive password for each step")
         }}<input type="password" autocomplete="off" v-model="secret"
       /></label>
       <template v-if="report">
-        <p>{{ report.retained }} {{ t("beibehalten", "retained") }}</p>
+        <p>{{ report.retained }} {{ t("retained") }}</p>
         <label v-for="group in ['removed', 'added']"
-          >{{ group }}
+          >{{ t(group) }}
           <select
             :value="group === 'removed' ? old : next"
             @change="
@@ -114,12 +109,7 @@ async function check(download = false) {
           </select></label
         >
         <p>
-          {{
-            t(
-              "Für Profilübernahme altes und neues Gerät auswählen und erneut vergleichen.",
-              "To copy settings, select both devices and compare again.",
-            )
-          }}
+          {{ t("To copy settings, select both devices and compare again.") }}
         </p>
         <p v-for="c in report.changes">
           {{ c.scene }} · {{ c.field }} · {{ c.before }} → {{ c.after }}
@@ -127,12 +117,11 @@ async function check(download = false) {
         <button v-if="report.review" @click="check(true)">↓ LPCFG</button>
       </template>
       <button :disabled="!file || !!old !== !!next" @click="check()">
-        {{ t("Geräte vergleichen", "Compare devices") }}
+        {{ t("Compare devices") }}
       </button>
       <p v-if="error" role="alert">
         {{
           t(
-            "Passwort, Netz, Adressen und kompatible Geräteprofile prüfen.",
             "Check password, network, addresses and compatible device profiles.",
           )
         }}

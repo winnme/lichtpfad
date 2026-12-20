@@ -257,3 +257,39 @@ def test_lc_audit_preserves_previous_zero_and_separates_replacements(
     assert server.inspect_lc(0, 2, 46)["previous"] == 0
     device["uuid"] = "next"
     assert server.inspect_lc(0, 2, 46)["previous"] is None
+
+
+@pytest.mark.anyio
+async def test_https_transition_checks_identity_and_hides_secrets(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(server, "DATA", tmp_path)
+    monkeypatch.setattr(server, "managed", [ITEM])
+    (tmp_path / "options.json").write_text("{}")
+    monkeypatch.setattr(
+        server,
+        "fetch",
+        lambda item, _: (
+            IDENTITY if not item.get("https") else IDENTITY | {"device": "aa" * 6}
+        ),
+    )
+    transport = httpx.ASGITransport(app=server.app, client=("172.30.32.2", 1234))
+    async with httpx.AsyncClient(
+        transport=transport, base_url="http://test", headers={"X-Steinel": "1"}
+    ) as c:
+        path = "/api/0/admin"
+        response = await c.get(path)
+        assert "object-src 'none'" in response.headers["content-security-policy"]
+        assert response.headers["referrer-policy"] == "no-referrer"
+        settings = response.json()["settings"]
+        assert (await c.post(path, json=settings | {"https": True})).status_code == 409
+        assert not server.gateway(0)[0].get("https")
+        invalid = await c.post(
+            path, json=settings | {"archive_pairing": "private-record"}
+        )
+        assert invalid.status_code == 422 and "private-record" not in invalid.text
+        assert (
+            await c.get(
+                path, headers=[("x-remote-user-id", "a"), ("x-remote-user-id", "b")]
+            )
+        ).status_code == 403

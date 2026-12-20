@@ -7,7 +7,8 @@ const p = defineProps<{
   base: string;
   request: (path: string, body?: unknown) => Promise<any>;
 }>();
-const t = (de: string, en: string) => (p.lang === "de" ? de : en);
+import { translate } from "./managerText";
+const t = (key: string) => translate(p.lang, key);
 const rows = ref<any[]>([]),
   busy = ref(false),
   stopped = ref(false),
@@ -69,11 +70,11 @@ async function send(row: any) {
     )
       return;
     const [result] = await p.request(p.base + "confirm/" + review.token, {});
-    status.value = row.label + " · " + result.state;
+    status.value = row.label + " · " + t(result.state);
     if (result.state === "confirmed") row.actual = result.actual;
     else row.actual = undefined;
   } catch {
-    status.value = t("Erneut auslesen", "Read again");
+    status.value = t("Read again");
   } finally {
     busy.value = false;
   }
@@ -82,15 +83,10 @@ async function send(row: any) {
 <template>
   <details>
     <summary>
-      {{ t("Alle LC-Parameter vergleichen", "Compare all LC properties") }}
+      {{ t("Compare all LC properties") }}
     </summary>
     <p>
-      {{
-        t(
-          "Vorheriger Messwert → aktueller Wert · Rohwerte · etwa zwei Minuten",
-          "Previous → current reading · raw values · about two minutes",
-        )
-      }}
+      {{ t("Previous → current reading · raw values · about two minutes") }}
     </p>
     <button
       v-for="d in devices"
@@ -107,14 +103,14 @@ async function send(row: any) {
       {{ r.label }} · {{ r.previous ?? "—" }} → {{ r.actual ?? "—" }}
       <strong
         v-if="r.previous != null && r.actual != null && r.actual !== r.previous"
-        >{{ t("Abweichung", "Changed") }}</strong
+        >{{ t("Changed") }}</strong
       >
       <template v-if="r.actual != null && (r.field < 50 || r.field > 53)"
         ><input type="number" min="0" v-model.number="r.desired" /><button
           :disabled="busy || r.desired === r.actual"
           @click="send(r)"
         >
-          {{ t("Vorschau", "Preview") }}
+          {{ t("Preview") }}
         </button></template
       >
     </article>

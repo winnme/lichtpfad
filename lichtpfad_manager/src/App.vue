@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { translate } from "./managerText";
 import Roster from "./Roster.vue";
 import LampAudit from "./LampAudit.vue";
 import Administration from "./Administration.vue";
@@ -27,7 +28,8 @@ const lang = ref(
     : "en",
 );
 const t = computed(() => labels[lang.value]);
-const readOnly = ref(false);
+const readOnly = ref(false),
+  role = ref("admin");
 const liveLabel = computed(
   () =>
     ({
@@ -84,8 +86,10 @@ async function request(path: string, body?: unknown) {
         },
   );
   if (!r.ok) throw Error();
-  if (path === "api/projects")
+  if (path === "api/projects") {
+    role.value = r.headers.get("X-Lichtpfad-Role") || "admin";
     readOnly.value = r.headers.get("X-Lichtpfad-Read-Only") === "1";
+  }
   return r.json();
 }
 async function run(action: () => Promise<void>) {
@@ -427,6 +431,7 @@ onMounted(() => load(0));
   <header>
     <img :src="logo" alt="" width="40" height="40" />
     <strong>Lichtpfad Manager</strong
+    ><strong v-if="role !== 'admin'">{{ translate(lang, role) }}</strong
     ><strong v-if="readOnly">{{ liveLabel }}</strong>
     <select
       v-model="index"
@@ -457,7 +462,7 @@ onMounted(() => load(0));
       <Portable
         :key="index"
         :gateway="index"
-        v-if="section === 9 && !readOnly"
+        v-if="section === 9 && !readOnly && role === 'admin'"
         :lang="lang"
       />
       <div class="line">
@@ -480,7 +485,7 @@ onMounted(() => load(0));
       />
       <fieldset
         v-if="projects.length && !(dashboard(section) && data)"
-        :disabled="busy || readOnly"
+        :disabled="busy || readOnly || role === 'viewer'"
       >
         <Administration
           v-if="
@@ -765,15 +770,12 @@ onMounted(() => load(0));
               {{ lab[3] }}
             </button>
             <button :disabled="!labFile" @click="rehearse(true)">
-              {{
-                lang === "de"
-                  ? "Schrittweise simulieren"
-                  : "Step through simulation"
-              }}
+              {{ translate(lang, "step") }}
             </button>
             <div v-if="checkpoint">
               <p>
-                {{ checkpoint.state }} · {{ checkpoint.received ?? 0 }} /
+                {{ translate(lang, checkpoint.state) }} ·
+                {{ checkpoint.received ?? 0 }} /
                 {{ checkpoint.image_bytes ?? 0 }} B
               </p>
               <progress
@@ -783,24 +785,20 @@ onMounted(() => load(0));
               />
               <template v-if="checkpoint.token">
                 <button @click="step('next')">
-                  {{ lang === "de" ? "Fortsetzen" : "Continue" }}
+                  {{ translate(lang, "continue") }}
                 </button>
                 <button
                   v-if="checkpoint.state === 'running'"
                   @click="step('interrupt')"
                 >
-                  {{
-                    lang === "de"
-                      ? "Verbindungsabbruch simulieren"
-                      : "Simulate disconnect"
-                  }}
+                  {{ translate(lang, "interrupt") }}
                 </button>
                 <button @click="step('cancel')">
-                  {{ lang === "de" ? "Abbrechen" : "Cancel" }}
+                  {{ translate(lang, "cancel") }}
                 </button>
               </template>
               <p v-for="e in checkpoint.events">
-                {{ e.state }} · {{ e.offset }} B
+                {{ translate(lang, e.state) }} · {{ e.offset }} B
               </p>
             </div>
             <p v-if="labError" role="alert">{{ lab[9] }}</p>

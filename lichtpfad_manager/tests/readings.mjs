@@ -202,3 +202,118 @@ test("compareProfile_groupFallback_excludesProductOverrides", () => {
   );
   assert.equal(compareProfile(z, group, [lamp], 0)[0].matches, undefined);
 });
+
+import { checkEdit, hhmm } from "../src/editorCheck.ts";
+import { translate, messages } from "../src/managerText.ts";
+
+test("editor_readback_never_confirms_idle_or_missing_evidence", () => {
+  const member = { id: 1, verified: 1, lc: [49152] };
+  const mesh = {
+    revision: 12,
+    groups: [["A", 49152, "1234"]],
+    members: [member],
+  };
+  const fields = { index: 0, node: 1, model: 3, action: "apply" };
+  const check = (data) => checkEdit("groups", fields, data);
+  assert.equal(check(mesh), "confirmed");
+  assert.equal(check({ ...mesh, busy: 1 }), "running");
+  assert.equal(check({ ...mesh, failed: 1 }), "failed");
+  assert.equal(check({ ...mesh, members: [] }), "unknown");
+  assert.equal(
+    checkEdit("groups", { ...fields, action: "remove" }, mesh),
+    "unknown",
+  );
+  assert.equal(
+    checkEdit(
+      "groups",
+      { ...fields, action: "remove" },
+      { ...mesh, members: [{ ...member, lc: null }] },
+    ),
+    "unknown",
+  );
+  assert.equal(
+    checkEdit(
+      "groups",
+      { index: 0, action: "save", value: 49152, name: "A", roles: "1234" },
+      mesh,
+    ),
+    "confirmed",
+  );
+  assert.equal(
+    checkEdit(
+      "scenes",
+      { index: 0, action: "create", value: 33, targets: 3 },
+      { ...mesh, definitions: [[0, "A", 33, 3, 1]] },
+    ),
+    "unknown",
+  );
+  assert.equal(
+    checkEdit(
+      "scenes",
+      { index: 0, action: "recall", value: 33, targets: 3 },
+      { ...mesh, definitions: [[0, "A", 33, 3, 3]] },
+    ),
+    "unknown",
+  );
+});
+test("schedule_readback_compares_wire_units_and_missing_entries", () => {
+  const f = {
+    index: 1,
+    name: "B",
+    enabled: 1,
+    days: 127,
+    kind: 0,
+    slot: 2,
+    action: 1,
+    solar: 2,
+    minute: 490,
+    brightness: 99,
+    offset: 340,
+    lat: 140000,
+    lon: 177000,
+  };
+  const response = {
+    items: [[1, ["B", 1, 127, 0, 2, 1, 2, 490, 99, -20, 50000, -3000]]],
+  };
+  assert.equal(checkEdit("schedules", f, response), "confirmed");
+  assert.equal(
+    checkEdit("schedules", { ...f, offset: 350 }, response),
+    "unknown",
+  );
+  assert.equal(
+    checkEdit("schedules", { index: 1, remove: 1 }, { items: [] }),
+    "confirmed",
+  );
+  assert.equal(checkEdit("schedules", { index: 1, remove: 1 }, {}), "unknown");
+  assert.equal(hhmm(490), "08:10");
+  assert.equal(hhmm(1439), "23:59");
+});
+test("administration_all_languages_preserve_control_choices", () => {
+  for (const row of Object.values(messages))
+    assert.ok(row.length === 4 && row.every((s) => s.trim()));
+  for (const lang of ["de", "en", "fr", "pl"]) {
+    for (const k of [
+      "Mo Tu We Th Fr Sa Su",
+      "Device Group Scene",
+      "Auto On Off Brightness Scene",
+      "Time Sunrise Sunset",
+      "Motion LC Light Scene",
+    ])
+      assert.equal(translate(lang, k).split(" ").length, k.split(" ").length);
+  }
+  assert.equal(translate("fr", "Manage gateway"), "Gérer la passerelle");
+  assert.equal(translate("pl", "Manage gateway"), "Zarządzaj bramką");
+});
+test("group_control_requires_matching_results_from_every_target", () => {
+  const data = {
+    revision: 12,
+    groups: [["A", 49152, "44"]],
+    members: [{ id: 0, verified: 1, result: 1, brightness: 17 }],
+  };
+  const request = { index: 0, action: "dim", value: 17 };
+  assert.equal(checkEdit("groups", request, data), "unknown");
+  data.members.push({ ...data.members[0], id: 1 });
+  assert.equal(checkEdit("groups", request, data), "confirmed");
+  data.members[0].result = -1;
+  assert.equal(checkEdit("groups", request, data), "unknown");
+});

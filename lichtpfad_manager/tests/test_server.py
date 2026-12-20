@@ -126,6 +126,9 @@ async def test_confirm_partial_results_and_replay(setup, monkeypatch):
         ).json()
         assert nodes[0]["threshold"] == 15
         path = "/api/0/confirm/" + plan["token"]
+        assert (
+            await c.post(path, headers={"X-Remote-User-Id": "other"})
+        ).status_code == 409
         assert (await c.post(path.replace("/0/", "/1/"))).status_code == 409
         assert [r["state"] for r in (await c.post(path)).json()] == [
             "confirmed",
@@ -641,6 +644,9 @@ async def test_profile_review_requires_opt_in_and_binds_one_field(
         ).status_code == 409
         assert (await c.post(confirm, json={**proof, "value": 1})).status_code == 422
         assert writes == []
+        assert (
+            await c.post(confirm, json=proof, headers={"X-Remote-User-Id": "other"})
+        ).status_code == 409
         result = (await c.post(confirm, json=proof)).json()
         assert result["state"] == "confirmed" and result["actual"] == 2000
         assert (await c.post(confirm, json=proof)).status_code == 409

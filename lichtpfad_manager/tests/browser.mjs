@@ -303,6 +303,7 @@ try {
       "api/0/history": [],
       "api/0/admin": {
         role: "admin",
+        transport: "http",
         settings: { project: "A", network: "B" },
         snapshots: [],
       },
@@ -373,6 +374,16 @@ try {
         await tabs.nth(i).innerText(),
       );
       assert.equal(await page.getByRole("status").count(), 0);
+      if (i === 1) {
+        const name = {
+          de: "Gateway verwalten",
+          en: "Manage gateway",
+          pl: "Zarządzaj bramką",
+          fr: "Gérer la passerelle",
+        }[language];
+        await page.getByText(name, { exact: true }).click();
+        await page.getByText(/HTTP /).first().waitFor({ timeout: 5000 });
+      }
       if (i === 7)
         assert.equal(await page.locator("fieldset button").count(), 0);
     }
@@ -412,9 +423,9 @@ try {
   assert.equal(simulations, 1);
   await page.getByRole("button", { name: "Step through simulation" }).click();
   await page.getByRole("button", { name: "Simulate disconnect" }).click();
-  await page.getByText(/interrupted.*32768/).waitFor({ timeout: 5000 });
+  await page.getByText(/Interrupted.*32768/).waitFor({ timeout: 5000 });
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
-  await page.getByText(/cancelled.*32768/).waitFor({ timeout: 5000 });
+  await page.getByText(/Cancelled.*32768/).waitFor({ timeout: 5000 });
   assert.equal(await page.getByRole("button", { name: /install/i }).count(), 0);
   await tabs.nth(4).click();
   const review = page.locator("[data-profile-review]");
@@ -556,7 +567,7 @@ try {
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Preview", exact: true }).click();
   await page
-    .getByText("Submitted. Reload after completion to verify.")
+    .getByText("Unconfirmed. Reload before sending again.")
     .waitFor({ timeout: 5000 });
   // Playwright's clock exercises rollover to stale, refresh failure and recovery
   // without waiting on the physical gateway or issuing any Mesh writes.

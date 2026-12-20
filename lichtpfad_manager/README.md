@@ -1,6 +1,6 @@
 # Lichtpfad Manager
 
-Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.22 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 3.2.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
+Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.23 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 3.2.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
 
 For an existing installation, [export the previous manager configuration](../docs/migration.md) before changing the add-on ID.
 
@@ -16,11 +16,11 @@ For manual setup or older firmware, configure one entry per gateway in the Super
 
 Set `roles` in the Supervisor options to a list of Home Assistant `user_id` and `role` pairs. Include an admin before restricting access. When configured, unmatched or missing Ingress user IDs have viewer rights. Operators can scan, read properties, sync the journal and submit reviewed profile or LC changes. Administrators can manage settings, access, snapshots and the Mesh editor. Keep the panel restricted to trusted users.
 
-Open **Projects and networks → Manage gateway** to rename a gateway without changing its inventory key, configure journal sync and profile writes, or enter the USB pairing record as 84 hex digits. A blank field preserves the stored record. Manual Supervisor settings remain the fallback. HA / Noise indicates delegated credentials. HTTPS requires a TLS endpoint at the configured private IPv4 address with a trusted certificate matching that address. The ESPHome web server itself uses HTTP. Enabling HTTPS without a proxy blocks requests until disabled.
+Open **Projects and networks → Manage gateway** to rename a gateway without changing its inventory key, configure journal sync and profile writes, or enter the USB pairing record as 84 hex digits. A blank field preserves the stored record. Manual Supervisor settings remain the fallback. HA / Noise indicates delegated credentials. HTTPS requires a TLS endpoint at the configured private IPv4 address with a trusted certificate matching that address. The ESPHome web server itself uses HTTP. When enabling HTTPS, Manager verifies the certificate and checks the gateway and network identity before saving. A failed check leaves the previous settings in place.
 
 A daily backup is opt-in. The last seven successful snapshots contain the existing encrypted LPCFG, editor records and local profiles and neighbor edges. The local restore button replaces profiles and neighbors only after checking the device and network. Download the LPCFG for the portable backup workflow and editor JSON for the gateway editor. Treat downloaded JSON as sensitive. Keep protected HA backups including the add-on data and management.key. Losing that key makes local snapshots and saved pairing records unreadable. Keep the archive password separately. Sender identity recovery still requires the offline snapshot procedure.
 
-In **Groups** or **Scenes and schedules**, scan members, wait until idle and reload. Select the slot, review changes and confirm within 60 seconds. Save roles first, then apply each publication or subscription independently. Review any existing publication before replacing it. Neighbor definitions are local until individual LC subscriptions are confirmed. Reload after submission to verify asynchronous results. Schedule coordinates use thousandths of a degree. In **Firmware**, the gateway update preview uses the latest stable GitHub asset for this board and checks size, URL and SHA-256. Change the factory password first. Lamp firmware installation is disabled.
+In **Groups** or **Scenes and schedules**, scan members, wait until idle and reload. Select the slot, review changes and confirm within 60 seconds. Save roles first, then apply each publication or subscription independently. Review any existing publication before replacing it. Neighbor definitions are local until individual LC subscriptions are confirmed. Manager polls for results after submission. A missing or ambiguous readback remains unconfirmed. Reload before issuing another command. Enter schedule times in local gateway time and coordinates in degrees with up to three decimals. In **Firmware**, the gateway update preview uses the latest stable GitHub asset for this board and checks size, URL and SHA-256. Change the factory password first. Lamp firmware installation is disabled.
 
 ## Operator workflow
 
@@ -521,3 +521,12 @@ Select one removed device and one addition to copy compatible single-device prof
 ### Interrupted DFU rehearsal (alpha.22)
 
 Select the pinned Spot ONE SC 1.9.0 SFU in Firmware and choose the stepwise simulation. Each step transfers up to eight application objects. Simulate a disconnect to drop an uncommitted packet, then continue. Resume checks the committed bytes, object boundary, offset and CRC. The final report compares the received init and image bytes to the package. A step token expires after two minutes and is bound to the gateway and Ingress user. Cancel or start again to discard the current rehearsal. Sessions are held in memory. A virtual receiver cannot demonstrate hardware signature acceptance, BLE recovery or a lamp's firmware revision.
+
+
+### Administration and security (alpha.23)
+
+The project panel reports the active HTTP or HTTPS connection separately from HA pairing, unrestricted panel roles and factory password status. A pending HTTPS selection does not change the displayed connection until verified. Check the security notices before enabling writes. Change the factory password directly on the gateway in a trusted network.
+
+Light and profile approvals follow the Ingress user and gateway inventory. Previous approval tokens expire on upgrade. When no user header is supplied, Manager cannot distinguish users in unrestricted mode. Configure role assignments to limit unknown identities to viewing. Invalid request bodies are rejected without echoing submitted data.
+
+The editor shows named slots and targets. Review each change in German, English, French or Polish. Confirmation sends one command and checks results with up to 20 reads. A confirmed schedule means that the gateway has stored the selected settings. Execution at the scheduled time still depends on clock sync and reachable devices.
