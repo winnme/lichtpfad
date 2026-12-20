@@ -16,7 +16,7 @@
 #include "esp_ble_mesh_local_data_operation_api.h"
 #include "esp_ble_mesh_networking_api.h"
 #include "esp_ble_mesh_provisioning_api.h"
-#include "esp_bt.h"
+#include "esphome/components/network/util.h"
 #include "esp_bt_device.h"
 #include "esp_bt_main.h"
 #include "esp_coexist.h"
@@ -544,55 +544,6 @@ void SteinelMesh::persist_pending_advertised_identity_() {
     ESP_LOGW(TAG, "Could not persist advertised NightmatIQ identity");
 }
 
-bool SteinelMesh::initialize_bluetooth_() {
-  esp_err_t error;
-  esp_bt_controller_status_t controller_status = esp_bt_controller_get_status();
-
-  if (controller_status == ESP_BT_CONTROLLER_STATUS_IDLE) {
-    // Classic Bluetooth is unused; tolerate an already-released shared host.
-    esp_bt_controller_mem_release(ESP_BT_MODE_CLASSIC_BT);
-    esp_bt_controller_config_t controller_config = BT_CONTROLLER_INIT_CONFIG_DEFAULT();
-    error = esp_bt_controller_init(&controller_config);
-    if (error != ESP_OK) {
-      ESP_LOGE(TAG, "Bluetooth controller initialization failed: %s", esp_err_to_name(error));
-      this->set_status_(std::string("Bluetooth controller initialization failed: ") + esp_err_to_name(error));
-      return false;
-    }
-    controller_status = esp_bt_controller_get_status();
-  }
-
-  if (controller_status == ESP_BT_CONTROLLER_STATUS_INITED) {
-    error = esp_bt_controller_enable(ESP_BT_MODE_BLE);
-    if (error != ESP_OK) {
-      ESP_LOGE(TAG, "Bluetooth controller enable failed: %s", esp_err_to_name(error));
-      this->set_status_(std::string("Bluetooth controller enable failed: ") + esp_err_to_name(error));
-      return false;
-    }
-  }
-
-  esp_bluedroid_status_t host_status = esp_bluedroid_get_status();
-  if (host_status == ESP_BLUEDROID_STATUS_UNINITIALIZED) {
-    error = esp_bluedroid_init();
-    if (error != ESP_OK) {
-      ESP_LOGE(TAG, "Bluedroid initialization failed: %s", esp_err_to_name(error));
-      this->set_status_(std::string("Bluedroid initialization failed: ") + esp_err_to_name(error));
-      return false;
-    }
-    host_status = esp_bluedroid_get_status();
-  }
-  if (host_status == ESP_BLUEDROID_STATUS_INITIALIZED) {
-    error = esp_bluedroid_enable();
-    if (error != ESP_OK) {
-      ESP_LOGE(TAG, "Bluedroid enable failed: %s", esp_err_to_name(error));
-      this->set_status_(std::string("Bluedroid enable failed: ") + esp_err_to_name(error));
-      return false;
-    }
-  }
-
-  return esp_bt_controller_get_status() == ESP_BT_CONTROLLER_STATUS_ENABLED &&
-         esp_bluedroid_get_status() == ESP_BLUEDROID_STATUS_ENABLED;
-}
-
 bool SteinelMesh::initialize_mesh_() {
   const uint8_t *address = esp_bt_dev_get_address();
   if (address == nullptr) {
@@ -896,12 +847,26 @@ void SteinelMesh::advance_mesh_start_() {
     return;
   }
 
+  // ESPHome enables Bluedroid asynchronously in its first loop. It owns
+  // the controller and GAP callbacks even when no identity scan is needed.
+  const bool waiting = static_cast<int32_t>(now - this->mesh_start_deadline_) < 0;
+  if (esp32_ble::global_ble == nullptr || !esp32_ble::global_ble->is_active() ||
+      esp_bluedroid_get_status() != ESP_BLUEDROID_STATUS_ENABLED) {
+    if (waiting) return;
+    this->mesh_start_pending_ = false;
+    ESP_LOGE(TAG, "ESPHome Bluetooth did not become active");
+    this->set_status_("Bluetooth unavailable. Check ESPHome BLE startup.");
+    return;
+  }
+  // Give Wi-Fi a chance to associate before continuous Mesh scanning.
+  // Local control must still start when the access point is offline.
+  if (waiting && !network::is_connected()) return;
   this->mesh_start_pending_ = false;
   ESP_LOGI(TAG, "Starting Mesh after Bluetooth scan stopped: free heap=%u, largest block=%u",
            static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
            static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)));
   this->set_status_("Starting Bluetooth Mesh");
-  if (!this->initialize_bluetooth_() || !this->initialize_mesh_())
+  if (!this->initialize_mesh_())
     return;
 
   if ((this->config_.flags & FLAG_REMOVE_PENDING) != 0) {
@@ -1123,7 +1088,11 @@ void SteinelMesh::setup() {
     if (candidates != 1) this->identity_node_address_ = 0;
   }
   if (this->identity_node_address_ != 0) this->begin_identity_scan_();
-  else this->mesh_start_pending_ = true;
+  else {
+    this->mesh_start_not_before_ = millis();
+    this->mesh_start_deadline_ = this->mesh_start_not_before_ + 12000;
+    this->mesh_start_pending_ = true;
+  }
 }
 
 void SteinelMesh::dump_config() {

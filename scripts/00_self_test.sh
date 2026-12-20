@@ -58,8 +58,8 @@ for path in \
 done
 
 for marker in \
-  'project_version: "3.0.0-rc.8"' \
-  '## 3.0.0-rc.8'; do
+  'project_version: "3.0.0-rc.9"' \
+  '## 3.0.0-rc.9'; do
   if grep -Fq "$marker" "$CONFIG" "$ROOT_DIR/CHANGELOG.md"; then
     ok "release marker: $marker"
   else

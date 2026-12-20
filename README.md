@@ -20,7 +20,7 @@ You need an **ESP32-C3, ESP32-WROOM-32 or ESP32-S3 with at least 4 MB flash, or 
 
 Already running an earlier version? [Read the migration guide](docs/migration.md) before updating.
 
-For a blank gateway on 3.0.0-rc.8, [pair it before first boot](lichtpfad_manager/README.md#pair-archive-storage-on-a-blank-usb-test-board). Open the Steinel backup in Lichtpfad Manager and preview Mesh setup. Configured gateways retain their settings on OTA. Versions through rc.6 accept local JSON under **Mesh network**.
+For a blank gateway on 3.0.0-rc.9, [pair it before first boot](lichtpfad_manager/README.md#pair-archive-storage-on-a-blank-usb-test-board). Open the Steinel backup in Lichtpfad Manager and preview Mesh setup. Configured gateways retain their settings on OTA. Versions through rc.6 accept local JSON under **Mesh network**.
 
 1. Choose the `-factory.bin` for your board in [Releases](https://github.com/winnme/lichtpfad/releases/latest). Install it over USB with [ESPHome Web](https://web.esphome.io/). If the release has no matching image, [build from source](docs/guide.md).
 2. Join the gateway access point with `12345678` and select your Wi-Fi. Open the IP address assigned by your router. Sign in as `admin` with `12345678` and immediately change the password under **System → Administrator access**.

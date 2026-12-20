@@ -1,16 +1,27 @@
 """Keep selected devices registered while Mesh is disabled or updating."""
-from pathlib import Path
+
 import os
 import subprocess
 import tempfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 source = (ROOT / "esphome/components/steinel_mesh/steinel_mesh.cpp").read_text()
-start = source.index("  const bool auto_update_pending = this->load_auto_update_();", source.index("void SteinelMesh::setup()"))
+start = source.index(
+    "  const bool auto_update_pending = this->load_auto_update_();",
+    source.index("void SteinelMesh::setup()"),
+)
 end = source.index("\n}\n\nvoid SteinelMesh::dump_config()", start)
 production = "void SteinelMesh::setup() {\n" + source[start:end] + "\n}\n"
 
-harness = r'''
+production += source[
+    source.index("void SteinelMesh::advance_mesh_start_()") : source.index(
+        "void SteinelMesh::advance_mesh_remove_()"
+    )
+]
+assert "esp_bluedroid_init(" not in source and "esp_bt_controller_init(" not in source
+
+harness = r"""
 #include "mesh_protocol.h"
 #include <atomic>
 #include <cassert>
@@ -18,6 +29,18 @@ harness = r'''
 #include <string>
 #include <vector>
 namespace esphome::steinel_mesh {
+#define ESP_LOGI(...) ((void)0)
+#define ESP_LOGE(...) ((void)0)
+uint32_t now = 100;
+uint32_t millis() { return now; }
+namespace network { bool online=true; bool is_connected(){return online;} }
+namespace esp32_ble {
+struct BLE { bool active=false; bool is_active(){return active;} };
+BLE ble, *global_ble=&ble;
+}
+constexpr int ESP_BLUEDROID_STATUS_ENABLED=2;
+int host=0;
+int esp_bluedroid_get_status(){return host;}
 struct Preference {
   bool value{false}, present{true};
   bool load(bool *target) { *target=value; return present; }
@@ -62,10 +85,16 @@ class SteinelMesh {
       if (catalog_.nodes[i].selected)
         devices.push_back(protocol::node_identity(catalog_.nodes[i],catalog_.mesh_uuid));
   }
+  uint32_t mesh_start_not_before_{}, mesh_start_deadline_{};
+  bool identity_scan_started_{};
+  std::atomic<bool> identity_scan_pending_{false}, mesh_remove_pending_{false};
+  unsigned starts{};
+  bool initialize_mesh_(){++starts; return true;}
+  void advance_mesh_start_();
   void setup();
 };
-'''
-main = r'''
+"""
+main = r"""
 }
 int main() {
   using namespace esphome::steinel_mesh;
@@ -91,6 +120,34 @@ int main() {
       assert(gateway.actual_output_forced_unavailable_==(!enabled || update));
     }
   }
+  // Component setup order does not imply the BLE loop has run.
+  SteinelMesh delayed;
+  delayed.config_.flags |= SteinelMesh::FLAG_ENABLED;
+  delayed.setup();
+  delayed.advance_mesh_start_();
+  assert(delayed.mesh_start_pending_ && !delayed.starts);
+  esp32_ble::ble.active=true;
+  delayed.advance_mesh_start_();
+  assert(delayed.mesh_start_pending_ && !delayed.starts);
+  host=ESP_BLUEDROID_STATUS_ENABLED;
+  delayed.advance_mesh_start_();
+  delayed.advance_mesh_start_();
+  assert(delayed.starts==1 && !delayed.mesh_start_pending_);
+  network::online=false;
+  for(bool ready : {false,true}) {
+    now=0xfffffff0;
+    SteinelMesh offline;
+    offline.config_.flags |= SteinelMesh::FLAG_ENABLED;
+    offline.setup();
+    esp32_ble::ble.active=ready;
+    now+=11999;
+    offline.advance_mesh_start_();
+    assert(offline.mesh_start_pending_ && !offline.starts);
+    ++now;
+    offline.advance_mesh_start_();
+    assert(!offline.mesh_start_pending_ && offline.starts==unsigned(ready));
+    if(!ready) assert(offline.status.find("Bluetooth unavailable")!=std::string::npos);
+  }
   SteinelMesh absent;absent.has_config=false;absent.setup();
   assert(absent.registrations==0 && !absent.mesh_start_pending_);
   assert(absent.imports==0); // tombstone
@@ -111,12 +168,28 @@ int main() {
   assert(interrupted.registrations==0 && !interrupted.mesh_start_pending_);
   std::puts("Production startup: selected device IDs survive Mesh disable and firmware update; invalid/absent catalogs remain excluded");
 }
-'''
+"""
 
 with tempfile.TemporaryDirectory(prefix="steinel-disabled-devices-") as temporary:
     binary = str(Path(temporary) / "startup")
-    subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17", "-Wall", "-Wextra", "-Werror",
-                    "-fsanitize=address,undefined", "-I", str(ROOT / "esphome/components/steinel_mesh"),
-                    "-x", "c++", "-", "-o", binary],
-                   input=harness+production+main, text=True, check=True)
+    subprocess.run(
+        [
+            os.environ.get("CXX", "c++"),
+            "-std=c++17",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-fsanitize=address,undefined",
+            "-I",
+            str(ROOT / "esphome/components/steinel_mesh"),
+            "-x",
+            "c++",
+            "-",
+            "-o",
+            binary,
+        ],
+        input=harness + production + main,
+        text=True,
+        check=True,
+    )
     subprocess.run([binary], check=True)

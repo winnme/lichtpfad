@@ -495,7 +495,6 @@ class SteinelMesh final : public PollingComponent, public AsyncWebHandler {
   void handle_node_control_(AsyncWebServerRequest *request);
   static esp_ble_mesh_model_t *node_model_(uint8_t kind);
 
-  bool initialize_bluetooth_();
   bool initialize_mesh_();
   bool deinitialize_mesh_(bool erase_flash);
   void update_radio_coexistence_();

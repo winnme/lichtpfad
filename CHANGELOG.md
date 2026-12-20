@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented in this file.
 
+## 3.0.0-rc.9 - Unreleased
+
+- Wait for ESPHome to enable Bluetooth before starting Mesh. Give Wi-Fi up to 12 seconds to connect on the direct startup path, then allow offline Mesh operation.
+
 ## 3.0.0-rc.8 - Unreleased
 
 - Allow the paired Manager to restart a blank gateway after verifying a committed Mesh setup.

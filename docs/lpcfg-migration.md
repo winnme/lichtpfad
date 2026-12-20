@@ -413,3 +413,30 @@ The last comparison found both lamps verified on both controllers and
 zero pending commands. The original reported an unknown output for the
 first lamp at that point. Both controllers experienced Mesh timeouts.
 Keep the original in service pending reliable readback and entity parity.
+
+### USB startup diagnosis on rc.8 and rc.9
+
+After power-up on USB the spare running rc.8 exposed all 61 native entities,
+including brightness for the first lamp. The previous missing entity had
+been persisted by then. The local Home Assistant Core check registered 61
+entries with 59 enabled and available. This is separate from fresh Mesh
+responses. At the USB location neither lamp initially replied.
+
+A serial boot trace showed the direct Mesh path initializing Bluedroid
+before ESPHome processed its queued BLE enable request. ESPHome then
+reported initialization error 259 and marked its BLE component failed.
+The Mesh stack could still bind keys, so that message alone does not
+explain the earlier WLAN outage.
+
+In rc.9 ESPHome owns Bluetooth initialization. The direct startup path
+waits for the active host and gives Wi-Fi up to 12 seconds to connect.
+It can start Mesh offline after that deadline. The host regression test
+covers delayed readiness, single startup, missing BLE and a wrapping timer.
+
+The complete pre-update flash image matched the chip digest before the
+USB write to the active application slot. NVS matched afterward. Three
+rc.9 boots showed no duplicate initialization error. Two boots showed
+Wi-Fi authentication timeouts before Mesh startup. After repositioning
+the board, Wi-Fi connected before Mesh startup. The encrypted archive,
+selection, 61 native object IDs and keys, and Home Assistant registry
+digest matched the spare's rc.8 baseline.
