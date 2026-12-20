@@ -17,9 +17,28 @@ def generate(address):
         for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
     ):
         raise ValueError("Expected a private IPv4 address")
+    source = Path("esphome/lichtpfad-c3.yaml").read_text()
+    if any(
+        source.count(marker) != 1
+        for marker in (
+            'factory_password: "12345678"',
+            "steinel_mesh:\n",
+            "web_server:\n",
+            "captive_portal:",
+        )
+    ):
+        raise ValueError("Review private profile template")
     directory = Path("output") / f"private-https-{ip}"
     directory.mkdir(mode=0o700, parents=True, exist_ok=False)
-    os.umask(0o077)
+    previous = os.umask(0o077)
+    try:
+        _write(directory, ip, source)
+    finally:
+        os.umask(previous)
+    return directory
+
+
+def _write(directory, ip, source):
     subprocess.run(
         [
             "openssl",
@@ -56,7 +75,6 @@ def generate(address):
             }
         )
     )
-    source = Path("esphome/lichtpfad-c3.yaml").read_text()
     source = re.sub(r"(?ms)^web_server:.*?(?=^binary_sensor:)", "", source).replace(
         "captive_portal:", ""
     )
@@ -71,8 +89,8 @@ def generate(address):
     (directory / "gateway.yaml").write_text(
         Path("esphome/lichtpfad-wroom-32.yaml").read_text()
     )
-    return directory
 
 
 if __name__ == "__main__":
+    os.umask(0o077)
     generate(sys.argv[1])

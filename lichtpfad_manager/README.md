@@ -1,6 +1,6 @@
 # Lichtpfad Manager
 
-Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.1-alpha.30 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 3.2.0. This restricted alpha covers existing networks. Direct commissioning, physical reset and lamp firmware installation are disabled in the add-on. Do not rely on the add-on for recovery of Mesh keys.
+Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.1-alpha.31 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 3.2.0. This restricted alpha covers existing networks. Direct commissioning, physical reset and lamp firmware installation are disabled in the add-on. Do not rely on the add-on for recovery of Mesh keys.
 
 For an existing installation, [export the previous manager configuration](../docs/migration.md) before changing the add-on ID.
 
@@ -332,7 +332,7 @@ must stay within its maximum. The editor preserves unknown fields.
 
 ### Recover the original after editing
 
-Starting with 2.0.1-alpha.30 a new edited LPCFG includes the first input
+Starting with 2.0.1-alpha.31 a new edited LPCFG includes the first input
 file as an encrypted, compressed original. Further edits retain that
 original. **Download original** returns those exact bytes. Under
 **Differences from original**, the Manager shows the number of structural
@@ -591,3 +591,20 @@ plan. After confirmation each property is read again and restored only
 if identity, binding, uptime, baseline and the observed value still agree.
 Each step consumes a one-time approval. A lost response or interruption
 stops subsequent writes. Read the lamp again before deciding how to proceed.
+
+### Rotate the private profile password
+
+After a verified USB install, use the Manager Python environment on the
+computer holding the original private directory. Run
+`make private-rotate IP=192.168.10.3` with the reserved address. Enter the
+current administrator password at the prompt. The command authenticates
+over TLS with the generated certificate and IP, reserves a random password
+in a new mode-0600 `rotation.json`, submits it in a form body, then checks
+the administrator login and factory lock after reboot. The gateway reboots
+on success. Keep the directory local, owner-only and outside sync folders.
+
+After an interrupted rotation, keep the old credential and the reserved
+file. Use `make private-verify IP=192.168.10.3` to check the new credential
+without sending another change. A failure is inconclusive while the device
+is offline. Only after verifying access should you move the reserved file
+to a secure credential store. Rotation never overwrites an existing file.

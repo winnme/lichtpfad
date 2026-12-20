@@ -45,3 +45,15 @@ snapshot with the archive passphrase makes a separately saved copy usable
 on another installation. Check the original export after migration because
 resealing on a replacement changes the ciphertext and revision. Leave editor
 replay separate because the recorded node slots can belong to other devices.
+
+## Reserve a replacement credential before submitting rotation
+
+**Id:** 7925f08a-059e-497d-b364-1cf3123812b6
+**Type:** decision
+**Status:** active
+**Evidence:** confirmed
+**Revisit when:** the gateway provides transactional credential recovery
+
+A reboot can interrupt a successful response. Persist the new credential
+before the first write and verify it after reconnecting to the pinned
+certificate. Repeating the change blindly could lock out the operator.
