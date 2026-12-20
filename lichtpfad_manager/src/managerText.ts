@@ -1,15 +1,88 @@
 export const messages: Record<string, [string, string, string, string]> = {
-  betaScope: [
-    "Beta für bestehende Netze. Provisionierung, Geräte-Reset und Lampen-DFU sind gesperrt.",
-    "Existing networks beta. Provisioning, device reset and lamp DFU are disabled.",
-    "Bêta pour réseaux existants. Ajout, réinitialisation et DFU des lampes désactivés.",
-    "Beta dla istniejących sieci. Dodawanie, reset i DFU lamp są wyłączone.",
+  elements: ["Elemente", "Elements", "Éléments", "Elementy"],
+  alphaScope: [
+    "Alpha für bestehende Netze. Provisionierung, Geräte-Reset und Lampen-DFU sind gesperrt.",
+    "Existing networks alpha. Provisioning, device reset and lamp DFU are disabled.",
+    "Alpha pour réseaux existants. Ajout, réinitialisation et DFU des lampes désactivés.",
+    "Alpha dla istniejących sieci. Dodawanie, reset i DFU lamp są wyłączone.",
+  ],
+  discover: [
+    "Modellbindungen abfragen",
+    "Scan model bindings",
+    "Rechercher les liaisons",
+    "Sprawdź powiązania",
+  ],
+  scanSent: [
+    "Gruppenscan gestartet. Danach aktualisieren.",
+    "Group scan started. Refresh after completion.",
+    "Analyse lancée. Actualisez ensuite.",
+    "Rozpoczęto skanowanie. Odśwież po zakończeniu.",
+  ],
+  allVendor: [
+    "Alle Herstellerparameter",
+    "All vendor properties",
+    "Tous les paramètres fabricant",
+    "Wszystkie parametry producenta",
+  ],
+  neighbor: [
+    "Gerichtete Nachbargruppe",
+    "Directed neighbour group",
+    "Groupe voisin orienté",
+    "Kierunkowa grupa sąsiednia",
+  ],
+  independent: [
+    "Nachbarlicht unabhängig von Helligkeit",
+    "Brightness-independent neighbour lighting",
+    "Éclairage voisin indépendant de la luminosité",
+    "Światło sąsiada niezależne od jasności",
+  ],
+  restoreTargets: [
+    "Gespeicherte LC-Sollwerte wiederherstellen",
+    "Restore saved LC targets",
+    "Restaurer les consignes LC",
+    "Przywróć zapisane wartości LC",
   ],
   noBinding: [
     "Keine eindeutige Modellbindung",
     "No unique model binding",
     "Liaison de modèle ambiguë ou absente",
     "Brak jednoznacznego powiązania modelu",
+  ],
+  migrationDryRun: [
+    "Migration offline testen",
+    "Rehearse migration offline",
+    "Tester la migration hors ligne",
+    "Przetestuj migrację offline",
+  ],
+  migrationScope: [
+    "Kein Funkzugriff. Reservierung und Zielgerät vor Aktivierung separat prüfen.",
+    "No radio access. Verify reservation and target separately before activation.",
+    "Sans accès radio. Vérifier la réservation et la cible avant activation.",
+    "Bez połączenia radiowego. Sprawdź rezerwację i cel przed aktywacją.",
+  ],
+  dfuRecovery: [
+    "Abbruch je Datenobjekt simulieren",
+    "Simulate a disconnect per data object",
+    "Simuler une coupure par objet de données",
+    "Symuluj rozłączenie dla każdego obiektu",
+  ],
+  reconnections: [
+    "Geprüfte Wiederverbindungen",
+    "Verified reconnects",
+    "Reconnexions vérifiées",
+    "Zweryfikowane ponowne połączenia",
+  ],
+  bindingChanges: [
+    "Geänderte Modellbindungen",
+    "Changed model bindings",
+    "Liaisons de modèles modifiées",
+    "Zmienione powiązania modeli",
+  ],
+  blockedReplacement: [
+    "Übernahme gesperrt. Produkt, Zone, Gruppe oder LC-Bindungen fehlen oder weichen ab.",
+    "Transfer blocked. Product, zone, group or LC bindings missing or mismatched.",
+    "Transfert bloqué. Produit, zone, groupe ou liaisons LC absents ou différents.",
+    "Transfer zablokowany. Sprawdź produkt, strefę, grupę i powiązania LC.",
   ],
   resilience: [
     "Betrieb und Sicherungen prüfen",

@@ -34,6 +34,7 @@ import gateway_config
 import journal
 import live_reference
 import lpcfg
+import mesh_setup
 import portable
 import profile_runtime
 import recovery
@@ -527,7 +528,7 @@ def lc_maximum(field):
 
 
 def lc_job(item, element, field, write=None, *, vendor=False):
-    if vendor and (write or field not in {1, 2, 5, 6, 7, 9, 10, 11, 12, 17, 23, 24}):
+    if vendor and (write or not (1 <= field <= 35 or 39 <= field <= 55)):
         raise HTTPException(422)
     model = "1001" if vendor else "1310"
     command = {"model": model, "address": element, "property": field}
@@ -554,7 +555,7 @@ def lc_job(item, element, field, write=None, *, vendor=False):
         except (ValueError, TypeError):
             raise HTTPException(502) from None
         if vendor:
-            if not 1 <= len(raw) <= 16:
+            if not 1 <= len(raw) <= 32:
                 raise HTTPException(409)
             return raw.hex(), status["id"]
         if 50 <= field <= 53 and not write:
@@ -572,16 +573,26 @@ def lc_job(item, element, field, write=None, *, vendor=False):
     raise HTTPException(504)
 
 
+def bound(model):
+    live = model.get("live_bound")
+    return live is True or (live is None and model.get("imported_app_key") is not None)
+
+
 def lc_device(device, field, item):
     targets = [
         m["element"]
         for m in device["models"]
-        if m["company"] is None
-        and m["model"] == 0x1310
-        and m["imported_app_key"] is not None
+        if m["company"] is None and m["model"] == 0x1310 and bound(m)
     ]
     if len(targets) != 1:
         raise HTTPException(409)
+    device["import_bound"] = any(
+        m["element"] == targets[0]
+        and m["company"] is None
+        and m["model"] == 0x1310
+        and m.get("imported_app_key") is not None
+        for m in device["models"]
+    )
     device["element"] = targets[0]
     device[field], device["proof"] = lc_job(item, targets[0], field)
     return device
@@ -696,9 +707,7 @@ def vendor_read(index: int, address: int, field: int):
         targets = [
             m["element"]
             for m in device["models"]
-            if m["company"] == 0x0563
-            and m["model"] == 0x1001
-            and m["imported_app_key"] is not None
+            if m["company"] == 0x0563 and m["model"] == 0x1001 and bound(m)
         ]
         if len(targets) != 1:
             raise HTTPException(409)
@@ -755,7 +764,118 @@ def preview(index: int, change: Change, request: Request):
 write_lock = threading.Lock()
 
 
-def execute(item, row, *, deadline=None):
+class RestoreBatch(BaseModel, extra="forbid"):
+    address: int = Field(ge=1, le=32767)
+    uuid: str = Field(pattern="^[a-f0-9]{32}$")
+    element: int = Field(ge=1, le=32767)
+    fields: list[int] = Field(min_length=1, max_length=14)
+
+
+def baseline_pair(db, net, row):
+    key = f"lc/{net}/{row['uuid']}/{row['element']}/{row['field']}"
+    data = dict(
+        db.execute(
+            "SELECT key,value FROM settings WHERE key IN (?,?)", (key, "target/" + key)
+        )
+    )
+    if len(data) != 2:
+        raise HTTPException(409)
+    return json.loads(data[key]), json.loads(data["target/" + key])
+
+
+def restore_key(request, token):
+    return "restore/" + review_key(request.headers.get("x-remote-user-id", ""), token)
+
+
+@app.post("/api/{index}/restore-plan")
+def restore_plan(index: int, plan: RestoreBatch, request: Request):
+    item, net = gateway(index)
+    nodes = fetch(item, "/api/v2/devices")["nodes"]
+    device = next((d for d in nodes if d["address"] == plan.address), None)
+    check_observation(device, 43)
+    if device["uuid"] != plan.uuid or len(set(plan.fields)) != len(plan.fields):
+        raise HTTPException(409)
+    targets = [
+        m["element"]
+        for m in device["models"]
+        if m["company"] is None
+        and m["model"] == 0x1310
+        and m.get("imported_app_key") is not None
+        and bound(m)
+    ]
+    if targets != [plan.element]:
+        raise HTTPException(409)
+    rows = []
+    token = secrets.token_urlsafe(24)
+    with database() as db:
+        for field in plan.fields:
+            maximum = lc_maximum(field)
+            row = {
+                "address": plan.address,
+                "uuid": plan.uuid,
+                "element": plan.element,
+                "field": field,
+                "uptime": device["uptime_ms"],
+                "state": "preview",
+            }
+            before, target = baseline_pair(db, net, row)
+            if before == target or not all(
+                type(v) is int and 0 <= v <= maximum for v in (before, target)
+            ):
+                raise HTTPException(409)
+            rows.append(row | {"before": before, "desired": target})
+        db.execute(
+            "INSERT INTO transactions(net,action,result) VALUES(?,?,?)",
+            (net, restore_key(request, token), json.dumps(rows)),
+        )
+    return {"token": token, "rows": rows}
+
+
+@app.post("/api/{index}/restore-step/{token}")
+def restore_step(index: int, token: str, request: Request):
+    item, net = gateway(index)
+    if not write_lock.acquire(blocking=False):
+        raise HTTPException(409)
+    try:
+        with database() as db:
+            result = db.execute(
+                """UPDATE transactions SET action='restore-running',created=CURRENT_TIMESTAMP
+                WHERE net=? AND action=? AND created>datetime('now','-60 seconds')
+                RETURNING id,result""",
+                (net, restore_key(request, token)),
+            ).fetchone()
+            if not result:
+                raise HTTPException(409)
+        rows = json.loads(result[1])
+        row = next(r for r in rows if r["state"] == "preview")
+        try:
+            row["state"] = execute(
+                item, row, deadline=time.monotonic() + 45, restore_net=net
+            )
+        except (HTTPException, OSError, KeyError, ValueError):
+            row["state"] = "unconfirmed"
+        ok = row["state"] == "confirmed"
+        more = ok and any(r["state"] == "preview" for r in rows)
+        next_token = secrets.token_urlsafe(24) if more else None
+        if not ok:
+            for r in rows:
+                if r["state"] == "preview":
+                    r["state"] = "interrupted"
+        with database() as db:
+            db.execute(
+                "UPDATE transactions SET created=CURRENT_TIMESTAMP,action=?,result=? WHERE id=?",
+                (
+                    restore_key(request, next_token) if more else "finished",
+                    json.dumps(rows),
+                    result[0],
+                ),
+            )
+        return {"token": next_token, "row": row}
+    finally:
+        write_lock.release()
+
+
+def execute(item, row, *, deadline=None, restore_net=None):
     field, address = row["field"], row["address"]
     if isinstance(field, int):
         time.sleep(5)
@@ -769,8 +889,15 @@ def execute(item, row, *, deadline=None):
     if current[field] == row["desired"]:
         return "unchanged"
     if isinstance(field, int):
-        if current["element"] != row["element"]:
+        if current["element"] != row["element"] or current.get("import_bound") is False:
             return "changed"
+        if restore_net is not None:
+            with database() as db:
+                if baseline_pair(db, restore_net, row) != (
+                    row["before"],
+                    row["desired"],
+                ):
+                    return "changed"
         row["actual"], _ = lc_job(
             item,
             current["element"],
@@ -985,13 +1112,30 @@ def confirm_profile(index: int, approval: ProfileApproval, request: Request):
 def history(index: int):
     _, net = gateway(index)
     with database() as db:
-        return [
-            {"id": tx, "time": stamp, "action": action, "rows": json.loads(result)}
-            for tx, stamp, action, result in db.execute(
-                "SELECT id,created,action,result FROM transactions WHERE net=? AND action IN ('applying','finished') ORDER BY id DESC LIMIT 20",
-                (net,),
-            )
-        ]
+        entries = []
+        for tx, stamp, action, result in db.execute(
+            """
+            SELECT id,created,
+                CASE
+                    WHEN action LIKE 'restore/%' AND created<=datetime('now','-60 seconds') THEN 'interrupted'
+                    WHEN action='restore-running' AND created<=datetime('now','-5 minutes') THEN 'unconfirmed'
+                    WHEN action LIKE 'restore/%' OR action='restore-running' THEN 'applying'
+                    ELSE action
+                END,result
+            FROM transactions
+            WHERE net=? AND (action IN ('applying','finished','restore-running')
+                OR (action LIKE 'restore/%' AND result LIKE '%confirmed%'))
+            ORDER BY id DESC LIMIT 20
+            """,
+            (net,),
+        ):
+            rows = json.loads(result)
+            if action in ("interrupted", "unconfirmed"):
+                for r in rows:
+                    if r["state"] == "preview":
+                        r["state"] = action
+            entries.append({"id": tx, "time": stamp, "action": action, "rows": rows})
+        return entries
 
 
 def version_key(value):
@@ -1458,6 +1602,8 @@ async def simulate_upload(index: int, request: Request):
         if request.headers.get("x-dfu-simulation") == "step":
             owner = (gateway(index)[1], request.headers.get("x-remote-user-id", ""))
             return simulation_action(owner, None, "next", blob)
+        if request.headers.get("x-dfu-simulation") == "recovery":
+            return await asyncio.to_thread(dfu.rehearse_recovery, blob)
         return dfu.rehearse(blob)
     except TimeoutError:
         raise HTTPException(408) from None
@@ -1704,6 +1850,20 @@ def submit(index: int, token: str, request: Request):
     return result
 
 
+def migration_report(directory, raw, sender):
+    data = steinel.parse(raw)
+    projection = mesh_setup.encode(data, sender)
+    reservation = gateway_config.sender_path(directory, data["meshUUID"], sender)
+    if reservation.exists():
+        raise HTTPException(409, "Sender already reserved")
+    return {
+        "sender": sender,
+        "nodes": len(data["nodes"]),
+        "elements": sum(len(n["elements"]) for n in data["nodes"]),
+        "bytes": len(projection),
+    }
+
+
 def recover(index, action, password, payload):
     try:
         if action == "export":
@@ -1712,11 +1872,15 @@ def recover(index, action, password, payload):
             )
             return portable.download("lichtpfad.lpr", recovery.seal(record, password))
         sender = None
-        if action == "stage":
+        if action in ("stage", "rehearse"):
             sender = int.from_bytes(payload[:2], "little")
             payload = payload[2:]
         record, raw = recovery.unpack(payload, password)
         config = Configuration.model_validate(record["configuration"])
+        if action in ("stage", "rehearse"):
+            report = migration_report(DATA, raw, sender)
+            if action == "rehearse":
+                return report
         if action == "editor":
             return portable.download(
                 "editor.json",
@@ -1769,7 +1933,9 @@ def recover(index, action, password, payload):
 @app.post("/api/{index}/recovery/{action}")
 async def recovery_action(
     index: int,
-    action: Literal["export", "inspect", "editor", "archive", "restore", "stage"],
+    action: Literal[
+        "export", "inspect", "editor", "archive", "restore", "stage", "rehearse"
+    ],
     request: Request,
 ):
     body = bytearray()

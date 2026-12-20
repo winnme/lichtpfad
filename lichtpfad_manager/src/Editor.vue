@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { translate } from "./managerText";
 import { computed, ref, watch } from "vue";
 import { compareProfile, type Product, type Reference } from "./readings";
 import type { Model, Field, Value } from "./readings";
@@ -46,9 +47,11 @@ const advanced = computed(() =>
   })[props.lang]!.split("|"),
 );
 const title = (key: string) =>
-  keys.includes(key)
-    ? t.value[keys.indexOf(key) + 1]
-    : (advanced.value[extra.indexOf(key)] ?? key);
+  ["neighbor", "independent"].includes(key)
+    ? translate(props.lang, key)
+    : keys.includes(key)
+      ? t.value[keys.indexOf(key) + 1]
+      : (advanced.value[extra.indexOf(key)] ?? key);
 const hex = (n: number) => n.toString(16).padStart(4, "0").toUpperCase();
 function show(f: Field, v: Value) {
   if (f.field === "leader")

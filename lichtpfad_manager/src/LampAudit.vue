@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onBeforeUnmount } from "vue";
+import { computed, ref, onBeforeUnmount, watch } from "vue";
 const p = defineProps<{
   labels: string[];
   devices: any[];
@@ -21,20 +21,36 @@ function cancel() {
   stopped.value = true;
 }
 onBeforeUnmount(cancel);
-const vendorFields = new Map([
-  [1, "Conditional lux"],
-  [2, "CL deactivate"],
-  [5, "Eco"],
-  [6, "Neighbour groups"],
-  [7, "Neighbour brightness"],
-  [9, "Backlight run-on"],
-  [10, "Base backlight"],
-  [11, "Neighbour backlight"],
-  [12, "Base light"],
-  [17, "Brightness switch-off"],
-  [23, "Hysteresis"],
-  [24, "DC lightness"],
-] as [number, string][]);
+watch(() => p.base, cancel, { flush: "sync" });
+const vendorFields = ref(new Map<number, string>());
+const single = ref(0);
+async function catalog() {
+  cancel();
+  rows.value = [];
+  single.value = 0;
+  status.value = "";
+  if (!vendor.value) return;
+  busy.value = true;
+  try {
+    const result = await p.request(p.base + "properties");
+    const fields = new Map<number, string>();
+    for (const entry of result.properties) {
+      if (
+        Number.isInteger(entry.id) &&
+        ((entry.id >= 1 && entry.id <= 35) ||
+          (entry.id >= 39 && entry.id <= 55))
+      )
+        fields.set(entry.id, entry.name);
+    }
+    if (!fields.size) throw Error();
+    vendorFields.value = fields;
+  } catch {
+    vendorFields.value.clear();
+    status.value = t("Read again");
+  } finally {
+    busy.value = false;
+  }
+}
 const vendor = ref(false);
 async function pin(row: any) {
   if (!confirm(t("pin") + " · " + row.label + " · " + row.actual + "?")) return;
@@ -51,6 +67,17 @@ async function pin(row: any) {
     busy.value = false;
   }
 }
+async function discover() {
+  busy.value = true;
+  try {
+    await p.request(p.base + "scan", {});
+    status.value = t("scanSent");
+  } catch {
+    status.value = t("Read again");
+  } finally {
+    busy.value = false;
+  }
+}
 async function scan(device: any, repeat = false) {
   cancel();
   busy.value = true;
@@ -61,7 +88,7 @@ async function scan(device: any, repeat = false) {
       (m: any) =>
         m.company === (vendor.value ? 0x0563 : null) &&
         m.model === (vendor.value ? 0x1001 : 0x1310) &&
-        m.imported_app_key != null,
+        (m.live_bound ?? m.imported_app_key != null),
     ).length !== 1
   ) {
     status.value = t("noBinding");
@@ -72,7 +99,9 @@ async function scan(device: any, repeat = false) {
   try {
     const model = vendor.value ? "vendor" : "lc";
     const entries = vendor.value
-      ? [...vendorFields]
+      ? [...vendorFields.value].filter(
+          ([id]) => !single.value || single.value === id,
+        )
       : p.labels.map((label, i) => [i + 43, label] as const);
     for (const [i, [field, label]] of entries.entries()) {
       if (i) await new Promise((r) => setTimeout(r, 5100));
@@ -111,6 +140,73 @@ async function scan(device: any, repeat = false) {
           void scan(next, true);
       }, 300000);
     }
+  } finally {
+    busy.value = false;
+  }
+}
+const drift = computed(() =>
+  rows.value.filter(
+    (r) =>
+      r.model === "lc" &&
+      r.target != null &&
+      r.actual != null &&
+      r.target !== r.actual &&
+      (r.field < 50 || r.field > 53),
+  ),
+);
+async function restore() {
+  const plan = drift.value.slice();
+  if (!plan.length) return;
+  cancel();
+  stopped.value = false;
+  busy.value = true;
+  try {
+    const first = plan[0];
+    const preview = await p.request(p.base + "restore-plan", {
+      address: first.address,
+      uuid: first.uuid,
+      element: first.element,
+      fields: plan.map((r) => r.field),
+    });
+    if (
+      stopped.value ||
+      preview.rows.length !== plan.length ||
+      !preview.rows.every(
+        (v: any, i: number) =>
+          v.field === plan[i].field &&
+          v.uuid === plan[i].uuid &&
+          v.before === plan[i].actual &&
+          v.desired === plan[i].target &&
+          v.element === plan[i].element,
+      )
+    )
+      throw Error();
+    if (
+      !confirm(
+        t("restoreTargets") +
+          " · " +
+          first.address +
+          "?\n" +
+          plan
+            .map((r) => r.label + " · " + r.actual + " → " + r.target)
+            .join("\n"),
+      )
+    )
+      return;
+    let token = preview.token;
+    for (const r of plan) {
+      if (stopped.value || !token) break;
+      const result = await p.request(p.base + "restore-step/" + token, {});
+      status.value = r.label + " · " + t(result.row.state);
+      if (result.row.state !== "confirmed") {
+        r.actual = undefined;
+        break;
+      }
+      r.actual = result.row.actual;
+      token = result.token;
+    }
+  } catch {
+    status.value = t("Read again");
   } finally {
     busy.value = false;
   }
@@ -168,13 +264,24 @@ async function send(row: any) {
         type="checkbox"
         v-model="vendor"
         :disabled="busy"
-        @change="
-          cancel();
-          rows = [];
-        "
+        @change="catalog"
       />
       Steinel 0x1001 · HEX</label
     >
+    <select
+      v-if="vendor"
+      v-model="single"
+      :disabled="busy"
+      @change="
+        cancel();
+        rows = [];
+      "
+    >
+      <option :value="0">{{ t("allVendor") }} ({{ vendorFields.size }})</option>
+      <option v-for="[id, name] in vendorFields" :value="id">
+        {{ id }} · {{ name }}
+      </option>
+    </select>
     <label
       ><input
         type="checkbox"
@@ -185,16 +292,27 @@ async function send(row: any) {
     >
     <button
       v-for="d in devices"
-      :disabled="busy || !d.selected || !d.verified || !d.available"
+      :disabled="
+        busy ||
+        (vendor && !vendorFields.size) ||
+        !d.selected ||
+        !d.verified ||
+        !d.available
+      "
       @click="scan(d)"
     >
       {{ d.name }} · {{ d.address }}
     </button>
+    <button :disabled="busy" @click="discover">{{ t("discover") }}</button>
     <button v-if="busy" @click="cancel">Stop</button>
     <p aria-live="polite">
-      {{ rows.length }} / {{ vendor ? vendorFields.size : labels.length }}
+      {{ rows.length }} /
+      {{ vendor ? (single ? 1 : vendorFields.size) : labels.length }}
       {{ status }}
     </p>
+    <button v-if="drift.length" :disabled="busy" @click="restore">
+      {{ t("restoreTargets") }} ({{ drift.length }})
+    </button>
     <article v-for="r in rows">
       {{ r.label }} · {{ r.previous ?? "—" }} → {{ r.actual ?? "—" }}
       <strong

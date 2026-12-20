@@ -1,6 +1,6 @@
 # Lichtpfad Manager
 
-Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-beta.1 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 3.2.0. This restricted beta covers existing networks. Direct commissioning, physical reset and lamp firmware installation are disabled in the add-on. Do not rely on the add-on for recovery of Mesh keys.
+Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.1-alpha.33 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 3.2.0. This restricted alpha covers existing networks. Direct commissioning, physical reset and lamp firmware installation are disabled in the add-on. Do not rely on the add-on for recovery of Mesh keys.
 
 For an existing installation, [export the previous manager configuration](../docs/migration.md) before changing the add-on ID.
 
@@ -557,7 +557,7 @@ element and property. Subsequent scans compare against this target even
 if the previous reading changed. Optional recheck runs once, five minutes
 after a scan, while the view stays open. Use Preview and confirm each LC
 restore separately. Unsupported properties, missing model bindings and
-ambiguous elements cannot be restored. The twelve Steinel diagnostics
+ambiguous elements cannot be restored. The 52 Steinel diagnostics
 include neighbour brightness in raw hex. Its wire width is unresolved.
 
 ## Recovery checks
@@ -575,3 +575,71 @@ dependencies. A pairing copy cannot restore the network. A full NVS copy
 includes sender state. Never start both copies or restore an old sender
 counter after the source has run again. Prefer portable recovery to a
 separately paired controller with a fresh sender.
+
+### Directed neighbour groups
+
+The backup editor treats each direction separately. Group records must
+belong to the same exported network. Above 32 groups, only existing links
+are shown to limit the number of fields. Existing profiles expose the
+neighbour light level and backlight under advanced settings. A revised
+LPCFG changes the offline configuration only. Keep the original export.
+
+### Restoring saved LC targets
+
+An administrator can review the pinned differences of one lamp as one
+plan. After confirmation each property is read again and restored only
+if identity, binding, uptime, baseline and the observed value still agree.
+Each step consumes a one-time approval. A lost response or interruption
+stops subsequent writes. Read the lamp again before deciding how to proceed.
+
+### Rotate the private profile password
+
+After a verified USB install, use the Manager Python environment on the
+computer holding the original private directory. Run
+`make private-rotate IP=192.168.10.3` with the reserved address. Enter the
+current administrator password at the prompt. The command authenticates
+over TLS with the generated certificate and IP, reserves a random password
+in a new mode-0600 `rotation.json`, submits it in a form body, then checks
+the administrator login and factory lock after reboot. The gateway reboots
+on success. Keep the directory local, owner-only and outside sync folders.
+
+After an interrupted rotation, keep the old credential and the reserved
+file. Use `make private-verify IP=192.168.10.3` to check the new credential
+without sending another change. A failure is inconclusive while the device
+is offline. Only after verifying access should you move the reserved file
+to a secure credential store. Rotation never overwrites an existing file.
+
+### Offline replacement rehearsal
+
+In Projects, open Portable recovery and migration. Export an LPR from a
+complete snapshot and inspect it with its archive password. Enter a fresh,
+exclusively reserved four-digit hexadecimal sender. Run the offline
+rehearsal before staging. The Manager authenticates the LPR, the embedded
+LPCFG and editor checksums, validates local settings, builds the LPM1
+projection in memory, and checks prior local reservations. The report
+contains counts and projected size. It sends no radio commands and never
+reserves the sender. Staging repeats these checks.
+
+The rehearsal cannot establish that an address is unused on other
+controllers. It also cannot prove available flash, pairing or recovery on
+a replacement. Keep those checks separate. Preserve the HA add-on backup
+for Manager-only data such as audit history, roles and reservations.
+
+### Replacement and interrupted transfer checks
+
+The device comparison highlights changes in model AppKey indexes on
+retained nodes. Copying an individual lighting profile requires matching
+Steinel product IDs, zone, group, models and binding lists, with a known
+AppKey shared by the LC Server and Setup Server on one element. The
+Manager checks eligibility during review and export. An incompatible
+replacement can still be imported as a fresh export without copying
+the previous settings.
+
+In Firmware, select the supported reference package and choose the
+disconnect-per-object rehearsal. It disconnects after the first packet
+of each data object, discards uncommitted bytes in the virtual receiver,
+and resumes from the verified offset and checksum. Only a byte-for-byte
+match finishes successfully. The physical installation path stays
+disabled. A real device must separately prove bootloader identity,
+compatibility, behavior after interrupted writes, and the post-update
+application version.

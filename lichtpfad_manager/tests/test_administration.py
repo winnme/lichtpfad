@@ -422,7 +422,7 @@ def test_vendor_drift_raw_read_and_stale_pin(tmp_path, monkeypatch):
     with pytest.raises(HTTPException):
         server.vendor_read(0, 2, 7)
     with pytest.raises(HTTPException):
-        server.vendor_read(0, 2, 8)
+        server.vendor_read(0, 2, 36)
     with pytest.raises(HTTPException):
         server.lc_job({}, 3, 7, {"value": 1}, vendor=True)
 
@@ -458,3 +458,122 @@ def test_monitor_outage_rollover_restart_and_damaged_backup(tmp_path, monkeypatc
     request.state.role = "viewer"
     with pytest.raises(HTTPException):
         server.resilience(0, request)
+
+
+def test_live_binding_precedes_import():
+    assert server.bound({"live_bound": True, "imported_app_key": None})
+    assert not server.bound({"live_bound": False, "imported_app_key": 0})
+    assert server.bound({"imported_app_key": 0})
+    assert not server.bound({})
+
+
+def test_complete_property_catalog_validates_width_and_job(monkeypatch):
+    monkeypatch.setattr(server.time, "sleep", lambda _: None)
+    command = {}
+
+    def fetch(item, path, values=None):
+        if values:
+            assert path == "/api/v2/properties/read"
+            command.update(values)
+            return {"id": 5}
+        field = command["property"]
+        width = (
+            32
+            if command["model"] == "1001"
+            else 4
+            if field in range(50, 54)
+            else (server.lc_maximum(field).bit_length() + 7) // 8
+        )
+        return command | {"id": 5, "state": "value", "raw": "00" * width}
+
+    monkeypatch.setattr(server, "fetch", fetch)
+    for field in range(43, 61):
+        assert server.lc_job({}, 3, field)[0] == 0
+    for field in range(1, 56):
+        if 36 <= field <= 38:
+            with pytest.raises(HTTPException):
+                server.lc_job({}, 3, field, vendor=True)
+        else:
+            assert server.lc_job({}, 3, field, vendor=True)[0] == "00" * 32
+
+
+@pytest.mark.parametrize(
+    "failure", ["none", "timeout", "uuid", "restart", "drift", "target"]
+)
+def test_restore_bound_single_use_stops_on_change(tmp_path, monkeypatch, failure):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(server, "DATA", tmp_path)
+    monkeypatch.setattr(server, "gateway", lambda _: ({}, "net"))
+    monkeypatch.setattr(server.time, "sleep", lambda _: None)
+    uid = "d" * 32
+    node = {
+        "address": 2,
+        "element": 3,
+        "uuid": uid,
+        "uptime_ms": 400,
+        "selected": True,
+        "available": True,
+        "verified": True,
+        "pending_controls": 0,
+        "models": [
+            {"model": 0x1310, "element": 3, "company": None, "imported_app_key": 0}
+        ],
+    }
+    monkeypatch.setattr(server, "fetch", lambda *_: {"nodes": [node]})
+    for field in [46, 47]:
+        server.sample("net", node, field, 0, "lc")
+        server.pin(0, "lc", field, server.Baseline(uuid=uid, element=3, actual=0))
+        server.sample("net", node, field, 10, "lc")
+    request = SimpleNamespace(headers={"x-remote-user-id": "a"})
+    command = server.RestoreBatch(address=2, uuid=uid, element=3, fields=[46, 47])
+    plan = server.restore_plan(0, command, request)
+    token = plan["token"]
+    writes = []
+
+    def job(item, element, field, write=None):
+        if write:
+            writes.append(field)
+            if failure == "timeout":
+                raise HTTPException(504)
+            return write["value"], 6
+        return (11 if failure == "drift" else 10), 5
+
+    monkeypatch.setattr(server, "lc_job", job)
+    if failure == "uuid":
+        node["uuid"] = "a" * 32
+    if failure == "restart":
+        node["uptime_ms"] = 10
+    if failure == "target":
+        server.pin(0, "lc", 46, server.Baseline(uuid=uid, element=3, actual=10))
+    with pytest.raises(HTTPException):
+        server.restore_step(0, token, SimpleNamespace(headers={}))
+    result = server.restore_step(0, token, request)
+    with pytest.raises(HTTPException):
+        server.restore_step(0, token, request)
+    if failure == "none":
+        assert result["token"]
+        second = server.restore_step(0, result["token"], request)
+        assert (
+            not second["token"] and second["row"]["actual"] == 0 and writes == [46, 47]
+        )
+    else:
+        assert not result["token"] and result["row"]["state"] != "confirmed"
+        assert writes == ([46] if failure == "timeout" else [])
+
+
+def test_restore_history_expires_after_abandoned_step(tmp_path, monkeypatch):
+    monkeypatch.setattr(server, "DATA", tmp_path)
+    monkeypatch.setattr(server, "gateway", lambda _: ({}, "net"))
+    with server.database() as db:
+        for action in ["restore/hidden", "restore-running"]:
+            db.execute(
+                "INSERT INTO transactions(net,created,action,result) VALUES('net',datetime('now','-6 minutes'),?,?)",
+                (action, json.dumps([{"state": "confirmed"}, {"state": "preview"}])),
+            )
+    results = server.history(0)
+    assert [r["action"] for r in results] == ["unconfirmed", "interrupted"]
+    assert all(
+        r["rows"][0]["state"] == "confirmed" and r["rows"][1]["state"] == r["action"]
+        for r in results
+    )

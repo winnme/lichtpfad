@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, ref } from "vue";
 const p = defineProps<{ index: number; lang: string }>();
 const expanded = ref(false);
 import { translate } from "./managerText";
@@ -11,7 +11,15 @@ const old = ref(0),
   busy = ref(false),
   report = ref<any>(),
   error = ref(false);
+const compatible = computed(
+  () =>
+    (!old.value && !next.value) ||
+    report.value?.pairs?.some(
+      ([a, b]: number[]) => a === old.value && b === next.value,
+    ),
+);
 async function check(download = false) {
+  if (!compatible.value) return;
   if (!file.value) return;
   busy.value = true;
   error.value = false;
@@ -111,12 +119,26 @@ async function check(download = false) {
         <p>
           {{ t("To copy settings, select both devices and compare again.") }}
         </p>
+        <details v-if="report.bindings?.length">
+          <summary>
+            {{ t("bindingChanges") }} · {{ report.bindings.length }}
+          </summary>
+          <p v-for="b in report.bindings">
+            {{ b.address }} + {{ b.element }} · {{ b.model }} · AppKey
+            {{ b.before?.join(", ") || "—" }} → {{ b.after?.join(", ") || "—" }}
+          </p>
+        </details>
+        <p v-if="old && next && !compatible" role="alert">
+          {{ t("blockedReplacement") }}
+        </p>
         <p v-for="c in report.changes">
           {{ c.scene }} · {{ c.field }} · {{ c.before }} → {{ c.after }}
         </p>
-        <button v-if="report.review" @click="check(true)">↓ LPCFG</button>
+        <button v-if="report.review && compatible" @click="check(true)">
+          ↓ LPCFG
+        </button>
       </template>
-      <button :disabled="!file || !!old !== !!next" @click="check()">
+      <button :disabled="!file || !compatible" @click="check()">
         {{ t("Compare devices") }}
       </button>
       <p v-if="error" role="alert">

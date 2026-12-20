@@ -45,3 +45,40 @@ snapshot with the archive passphrase makes a separately saved copy usable
 on another installation. Check the original export after migration because
 resealing on a replacement changes the ciphertext and revision. Leave editor
 replay separate because the recorded node slots can belong to other devices.
+
+## Reserve a replacement credential before submitting rotation
+
+**Id:** 7925f08a-059e-497d-b364-1cf3123812b6
+**Type:** decision
+**Status:** active
+**Evidence:** confirmed
+**Revisit when:** the gateway provides transactional credential recovery
+
+A reboot can interrupt a successful response. Persist the new credential
+before the first write and verify it after reconnecting to the pinned
+certificate. Repeating the change blindly could lock out the operator.
+
+## Rehearse portable migration using the real sender projection
+
+**Id:** 52c4af7a-077b-49ef-a3fd-99f2f1920cee
+**Type:** decision
+**Status:** active
+**Evidence:** confirmed
+**Revisit when:** the controller can prove sender allocation across installations
+
+Checking the outer archive alone misses address overlap and model errors.
+Build the same LPM1 bytes as staging without reserving or sending them.
+Check local reservation files again at staging and reserve only on commit.
+
+## Require evidence before transferring settings or firmware
+
+**Id:** 5fde65b3-8b97-4407-92fe-98b9d4a018ad
+**Type:** decision
+**Status:** active
+**Evidence:** confirmed
+**Revisit when:** physical bootloader recovery and device replacement are validated
+
+Matching model names can hide missing bindings on both devices. Require
+a shared LC binding before copying an individual lighting profile. Exercise
+every data object in the virtual receiver after losing uncommitted bytes.
+That replay policy still needs independent validation on physical lamps.

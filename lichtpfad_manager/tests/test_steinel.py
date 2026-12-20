@@ -1142,7 +1142,10 @@ def test_roster_transfer_only_reviewed_compatible_individual_profile(network):
 
     import roster
 
-    network["nodes"][0]["UUID"] = "07" * 16
+    network["nodes"][0].update(UUID="07" * 16, cid="0563", pid="1B57")
+    network["nodes"][0]["elements"][0]["models"].extend(
+        [{"modelId": m, "bind": [1], "subscribe": []} for m in ("130F", "1310")]
+    )
     vendor = network["steinel"]
     vendor["profiles"] = [{"name": "Bed", "id": "p", "sceneNumber": 1}]
     vendor["addressProfiles"] = [{"address": 2, "profileId": "p"}]
@@ -1168,6 +1171,35 @@ def test_roster_transfer_only_reviewed_compatible_individual_profile(network):
     parsed = steinel.parse(updated)
     assert parsed["nodes"] == new["nodes"]
     assert parsed["steinel"]["lightingSettings"] == vendor["lightingSettings"]
+    new["nodes"][0]["elements"][0]["models"][0]["bind"] = [1]
+    with pytest.raises(ValueError):
+        compare()
+    del new["nodes"][0]["elements"][0]["models"][0]["bind"]
+    for subject in (network, new):
+        subject["nodes"][0]["elements"][0]["models"][-1]["bind"] = []
+    assert not roster.compare(json.dumps(network).encode(), json.dumps(new).encode())[
+        0
+    ]["pairs"]
+    with pytest.raises(ValueError):
+        compare()
+    for subject in (network, new):
+        subject["nodes"][0]["elements"][0]["models"][-1]["bind"] = [1]
+    new["nodes"][0]["pid"] = "1B58"
+    with pytest.raises(ValueError):
+        compare()
+    new["nodes"][0]["pid"] = "1B57"
+    new["partial"] = True
+    with pytest.raises(ValueError):
+        compare()
+    del new["partial"]
+    retained = copy.deepcopy(network)
+    retained["nodes"][0]["elements"][0]["models"][0]["bind"] = [1]
+    change, _ = roster.compare(
+        json.dumps(network).encode(), json.dumps(retained).encode()
+    )
+    assert change["bindings"] == [
+        {"element": 0, "address": 2, "model": "1100", "before": (), "after": (1,)}
+    ]
     new["nodes"][0]["deviceKey"] = "04" * 16
     with pytest.raises(ValueError):
         compare()
@@ -1175,3 +1207,76 @@ def test_roster_transfer_only_reviewed_compatible_individual_profile(network):
     new["netKeys"][0]["key"] = "0a" * 16
     with pytest.raises(ValueError):
         compare()
+
+
+def test_bindings_preserve_key_zero_and_omit_key_material(network):
+    import portable
+
+    model = network["nodes"][0]["elements"][0]["models"][0]
+    model.update(modelId="05631001", bind=[0])
+    row = portable.bindings(network)[0]
+    assert row == {
+        "node": 2,
+        "element": 2,
+        "model": "05631001",
+        "keys": [0],
+        "uuid": None,
+    }
+    model["bind"] = ["bad"]
+    with pytest.raises(ValueError):
+        portable.bindings(network)
+
+
+def test_directed_neighbors_and_brightness_roundtrip(network):
+    import json
+    from uuid import UUID
+
+    import editor
+    import lpcfg
+
+    vendor = network["steinel"]
+    vendor["groupInfos"].append({"groupAddress": 49154})
+    for g in vendor["groupInfos"]:
+        g.update(
+            networkUuid=network["meshUUID"],
+            brightnessIndependentNeighborGroupFunction=False,
+        )
+    vendor["profiles"] = [{"id": "p", "name": "Day", "sceneNumber": 1}]
+    vendor["addressProfiles"] = [{"profileId": "p", "address": 2}]
+    vendor["neighborSettings"] = [
+        {"profileId": "p", "neighborLevel": 0, "neighborBacklight": False}
+    ]
+
+    def change(data, values):
+        raw = json.dumps(data).encode()
+        model = editor.model(raw, 1)
+        fields = model.pop("fields")
+        changes = []
+        for key, value in values.items():
+            i = next(i for i, f in enumerate(fields) if f["field"] == key)
+            changes.append({"index": i, "before": fields[i]["value"], "after": value})
+        return editor.apply(raw, 1, model | {"changes": changes})
+
+    raw = change(
+        network,
+        {
+            "neighbor": True,
+            "independent": True,
+            "neighborLevel": 45,
+            "neighborBacklight": True,
+        },
+    )
+    password = os.urandom(24)
+    result = steinel.parse(lpcfg.decode(lpcfg.encode(raw, password), password)[0])
+    (edge,) = result["steinel"]["neighbors"]
+    assert UUID(edge["id"]).version == 4 and edge["networkUuid"] == network["meshUUID"]
+    assert steinel.project(result)["neighbors"] == [{"source": 49152, "target": 49154}]
+    assert result["steinel"]["neighborSettings"][0]["neighborLevel"] == 45
+    assert result["steinel"]["groupInfos"][0][
+        "brightnessIndependentNeighborGroupFunction"
+    ]
+    assert not steinel.parse(change(result, {"neighbor": False}))["steinel"][
+        "neighbors"
+    ]
+    with pytest.raises(ValueError):
+        change(network, {"neighborLevel": 101})
