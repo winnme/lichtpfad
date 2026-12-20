@@ -17,6 +17,15 @@ const transfer = ref<{
   verified?: boolean;
   capacity?: number;
   areaFormat?: number;
+  profileFormat?: number;
+  restartRequired?: boolean;
+  targets?: {
+    address: number;
+    source: number;
+    scene: number;
+    seconds: number;
+    lux: number;
+  }[];
   areas?: {
     name: string;
     group: number;
@@ -26,12 +35,20 @@ const transfer = ref<{
   }[];
   savedAreas?: number;
 }>();
+const profileLabels = computed(() =>
+  ({
+    de: "Sicherung mit Bereichsprofilen prüfen|Nach dem Neustart vergleicht der ESP Sollwerte mit den Geräten. Keine Befehle an Leuchten.|Profilquelle|Sicherung und Sollwerte speichern",
+    en: "Stage backup with area profiles|After restart the ESP compares settings with devices. No lamp commands.|Profile source|Save backup and targets",
+    fr: "Préparer la sauvegarde avec profils|Après redémarrage, la passerelle compare les réglages. Aucune commande aux lampes.|Source du profil|Enregistrer la sauvegarde et les valeurs",
+    pl: "Przygotuj kopię z profilami|Po ponownym uruchomieniu bramka porówna ustawienia. Bez poleceń do lamp.|Źródło profilu|Zapisz kopię i wartości",
+  })[props.lang]!.split("|"),
+);
 const archiveLabels = computed(() =>
   ({
-    de: "Gateway-Sicherung|Status abrufen|Übertragung prüfen|Sicherung speichern|Verwerfen|Vom Gateway herunterladen|Rücklesen erfolgreich|Ersetzt nur die Sicherung auf dem Gateway. Die aktive Mesh-Konfiguration bleibt erhalten.",
-    en: "Gateway backup|Check status|Stage backup|Save backup|Discard|Download from gateway|Readback verified|Replaces only the gateway backup. The active Mesh configuration is preserved.",
-    fr: "Sauvegarde de la passerelle|État|Préparer|Enregistrer|Annuler|Télécharger depuis la passerelle|Relecture vérifiée|Seule la sauvegarde sera remplacée. La configuration Mesh reste active.",
-    pl: "Kopia bramki|Stan|Przygotuj|Zapisz kopię|Odrzuć|Pobierz z bramki|Odczyt potwierdzony|Zastępuje tylko kopię na bramce. Aktywna konfiguracja Mesh pozostaje bez zmian.",
+    de: "Gateway-Sicherung|Status abrufen|Übertragung prüfen|Sicherung speichern|Verwerfen|Vom Gateway herunterladen|Rücklesen erfolgreich|Die aktive Mesh-Konfiguration bleibt erhalten.",
+    en: "Gateway backup|Check status|Stage backup|Save backup|Discard|Download from gateway|Readback verified|The active Mesh configuration is preserved.",
+    fr: "Sauvegarde de la passerelle|État|Préparer|Enregistrer|Annuler|Télécharger depuis la passerelle|Relecture vérifiée|La configuration Mesh reste active.",
+    pl: "Kopia bramki|Stan|Przygotuj|Zapisz kopię|Odrzuć|Pobierz z bramki|Odczyt potwierdzony|Aktywna konfiguracja Mesh pozostaje bez zmian.",
   })[props.lang]!.split("|"),
 );
 const comparison = ref<{
@@ -47,10 +64,10 @@ const comparison = ref<{
 }>();
 const areaText = computed(() =>
   ({
-    de: "Bereichssensoren aus Gateway-Sicherung prüfen|Bereichssensoren speichern|Nur Anzeige in Home Assistant. Die Zuordnung gilt für diese Sicherung und wird beim nächsten Neustart geladen.|Gespeichert. Neustart zum Laden erforderlich.|Nach Austausch der Sicherung Bereichssensoren erneut prüfen und speichern.",
-    en: "Preview area sensors from gateway backup|Save area sensors|Read-only in Home Assistant. The mapping applies to this backup and loads on the next restart.|Saved. Restart required to load.|After replacing the backup, preview and save area sensors again.",
-    fr: "Vérifier les capteurs de la sauvegarde de la passerelle|Enregistrer les capteurs de zone|Lecture seule dans Home Assistant. Cette affectation dépend de la sauvegarde et sera chargée au prochain démarrage.|Enregistré. Redémarrage requis.|Après remplacement de la sauvegarde, vérifiez et enregistrez à nouveau les capteurs.",
-    pl: "Sprawdź czujniki z kopii bramki|Zapisz czujniki obszaru|Tylko odczyt w Home Assistant. Przypisanie dotyczy tej kopii i zostanie wczytane po ponownym uruchomieniu.|Zapisano. Wymagane ponowne uruchomienie.|Po zmianie kopii ponownie sprawdź i zapisz czujniki.",
+    de: "Bereichssensoren aus Gateway-Sicherung prüfen|Bereichssensoren speichern|Ersetzt bisherige Profilzuordnungen. Nur Anzeige in Home Assistant. Die Zuordnung gilt für diese Sicherung und wird beim nächsten Neustart geladen.|Gespeichert. Neustart zum Laden erforderlich.|Nach Austausch der Sicherung Bereichssensoren erneut prüfen und speichern.",
+    en: "Preview area sensors from gateway backup|Save area sensors|Replaces existing profile mappings. Read-only in Home Assistant. The mapping applies to this backup and loads on the next restart.|Saved. Restart required to load.|After replacing the backup, preview and save area sensors again.",
+    fr: "Vérifier les capteurs de la sauvegarde de la passerelle|Enregistrer les capteurs de zone|Remplace les profils associés. Lecture seule dans Home Assistant. Cette affectation dépend de la sauvegarde et sera chargée au prochain démarrage.|Enregistré. Redémarrage requis.|Après remplacement de la sauvegarde, vérifiez et enregistrez à nouveau les capteurs.",
+    pl: "Sprawdź czujniki z kopii bramki|Zapisz czujniki obszaru|Zastępuje przypisania profili. Tylko odczyt w Home Assistant. Przypisanie dotyczy tej kopii i zostanie wczytane po ponownym uruchomieniu.|Zapisano. Wymagane ponowne uruchomienie.|Po zmianie kopii ponownie sprawdź i zapisz czujniki.",
   })[props.lang]!.split("|"),
 );
 const compareText = computed(() =>
@@ -80,12 +97,21 @@ async function gatewayAction(action: string) {
   failed.value = false;
   try {
     const secret = new TextEncoder().encode(
-      ["stage", "export", "compare", "merge", "area-preview"].includes(action)
+      [
+        "stage",
+        "stage-profiles",
+        "export",
+        "compare",
+        "merge",
+        "area-preview",
+      ].includes(action)
         ? pass.value
         : "",
     );
     if (secret.length > 512) throw Error();
-    const payload = ["stage", "compare", "merge"].includes(action)
+    const payload = ["stage", "stage-profiles", "compare", "merge"].includes(
+      action,
+    )
       ? file.value!
       : (transfer.value?.token ?? "");
     const res = await fetch(
@@ -425,8 +451,18 @@ async function run(action: string, id = "") {
         <button @click="transfer = undefined">{{ archiveLabels[4] }}</button>
       </template>
       <template v-else-if="transfer?.token">
-        <p>{{ areaText[4] }}</p>
-        <button @click="gatewayAction('commit')">{{ archiveLabels[3] }}</button>
+        <template v-if="transfer.targets?.length">
+          <p>{{ profileLabels[1] }}</p>
+          <p v-for="target in transfer.targets" :key="target.address">
+            {{ hex(target.address) }} · {{ profileLabels[2] }}
+            {{ hex(target.source) }} · {{ target.lux }} lx ·
+            {{ target.seconds }} s
+          </p>
+        </template>
+        <p v-else>{{ areaText[4] }}</p>
+        <button @click="gatewayAction('commit')">
+          {{ transfer.targets?.length ? profileLabels[3] : archiveLabels[3] }}
+        </button>
         <button @click="gatewayAction('discard')">
           {{ archiveLabels[4] }}
         </button>
@@ -487,6 +523,13 @@ async function run(action: string, id = "") {
         >
           {{ areaText[0] }}
         </button>
+        <button
+          v-if="transfer?.profileFormat === 1"
+          :disabled="!file || !pass"
+          @click="gatewayAction('stage-profiles')"
+        >
+          {{ profileLabels[0] }}
+        </button>
         <button :disabled="!file || !pass" @click="gatewayAction('stage')">
           {{ archiveLabels[2] }}
         </button>
@@ -496,7 +539,9 @@ async function run(action: string, id = "") {
       </template>
       <p v-if="transfer">
         Revision {{ transfer.revision }} · {{ transfer.bytes }} B
-        <span v-if="transfer.savedAreas"> · {{ areaText[3] }}</span>
+        <span v-if="transfer.savedAreas || transfer.restartRequired">
+          · {{ areaText[3] }}</span
+        >
         <span v-if="transfer.verified"> · {{ archiveLabels[6] }}</span>
       </p>
       <p v-if="failed" role="alert">{{ t[5] }}</p>

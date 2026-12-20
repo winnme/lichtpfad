@@ -145,3 +145,135 @@ def test_cpp_activation_rejects_mismatched_runtime_and_invalid_records(sample, r
         struct.pack_into("<Q", stale, position, 1)
     assert run(stale).returncode == 1
     assert run(image[:-1]).returncode == 1
+
+
+def test_stage_profiles_commit_and_native_readback(sample, tmp_path):
+    from uuid import UUID
+
+    import httpx
+    from fastapi import HTTPException
+
+    import gateway_config as gw
+
+    secret = os.urandom(24)
+    raw = (
+        Path(os.environ["LICHTPFAD_REFERENCE"]).read_bytes()
+        if os.getenv("LICHTPFAD_REFERENCE")
+        else sample
+    )
+    data = steinel.parse(raw)
+    baseline = lpcfg.encode(raw, secret)
+    app = data["appKeys"][0]
+    net = UUID(data["meshUUID"])
+    info = {
+        "profileFormat": 1,
+        "network": net.hex,
+        "phase": 0,
+        "device": "001122334455",
+        "challenge": os.urandom(16).hex(),
+        "appIndex": app["index"],
+        "bytes": len(baseline),
+        "revision": 1,
+        "capacity": 32768,
+    }
+    requests = []
+    saved = {}
+
+    def respond(req):
+        action = req.url.path.split("/")[-1]
+        requests.append(action)
+        if action == "export":
+            return httpx.Response(
+                200, content=baseline if info["revision"] == 1 else saved["import"]
+            )
+        if action == "import":
+            saved[action] = req.content
+        if action == "validate":
+            info.update(phase=3, pending=2)
+        if action == "areas":
+            saved[action] = req.content
+            return httpx.Response(200, json={"pending": 2, "profiles": acknowledged})
+        if action == "discard":
+            info.update(phase=0)
+        if action == "commit":
+            info.update(phase=0, revision=2, bytes=len(saved["import"]))
+        return httpx.Response(200, json=info)
+
+    with httpx.Client(
+        transport=httpx.MockTransport(respond), base_url="http://test"
+    ) as client:
+        del info["profileFormat"]
+        with pytest.raises(HTTPException) as exc:
+            gw.stage(client, tmp_path, "example", edit(raw), secret, profiles=True)
+        assert exc.value.status_code == 409 and requests == ["info"]
+        info["profileFormat"] = 1
+        acknowledged = 1
+        with pytest.raises(ValueError):
+            gw.stage(client, tmp_path, "example", edit(raw), secret, profiles=True)
+        assert requests[-2:] == ["areas", "discard"] and info["phase"] == 0
+        requests.clear()
+        acknowledged = 2
+        preview = gw.stage(
+            client, tmp_path, "example", edit(raw), secret, profiles=True
+        )
+        assert sorted((t["address"], t["seconds"]) for t in preview["targets"]) == [
+            (2, 180),
+            (6, 120),
+        ]
+        assert requests == ["info", "export", "import", "validate", "areas"]
+        result = gw.finish(client, "example", "commit", preview["token"].encode())
+        assert result["verified"] and result["restartRequired"]
+        assert requests[-2:] == ["commit", "export"]
+    if not os.getenv("LICHTPFAD_PSA_ROOT"):
+        return
+    psa = Path(os.environ["LICHTPFAD_PSA_ROOT"])
+    component = ROOT / "esphome/components/steinel_mesh"
+    source = (component / "steinel_config.cpp").read_text()
+    code = source[source.index("using Digest =") : source.index("bool read_digest(")]
+    code += source[source.index("bool mac(") : source.index("// All calls run")]
+    code += source[source.index("using Sealed =") : source.index("}  // namespace\n")]
+    generated = (
+        (ROOT / "tests/lpcfg/profiles.cpp")
+        .read_text()
+        .replace("// PRODUCTION_AREA_CODE", code)
+    )
+    executable = tmp_path / "profiles"
+    lib = next((psa / "lib").glob("*/libmbedcrypto.a"))
+    subprocess.run(
+        [
+            "c++",
+            "-std=c++17",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-I",
+            psa / "include",
+            "-I",
+            ROOT / "tests/lpcfg",
+            "-I",
+            component,
+            "-x",
+            "c++",
+            "-",
+            "-x",
+            "none",
+            lib,
+            "-o",
+            executable,
+        ],
+        input=generated.encode(),
+        check=True,
+    )
+    nodes = {steinel.address(n["unicastAddress"]): n for n in data["nodes"]}
+    ids = b"".join(UUID(nodes[a]["UUID"]).bytes for a in (2, 6))
+    old_map = gw.seal_areas(gw.area_plan(data)[0], info, baseline, app)
+    payload = (
+        net.bytes
+        + bytes.fromhex(app["key"])
+        + ids
+        + b"".join(
+            simulator.frame(b)
+            for b in (baseline, saved["import"], saved["areas"], old_map)
+        )
+    )
+    subprocess.run([executable], input=payload, check=True)

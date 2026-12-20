@@ -38,7 +38,7 @@ Korzystaj z zaufanej sieci lokalnej. Połączenie HTTP i domyślne połączenie 
 
 ## Stan projektu
 
-Wersja **3.0.0-rc.3** (wersja bazowa 2.12.1) jest w trakcie rozwoju. Trwa [weryfikacja na sprzęcie](docs/esp32-2.9.0.md). Dodawanie nowych urządzeń testuj w osobnej sieci. Więcej informacji znajdziesz w [dokumentacji API Mesh](docs/mesh-api-v2.md), [zestawieniu funkcji](docs/mesh-matrix.md) i [historii zmian](CHANGELOG.md).
+Wersja **3.0.0-rc.4** (wersja bazowa 2.12.1) jest w trakcie rozwoju. Trwa [weryfikacja na sprzęcie](docs/esp32-2.9.0.md). Dodawanie nowych urządzeń testuj w osobnej sieci. Więcej informacji znajdziesz w [dokumentacji API Mesh](docs/mesh-api-v2.md), [zestawieniu funkcji](docs/mesh-matrix.md) i [historii zmian](CHANGELOG.md).
 
 ## Podziękowania i licencja
 

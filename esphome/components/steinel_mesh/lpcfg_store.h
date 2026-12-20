@@ -113,7 +113,11 @@ class LpcfgStore {
     return true;
   }
 
-  template<class Sink> bool export_to(Sink sink) {
+  const char *area_key(bool pending = false) const {
+    return ((active_ & 1) != 0) != pending ? "areas_b" : "areas_a";
+  }
+  template<class Sink> bool export_to(Sink sink, bool pending = false) {
+    if (pending) return ready_ && phase_ == Phase::VALIDATED && stream(active_ ^ 1, total_, sink);
     if (!ready_ || !size() || phase_ == Phase::RECEIVING) return false;
     return stream(active_, size(), sink);
   }

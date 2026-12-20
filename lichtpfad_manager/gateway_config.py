@@ -16,6 +16,7 @@ from fastapi import HTTPException
 
 import journal
 import lpcfg
+import profile_runtime
 import steinel
 
 LOCK = threading.Lock()
@@ -62,7 +63,17 @@ def keep(directory, blob):
         os.fsync(stream.fileno())
 
 
-def stage(client, directory, net, body, password):
+def seal_areas(payload, info, blob, app):
+    challenge = bytes.fromhex(info["challenge"])
+    steinel.require(len(challenge) == 16)
+    digest = hashlib.sha256(blob).hexdigest()
+    context = f"LPA1/{info['device']}/{info['network']}/{digest}".encode()
+    key = hmac.digest(lpcfg.mesh_key(app["key"]), context, "sha256")
+    nonce = os.urandom(12)
+    return challenge + nonce + AESGCM(key).encrypt(nonce, payload, challenge)
+
+
+def stage(client, directory, net, body, password, *, profiles=False):
     optional = []
     if body.startswith(b"LPCF"):
         body, _, optional = lpcfg.decode(body, password)
@@ -80,6 +91,23 @@ def stage(client, directory, net, body, password):
     steinel.require(len(bytes.fromhex(challenge)) == 16)
     revision = info["revision"] + 1
     blob = lpcfg.encode(body, password, revision, optional)
+    targets = []
+    if profiles:
+        if info.get("profileFormat") != 1:
+            raise HTTPException(409, "Gateway does not support profile staging")
+        areas, _ = area_plan(data)
+        rows = profile_runtime.resolve(data)
+        payload = (
+            b"LPA2"
+            + struct.pack("<H", len(areas))
+            + areas
+            + profile_runtime.encode(blob, rows)
+        )
+        sealed = seal_areas(payload, info, blob, app)
+        targets = [
+            dict(zip(profile_runtime.FIELDS, values, strict=True))
+            for _, values, _, _ in rows.values()
+        ]
     if len(blob) > info["capacity"]:
         raise HTTPException(507, "Insufficient archive capacity")
     if info["bytes"]:
@@ -101,6 +129,13 @@ def stage(client, directory, net, body, password):
             and result["phase"] == 3
             and result["challenge"] == challenge
         )
+        if profiles:
+            response = request(
+                client, "areas", sealed, {"Content-Type": "application/octet-stream"}
+            )
+            steinel.require(
+                response["pending"] == revision and response["profiles"] == len(targets)
+            )
     except (httpx.HTTPError, ValueError, TypeError, KeyError):
         request(
             client,
@@ -116,8 +151,15 @@ def stage(client, directory, net, body, password):
         revision,
         digest,
         {v: proof(key, challenge, digest, v) for v in ("commit", "discard")},
+        len(targets),
     )
-    return {"token": token, "revision": revision, "bytes": len(blob), "view": view}
+    return {
+        "token": token,
+        "revision": revision,
+        "bytes": len(blob),
+        "view": view,
+        "targets": targets,
+    }
 
 
 def finish(client, net, verb, token):
@@ -128,7 +170,7 @@ def finish(client, net, verb, token):
         or time.monotonic() > staged[1]
     ):
         raise HTTPException(409, "Preview expired")
-    _, _, revision, digest, proofs = staged
+    _, _, revision, digest, proofs, count = staged
     try:
         result = request(client, verb, b"", {"X-LP-Proof": proofs[verb]})
     except httpx.TransportError:
@@ -147,6 +189,7 @@ def finish(client, net, verb, token):
         "revision": result["revision"],
         "bytes": result["bytes"],
         "verified": verb == "commit",
+        "restartRequired": verb == "commit" and count > 0,
     }
 
 
@@ -179,8 +222,15 @@ def exchange(item, net, directory, action, body, password, rows=None):
             if merged is None:
                 raise HTTPException(409, "Unverified or conflicting settings")
             return merged
-        if action == "stage":
-            return stage(client, directory, net, body, password)
+        if action in ("stage", "stage-profiles"):
+            return stage(
+                client,
+                directory,
+                net,
+                body,
+                password,
+                profiles=action == "stage-profiles",
+            )
         if action in ("commit", "discard"):
             return finish(client, net, action, body)
         if action == "export":
@@ -292,10 +342,7 @@ def area_exchange(client, net, action, body, password):
         )
         (app,) = [a for a in data["appKeys"] if a["index"] == info["appIndex"]]
         payload, preview = area_plan(data)
-        context = f"LPA1/{device}/{network}/{hashlib.sha256(blob).hexdigest()}".encode()
-        key = hmac.digest(lpcfg.mesh_key(app["key"]), context, "sha256")
-        nonce = os.urandom(12)
-        sealed = challenge + nonce + AESGCM(key).encrypt(nonce, payload, challenge)
+        sealed = seal_areas(payload, info, blob, app)
         token = secrets.token_urlsafe(24)
         AREA_PREVIEWS[net] = (
             token,

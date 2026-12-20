@@ -59,7 +59,7 @@ try {
       }
       if (path === "api/portable/gateway/0/status")
         return route.fulfill({
-          json: { revision: 4, bytes: 970, areaFormat: 1 },
+          json: { revision: 4, bytes: 970, areaFormat: 1, profileFormat: 1 },
         });
       if (path === "api/portable/gateway/0/area-preview")
         return route.fulfill({
@@ -83,6 +83,32 @@ try {
             bytes: 970,
             savedAreas: 1,
             restartRequired: true,
+          },
+        });
+      }
+      if (path === "api/portable/gateway/0/stage-profiles") {
+        return route.fulfill({
+          json: {
+            token: "profile-id",
+            revision: 5,
+            bytes: 1024,
+            targets: [
+              { address: 2, source: 2, seconds: 180, lux: 20, scene: 3 },
+            ],
+          },
+        });
+      }
+      if (path === "api/portable/gateway/0/commit") {
+        assert.deepEqual(
+          request.postDataBuffer(),
+          Buffer.from("\0\0profile-id"),
+        );
+        return route.fulfill({
+          json: {
+            revision: 5,
+            bytes: 1024,
+            restartRequired: true,
+            verified: true,
           },
         });
       }
@@ -329,6 +355,15 @@ try {
   await page.getByText(/North.*C000.*0005.*Motion detector 2/).waitFor();
   await page.getByRole("button", { name: "Save area sensors" }).click();
   await page.getByText(/Restart required to load/).waitFor();
+  await page.getByRole("button", { name: "Check status", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Stage backup with area profiles" })
+    .click();
+  await page.getByText(/0002.*Profile source.*0002.*20 lx.*180 s/).waitFor();
+  await page.getByRole("button", { name: "Save backup and targets" }).click();
+  await page
+    .getByText(/Revision 5.*Restart required.*Readback verified/)
+    .waitFor();
   await page.getByText("Local copies including drafts").click();
   await page
     .locator("details")

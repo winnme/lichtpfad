@@ -178,3 +178,39 @@ revision. For original recovery it rejects duplicate matching records,
 expanded data above 4 MiB and inconsistent network UUIDs. Other optional
 records retain their order and content. Older readers see the current
 configuration and should preserve the optional record on export.
+
+### Area profiles in 3.0.0-rc.4
+
+When info advertises `profileFormat` 1, the Manager can post an encrypted
+LPA2 message to the areas endpoint after validating the pending archive.
+Use the LPA1 envelope, challenge and key derivation with the **pending**
+archive digest. The plaintext limit is 1688 bytes. Integers are little-endian.
+
+1. ASCII LPA2, u16 length and that many bytes of LPA1.
+2. ASCII LPR1, network UUID and revision copied from archive bytes 8 to 31,
+   then a u8 product count from 1 to 16.
+3. Exactly one 43-byte row for each mapped product in the following layout.
+
+| Type | Meaning |
+| --- | --- |
+| 16 bytes | Product UUID |
+| u16 × 6 | Primary address, zone, default scene, source address, lux leader element, motion element |
+| u8 × 4 | Semi-automatic flag, main and base percentages, constant-light flag |
+| u16 × 2 | Run time and base time in seconds |
+| u32 | Twilight threshold in lux |
+| u8 × 3 | Element count, lux and motion bit masks relative to the primary address |
+
+A zero leader or motion address means absent. The Manager resolves the
+product profile first, then the zone profile for the same scene. Ambiguous
+or incomplete results prevent staging. The gateway checks the archive
+header, installed identities, sensor elements, membership and publications.
+It reads back the sealed mapping in the inactive slot before acknowledging
+the pending revision and profile count. On mismatch the Manager requests
+discard. Explicit commit switches the archive slot. A reboot before commit
+still selects the previous slot.
+
+At startup the gateway verifies the selected mapping against the archive
+and catalog. It also accepts a matching legacy LPA1 entry. Saving sensors
+alone replaces that slot's profile mapping. Only threshold and run time
+contribute to the area comparison. The gateway never sends the projected
+settings to lamps or changes its sender identity through this endpoint.

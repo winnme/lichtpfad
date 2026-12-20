@@ -201,6 +201,14 @@ struct SteinelMesh::AreaEntities {
   Flag reachable;
   Flag *motion{};
   Attached<sensor::Sensor> *lux{};
+  struct Target {
+    uint32_t lux;
+    uint16_t seconds;
+    uint8_t index;
+    Target *next;
+  };
+  Target *targets{};
+  Attached<text_sensor::TextSensor> *comparison{};
   AreaEntities *next{};
 };
 
@@ -219,6 +227,16 @@ void SteinelMesh::setup_areas_() {
     App.register_device(&e->device);
     e->reachable.attach(&e->device);
     App.register_binary_sensor(&e->reachable, "Reachable", fnv1_hash("Reachable"), 0);
+    if (plan->profiles.count) {
+      for (unsigned j = 0; j < catalog_.count; ++j) {
+        if (!(e->area.members & (1u << j))) continue;
+        const auto *r = plan->profiles.find(catalog_.nodes[j].address);
+        if (r) e->targets = new AreaEntities::Target{r->lux, r->seconds, uint8_t(j), e->targets};
+      }
+      e->comparison = new Attached<text_sensor::TextSensor>{};
+      e->comparison->attach(&e->device);
+      App.register_text_sensor(e->comparison, "Threshold and run time", fnv1_hash("Threshold and run time"), 0);
+    }
     if (e->area.motion_group) {
       e->motion = new Flag{};
       e->motion->attach(&e->device);
@@ -236,6 +254,14 @@ void SteinelMesh::publish_areas_(uint32_t now) {
   for (auto *e = area_entities_; e; e = e->next) {
     const auto reading = areas::read(e->area, node_states_, now);
     e->reachable.publish_state(reading.reachable);
+    if (e->comparison) {
+      auto match = areas::Match::MATCH;
+      for (auto *target = e->targets; target; target = target->next)
+        match = std::max(match, areas::compare(node_states_[target->index], now, target->lux, target->seconds));
+      const char *status = match == areas::Match::MATCH ? "Matched" :
+                           match == areas::Match::DIFFERENT ? "Different" : "Unconfirmed";
+      if (e->comparison->state != status) e->comparison->publish_state(status);
+    }
     if (e->motion) {
       if (!reading.motion && reading.unknown) e->motion->invalidate_state();
       else e->motion->publish_state(reading.motion);

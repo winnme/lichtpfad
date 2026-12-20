@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented in this file.
 
+## 3.0.0-rc.4 - Unreleased
+
+- Stage authenticated area mappings and default product profiles with their archive. Publish a read-only area comparison after restart.
+
 ## 3.0.0-rc.3 - Unreleased
 
 - Record confirmed node threshold and run time changes locally for later Manager reconciliation.

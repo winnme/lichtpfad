@@ -1,6 +1,6 @@
 # Lichtpfad Manager
 
-Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.10 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 2.10.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
+Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.11 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 2.10.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
 
 For an existing installation, [export the previous manager configuration](../docs/migration.md) before changing the add-on ID.
 
@@ -383,3 +383,21 @@ back to the group profile of that scene. It rejects ambiguous ownership,
 unsupported values and changes to identities or Mesh keys. The results
 describe the model only. Radio delivery, actual device acceptance and
 physical flash durability require separate verification.
+
+### Compare area profiles on the gateway
+
+On a configured test gateway with firmware 3.0.0-rc.4 or later, select
+the JSON or LPCFG file and enter the backup passphrase. Choose **Check
+status**. Gateways advertising profile format 1 offer **Stage backup with
+area profiles**. Check the source address, twilight threshold and run time
+for each product. Choose **Discard** or **Save backup and targets**.
+The Manager checks the saved archive by downloading it again. Restart the
+gateway manually to load the mappings. Saving only the area sensors later
+replaces these profile assignments.
+
+The **Threshold and run time** entity reports **Matched** when all products
+have fresh matching readings. A confirmed mismatch yields **Different**.
+Otherwise the result is **Unconfirmed**, including when observations expire
+after at most three minutes. This comparison leaves lamp settings unchanged.
+Use the offline demo to rehearse changes to sensor roles that the installed
+devices do not yet publish.

@@ -95,6 +95,7 @@ try {
     "api/portable/revise",
     "api/0/commission",
     "api/portable/gateway/0/stage",
+    "api/portable/gateway/0/stage-profiles",
   ]) {
     const r = await page.request.post(path, { headers: { "X-Steinel": "1" } });
     assert.equal(r.status(), 403);

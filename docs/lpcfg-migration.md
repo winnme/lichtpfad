@@ -1,6 +1,6 @@
 # LPCFG migration status, 2026-12-20
 
-Manager 2.0.0-alpha.9 supports offline editing and recovery. Gateway 2.12.1 at
+Manager 2.0.0-alpha.11 supports offline editing and recovery. Gateway 2.12.1 at
 `a4d8b97` is the development baseline and still has the legacy import paths.
 Keep the installed firmware image and existing gateway recovery material.
 No firmware 3 release or production migration is approved by these tests.
@@ -121,6 +121,52 @@ enabled, 96 manual-command scenarios missed at least one lamp. All
 loss-free manual-on scenarios reached all three simulated lamps. The
 captured cycle comparison remains conditional. Physical behavior under
 loss and real timing require separate validation.
+
+## Local check for 3.0.0-rc.4 and Manager 2.0.0-alpha.11
+
+| Target | OTA bytes | Slot used | Static RAM bytes |
+| --- | ---: | ---: | ---: |
+| C3 | 1694816 | 92.36% | 156096 |
+| WROOM-32 | 1586608 | 86.46% | 92524 |
+| S3 | 1555136 | 84.75% | 151835 |
+| C6 | 1941488 | 49.37% | 200766 |
+| C5 | 1942496 | 49.40% | 188132 |
+| C61 | 1896928 | 48.24% | 177858 |
+| S31 | 1789904 | 45.52% | 166910 |
+
+The static RAM figures match rc.3. WROOM-32 is 32 bytes below the
+project regression threshold. The largest compiler-reported
+frame for the configuration handler was 944 bytes. Runtime heap and stack
+remain unmeasured.
+
+The [profile design](decisions/ADR-20261220-profile-activation.md) keeps
+the archive and its comparison targets together. A host test passed
+Manager-generated data through the firmware decryption and catalog
+checks using simulated NVS. A restart before commit selected the previous
+archive. After commit, the two run times were 180 and 120 seconds.
+The test rejected a changed UUID, publication group and damaged envelope.
+The Manager refused an older gateway and discarded a mismatched product
+count. Profile transfer over HTTP and HA Ingress were simulated. The Docker recovery
+test reproduced all 55118 original bytes from the rc.1 export.
+
+The physical gateway remains on rc.1. A separate read-only Docker run
+verified all 11 tabs, refreshing readings, increasing uptime and rejection
+of profile uploads by the proxy. The temporary containers were removed.
+Sensor reassignments can be
+rehearsed offline. The firmware requires matching installed publications.
+No real lamp settings or sender credentials were transferred.
+
+Of 2400 installation simulations, 480 exercised manual switch-on. The
+table counts scenarios in which at least one of three lamps never turned
+on. Both group mechanisms had the same counts. These deterministic test
+cases do not estimate the failure probability of the physical installation.
+
+| Packet loss | Missed scenarios | Total |
+| --- | ---: | ---: |
+| None | 0 | 96 |
+| Replies only, 25% or 50% | 0 | 192 |
+| Both directions, 25% | 24 | 96 |
+| Both directions, 50% | 72 | 96 |
 
 ## Gates before switching the gateway
 

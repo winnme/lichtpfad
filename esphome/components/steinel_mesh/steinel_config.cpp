@@ -118,7 +118,7 @@ using Sealed = std::array<uint8_t, areas::MAX_SEALED>;
 
 bool open_areas(LpcfgStore &store, const Identity &app, const Identity &network,
                 const protocol::Catalog &catalog, const Sealed &sealed, size_t length,
-                areas::Plan &plan) {
+                areas::Plan &plan, bool pending = false) {
   if (length <= 44 || length > sealed.size() || network != catalog.mesh_uuid) return false;
   uint8_t device[6];
   Digest digest{}, key{};
@@ -126,9 +126,14 @@ bool open_areas(LpcfgStore &store, const Identity &app, const Identity &network,
   psa_hash_operation_t hash = PSA_HASH_OPERATION_INIT;
   if (esp_read_mac(device, ESP_MAC_WIFI_STA) != ESP_OK ||
       psa_hash_setup(&hash, PSA_ALG_SHA_256) != PSA_SUCCESS) return false;
-  const bool hashed = store.export_to([&](const uint8_t *p, size_t n, size_t) {
+  uint8_t header[32]{};
+  const bool hashed = store.export_to([&](const uint8_t *p, size_t n, size_t offset) {
+    if (!offset) {
+      if (n < sizeof(header) || std::memcmp(p + 8, network.data(), 16)) return false;
+      std::memcpy(header, p, sizeof(header));
+    }
     return psa_hash_update(&hash, p, n) == PSA_SUCCESS;
-  }) && psa_hash_finish(&hash, digest.data(), digest.size(), &size) == PSA_SUCCESS;
+  }, pending) && psa_hash_finish(&hash, digest.data(), digest.size(), &size) == PSA_SUCCESS;
   psa_hash_abort(&hash);
   if (!hashed || size != digest.size()) return false;
   auto context = "LPA1/" + hex_bytes(device, 6) + "/" + hex_bytes(network.data(), 16) +
@@ -148,21 +153,24 @@ bool open_areas(LpcfgStore &store, const Identity &app, const Identity &network,
       psa_aead_decrypt(id, PSA_ALG_GCM, p + 16, 12, p, 16, p + 28, length - 28,
                        plain.get(), areas::MAX_PLAIN, &size) == PSA_SUCCESS;
   psa_destroy_key(id);
-  return ok && areas::decode(plain.get(), size, catalog, plan);
+  if (!ok) return false;
+  if (pending || (size >= 4 && !std::memcmp(plain.get(), "LPA2", 4)))
+    return areas::decode_profiles(plain.get(), size, header, catalog, plan);
+  return areas::decode(plain.get(), size, catalog, plan);
 }
 
-bool access_areas(Sealed &sealed, size_t &n, bool write) {
+bool access_areas(Sealed &sealed, size_t &n, bool write, const char *key = "areas") {
   nvs_handle_t handle;
   if (nvs_open("lpcfg_v1", write ? NVS_READWRITE : NVS_READONLY, &handle) != ESP_OK) return false;
   bool ok = true;
   if (write) {
-    ok = nvs_set_blob(handle, "areas", sealed.data(), n) == ESP_OK && nvs_commit(handle) == ESP_OK;
+    ok = nvs_set_blob(handle, key, sealed.data(), n) == ESP_OK && nvs_commit(handle) == ESP_OK;
     std::unique_ptr<Sealed> check(new (std::nothrow) Sealed{});
     size_t read = sealed.size();
-    ok = ok && check && nvs_get_blob(handle, "areas", check->data(), &read) == ESP_OK &&
+    ok = ok && check && nvs_get_blob(handle, key, check->data(), &read) == ESP_OK &&
          read == n && !std::memcmp(check->data(), sealed.data(), n);
   } else {
-    ok = nvs_get_blob(handle, "areas", sealed.data(), &n) == ESP_OK;
+    ok = nvs_get_blob(handle, key, sealed.data(), &n) == ESP_OK;
   }
   nvs_close(handle);
   return ok;
@@ -173,7 +181,11 @@ bool SteinelMesh::load_areas_(areas::Plan &plan) {
   std::unique_ptr<Sealed> data(new (std::nothrow) Sealed{});
   size_t n = areas::MAX_SEALED;
   std::unique_ptr<LpcfgStore> store(new (std::nothrow) LpcfgStore{});
-  return data && store && access_areas(*data, n, false) && store->open() &&
+  if (!data || !store || !store->open()) return false;
+  if (access_areas(*data, n, false, store->area_key()) &&
+      open_areas(*store, config_.app_key, config_.mesh_uuid, catalog_, *data, n, plan)) return true;
+  n = areas::MAX_SEALED;
+  return access_areas(*data, n, false) &&
          open_areas(*store, config_.app_key, config_.mesh_uuid, catalog_, *data, n, plan);
 }
 
@@ -184,7 +196,8 @@ void SteinelMesh::config_chunk_(AsyncWebServerRequest *req, uint8_t *data, size_
     if (!index) {
       t.expire();
       if (!req->authenticate(web_username_.c_str(), web_password_.c_str()) || !t.issued ||
-          t.store.phase() != Phase::IDLE || !t.store.size() || total <= 44 || total > areas::MAX_SEALED)
+          (t.store.phase() != Phase::VALIDATED && (t.store.phase() != Phase::IDLE || !t.store.size())) ||
+          total <= 44 || total > areas::MAX_SEALED)
         return;
       t.sealed.reset(new (std::nothrow) Sealed{});
       if (!t.sealed) return;
@@ -276,16 +289,24 @@ void SteinelMesh::config_api_(AsyncWebServerRequest *req) {
   }
   if (path == "/api/v2/config/areas") {
     std::unique_ptr<areas::Plan> plan(new (std::nothrow) areas::Plan{});
+    const bool pending = store.phase() == Phase::VALIDATED;
     bool ok = plan && t.area_request == req && t.area_received == t.area_size && t.issued &&
               !std::memcmp(t.sealed->data(), t.challenge.data(), t.challenge.size());
     if (ok) {
       std::lock_guard<std::mutex> lock(node_mutex_);
       ok = catalog_valid_ && open_areas(store, config_.app_key, config_.mesh_uuid, catalog_,
-                                        *t.sealed, t.area_size, *plan) &&
-           access_areas(*t.sealed, t.area_size, true);
+                                        *t.sealed, t.area_size, *plan, pending) &&
+           access_areas(*t.sealed, t.area_size, true, store.area_key(pending));
     }
-    if (t.area_request == req) t.reset();
+    if (t.area_request == req) {
+      t.area_request = nullptr;
+      t.sealed.reset();
+      if (!pending) t.reset();
+    }
     if (!ok) return reject();
+    if (pending)
+      return send_json_(req, 200, "{\"pending\":" + std::to_string(t.pending) +
+                        ",\"profiles\":" + std::to_string(plan->profiles.count) + "}");
     return send_json_(req, 200, "{\"savedAreas\":" + std::to_string(plan->count) +
                       ",\"restartRequired\":true,\"revision\":" + std::to_string(t.revision) +
                       ",\"bytes\":" + std::to_string(store.size()) + "}");
@@ -318,7 +339,7 @@ void SteinelMesh::config_api_(AsyncWebServerRequest *req) {
   if (path == "/api/v2/config/info" && store.phase() == Phase::IDLE) t.issue();
   uint8_t device[6];
   if (esp_read_mac(device, ESP_MAC_WIFI_STA) != ESP_OK) return reject();
-  std::string result = "{\"areaFormat\":1,\"format\":1,\"archive\":true,\"meshActivation\":false,\"revision\":" +
+  std::string result = "{\"profileFormat\":1,\"areaFormat\":1,\"format\":1,\"archive\":true,\"meshActivation\":false,\"revision\":" +
       std::to_string(t.revision) + ",\"bytes\":" + std::to_string(store.size()) +
       ",\"capacity\":" + std::to_string(store.capacity()) + ",\"appIndex\":" +
       std::to_string(config_.app_key_index) + ",\"network\":\"" + hex_bytes(config_.mesh_uuid.data(), 16) +
