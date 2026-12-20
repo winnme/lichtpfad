@@ -80,6 +80,8 @@ class SteinelMesh final : public PollingComponent, public AsyncWebHandler {
 
   bool canHandle(AsyncWebServerRequest *request) const override;
   void handleRequest(AsyncWebServerRequest *request) override;
+  void lamp_chunk_(AsyncWebServerRequest *, uint8_t *, size_t, size_t, size_t);
+  void lamp_package_(AsyncWebServerRequest *);
   bool isRequestHandlerTrivial() const override { return false; }
   void handleBody(AsyncWebServerRequest *request, uint8_t *data, size_t len,
                   size_t index, size_t total) override;

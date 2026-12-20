@@ -1,6 +1,6 @@
 # Lichtpfad Manager
 
-Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 1.3.0-rc.1 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 2.7.0-rc.1. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
+Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 1.4.0 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 2.10.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
 
 For an existing installation, [export the previous manager configuration](../docs/migration.md) before changing the add-on ID.
 
@@ -16,7 +16,15 @@ Configure one entry per gateway in the Supervisor options. Supply a project labe
 2. Open Backup and diagnostics for individual reads. Enter the decimal **element** address. Select a standard LC property, a Steinel extension or the additional sensor request. Refresh to see the last job. Allow five seconds between reads. Vendor results are raw bytes.
 3. Save local profiles and directed neighbor pairs. A reverse edge is separate. Only saved local profiles and edges are included in the JSON export. Import replaces these two collections for the selected gateway in one SQLite transaction. Invalid input rolls back. The export excludes credentials, keys, device configuration and history.
 4. For test devices, select targets under Light profiles. Review the numeric address, property, current raw value and target. Confirm within 60 seconds. Check each outcome in History. An unconfirmed request can still have changed a lamp. Refresh observations before trying again. Restore previous value creates another preview. A process interruption can leave an applying transaction. It is never replayed automatically.
-5. The Products refresh button optionally contacts connectapp.steinel.de via HTTPS. It sends no project or gateway data. The local cache contains names, identifiers and version strings only. Catalog matches require verified company, product and hardware version. Matching versions are candidates. Package eligibility and bootloader compatibility remain unverified.
+5. Open **Firmware** and choose **Check now** to refresh the selected gateway. Expand a lamp to compare its identity and revision with the catalog. Check the hardware, bootloader, reset, security and mandatory update indicators. **History** shows the last 20 checks per gateway.
+
+## Firmware checks
+
+With at least one gateway configured, the add-on requests a full catalog from connectapp.steinel.de via HTTPS at 03:00 local container time. Set the correct Home Assistant time zone. Startup catches up the most recent missed check. Failed catalog downloads retain the last valid data and retry after 15 minutes. The Products refresh button uses the same cache. No project, device or gateway data goes to Steinel. SQLite stores catalog revisions, check times and up to 90 device snapshots per gateway. Offline results use cached data.
+
+The adapter selector reads local BlueZ adapters through the host system bus. The add-on remembers a manual selection by Bluetooth address across projects. Automatic selection prefers a unique **BT Rpi HWR** alias. Remote proxies cannot serve as local adapters. Catalog checks work without Bluetooth. The Bluetooth section shows cached Spot ONE SC observations for the selected adapter. A zero hardware byte is treated as unknown.
+
+The add-on requests host D-Bus access and Home Assistant Core API access for persistent notifications. Only confirmed upgrade paths qualify. The same lamp and release generate one notification, which is dismissed once the update no longer applies. No hardware path has passed acceptance yet. The current gateway does not report a verified lamp bootloader. The Manager therefore shows candidates for review and keeps installation locked. The optional **DFU rehearsal** accepts the reference SFU in memory and sends the payload to a virtual receiver. No lamp receives data. See the [lab procedure](../docs/dfu-lab.md). See the [validation record](../docs/decisions/ADR-20261220-lamp-firmware.md).
 
 ## Commissioning limits
 

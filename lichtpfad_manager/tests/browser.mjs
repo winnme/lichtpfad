@@ -13,6 +13,8 @@ try {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   const base = "http://localhost/api/hassio_ingress/test/";
+  let checks = 0,
+    simulations = 0;
   let configuration = { profiles: [], neighbors: [] };
   const device = {
     name: "Lamp",
@@ -31,6 +33,30 @@ try {
       return route.fulfill({ path: resolve("dist", path || "index.html") });
     if (request.method() === "POST") {
       assert.equal(request.headers()["x-steinel"], "1");
+      if (path === "api/0/firmware/rehearse") {
+        assert.equal(
+          request.headers()["content-type"],
+          "application/octet-stream",
+        );
+        assert.equal(request.postDataBuffer().length, 251928);
+        simulations++;
+        return route.fulfill({
+          json: {
+            simulation: true,
+            install: false,
+            objects: 63,
+            packets: 12586,
+            image_bytes: 251308,
+            init_bytes: 142,
+            crc32: "ed5d1ac6",
+            sha256: "fixture",
+          },
+        });
+      }
+      if (path === "api/0/firmware") {
+        checks++;
+        return route.fulfill({ json: { checked: true } });
+      }
       assert.equal(path, "api/0/configuration");
       configuration = request.postDataJSON();
     }
@@ -44,6 +70,42 @@ try {
       "api/0/schedules": [],
       "api/0/commission": { mode: "imported" },
       "api/0/catalog": [],
+      "api/0/firmware": {
+        adapters: checks
+          ? [
+              {
+                name: "BT Rpi HWR",
+                address: "AA",
+                powered: true,
+                observations: [
+                  {
+                    suffix: "44:55",
+                    mode: "SfuTg",
+                    bootloader: 7,
+                    gatt: "secure",
+                  },
+                ],
+              },
+            ]
+          : [],
+        selected: checks ? "AA" : "",
+        history: [
+          {
+            time: "2026-12-19 02:00:00",
+            catalog: checks === 0,
+            gateway: true,
+            devices: [
+              {
+                ...device,
+                state: "hardware",
+                install: false,
+                firmware: "1.9.0",
+                latest: { name: "Spot ONE SC", version: "1.9.0" },
+              },
+            ],
+          },
+        ],
+      },
       "api/0/jobs": { state: "idle" },
       "api/0/properties": { properties: [] },
     };
@@ -53,10 +115,10 @@ try {
   await page.goto(base);
   const tabs = page.locator("nav button");
   await page.getByText("timeouts").waitFor();
-  assert.equal(await tabs.count(), 10);
+  assert.equal(await tabs.count(), 11);
   for (const language of ["de", "pl", "fr", "en"]) {
     await page.locator("header select").last().selectOption(language);
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 11; i++) {
       await tabs.nth(i).click();
       await page.waitForSelector("fieldset:enabled");
       assert.equal(
@@ -68,6 +130,40 @@ try {
         assert.equal(await page.locator("fieldset button").count(), 0);
     }
   }
+  await page
+    .getByText("Hardware unconfirmed", { exact: false })
+    .first()
+    .waitFor();
+  await page.getByText("No local adapter").waitFor();
+  await page.getByRole("button", { name: "Check now" }).click();
+  await page
+    .getByText("Offline · cached data", { exact: true })
+    .first()
+    .waitFor();
+  assert.equal(checks, 1);
+  await page.getByText("Bluetooth cache", { exact: false }).click();
+  await page.getByText("GATT secure", { exact: false }).waitFor();
+  const upload = page.locator('input[accept=".sfu"]');
+  const start = page.getByRole("button", { name: "Run simulation" });
+  assert.ok(await start.isDisabled());
+  await upload.setInputFiles({
+    name: "short.sfu",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.alloc(64),
+  });
+  await start.click();
+  await page.getByRole("alert").waitFor();
+  assert.equal(simulations, 0);
+  await upload.setInputFiles({
+    name: "reference.sfu",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.alloc(251928),
+  });
+  await start.click();
+  await page.getByText("Simulation complete", { exact: false }).waitFor();
+  await page.getByText("CRC32 ed5d1ac6", { exact: false }).waitFor();
+  assert.equal(simulations, 1);
+  assert.equal(await page.getByRole("button", { name: /install/i }).count(), 0);
   await tabs.nth(4).click();
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await page.getByLabel("Name", { exact: true }).fill("Evening");
@@ -78,7 +174,7 @@ try {
   ]);
   assert.deepEqual(errors, []);
   console.log(
-    "Manager browser passed for 40 Ingress views and local profile save",
+    "Manager browser passed for 44 Ingress views and local profile save",
   );
 } finally {
   await browser.close();

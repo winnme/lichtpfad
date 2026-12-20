@@ -49,3 +49,19 @@ POST `/api/v2/model?action=read&model=ctl&address=256`, then poll GET on the sam
 | slot | Index, year, month mask, day, hour, minute, second, weekday mask, action, transition byte, scene | Include slot=0 through 15 on both calls. Writes require local Scheduler and Setup. Use 0 for Off, 1 for On, 2 for an unprotected scene or 15 to disable. Use scene 0 unless recalling a scene |
 
 Use SIG field encodings for recurring and randomized times. The clock accepts TAI seconds from 1 through 4294967235, zone 0–127 and delta 0–32767. Readback uses a separate TAI UTC Delta Get because ESP-IDF 6.1.1 decodes the combined status incorrectly. Clock verification allows one second of tolerance. A Set response starts verification. Only a separate read can yield confirmed. On mismatch or failure inspect the device again before retrying. Restore prior values with a fresh read and confirmation. For time use a current trusted clock. CTL cannot recover an earlier nonzero delta UV through this endpoint.
+
+## Lamp firmware validation in 2.10.0
+
+Open **Devices → Device details → Lamp firmware** and select a local SFU file. The browser checks the extension, size, ZIP prefix and expected entry names. **Check package** sends the file to the gateway. **Cancel** interrupts the request. The gateway never downloads a lamp package or stores it in the OTA partition.
+
+Authenticated GET `/api/v2/firmware` reports `validation_only`. POST `/api/v2/firmware?address=12` takes the raw file as `application/octet-stream` with a decimal primary address. Change the factory password first. Only the exact [Spot ONE SC 1.9.0 reference package](https://firmware.steinel.de/connect/XLEDspot_series/Single/app_6999_XLED_Spot_Single_1.9.0.sfu) is recognized. The HTTP task hashes chunks in order and releases the hash context when the request ends. A disconnect discards progress. Restart the check from byte zero.
+
+| Response | Meaning |
+|---|---|
+| 400 | Unknown digest, incomplete upload, unsupported size or invalid address |
+| 403 | Factory password still active |
+| 409 | No verified composition for company 1379 and product 6999 at this address |
+| 200 with `upgrade_unproven` | Installed version unknown, equal or newer |
+| 200 with `compatibility_unknown` | Higher version recognized, hardware and DFU still unverified |
+
+All successful replies contain `install: false`. There is no Bluetooth transfer, Mesh interruption or flash operation. The existing gateway update channel is independent.

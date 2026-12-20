@@ -38,7 +38,7 @@ Nutze dafür ein vertrauenswürdiges lokales Netz. HTTP und die ESPHome-API übe
 
 ## Entwicklungsstand
 
-Die Firmware **2.9.1** ist eine Entwicklungsversion. Die [Abnahme auf Hardware](docs/esp32-2.9.0.md) steht noch aus. Teste die Aufnahme neuer Geräte in einem separaten Netz. Weitere Details findest du in der [Mesh-API](docs/mesh-api-v2.md), der [Funktionsübersicht](docs/mesh-matrix.md) und im [Änderungsprotokoll](CHANGELOG.md).
+Die Firmware **2.10.0** ist eine Entwicklungsversion. Die [Abnahme auf Hardware](docs/esp32-2.9.0.md) steht noch aus. Teste die Aufnahme neuer Geräte in einem separaten Netz. Weitere Details findest du in der [Mesh-API](docs/mesh-api-v2.md), der [Funktionsübersicht](docs/mesh-matrix.md) und im [Änderungsprotokoll](CHANGELOG.md).
 
 ## Dank und Lizenz
 

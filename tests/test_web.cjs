@@ -202,6 +202,32 @@ const cards = test => [...test.document.querySelectorAll('#deviceList > .mainten
   const localBackup = test.document.getElementById('localBackup');
   assert.ok(setup.compareDocumentPosition(installPanel) & test.window.Node.DOCUMENT_POSITION_FOLLOWING);
   assert.ok(installPanel.compareDocumentPosition(localBackup) & test.window.Node.DOCUMENT_POSITION_FOLLOWING);
+  const packageInput=cards(test)[0].querySelector('input[accept=".sfu"]');
+  const panel=packageInput.closest('details');
+  const [checkPackage,abortPackage]=panel.querySelectorAll('button');
+  assert.equal(panel.querySelector('summary').textContent,'Lamp firmware');
+  const fixture={name:'spot.sfu',size:251928,slice:()=>new Blob(['PK\x03\x04manifest.json XLED_Spot.bin XLED_Spot.dat'])};
+  Object.defineProperty(packageInput,'files',{value:[fixture]});
+  test.window.TextDecoder=TextDecoder;
+  let uploads=0;
+  test.window.XMLHttpRequest=class {
+    upload={};
+    open(method,path){assert.equal(method,'POST');assert.equal(path,'/api/v2/firmware?address=2');}
+    setRequestHeader(k,v){assert.equal(v,'application/octet-stream')}
+    send(file){assert.equal(file,fixture);uploads++;if(uploads===1)return;
+      this.status=200;this.response={install:false,state:'upgrade_unproven'};this.onload()}
+    abort(){this.onabort()}
+  };
+  checkPackage.click();await wait(10);
+  assert.equal(abortPackage.disabled,false);
+  abortPackage.click();await wait(10);
+  assert.equal(checkPackage.disabled,false);
+  checkPackage.click();await wait(10);
+  assert.equal(panel.querySelector('p').textContent,'No confirmed upgrade');
+  fixture.size++;
+  checkPackage.click();await wait(10);
+  assert.equal(uploads,2);
+  assert.equal(panel.querySelector('p').textContent,'Package check incomplete');
   const manual = test.document.getElementById('firmware').closest('details');
   const manualSummaryStyle = test.window.getComputedStyle(manual.querySelector('summary'));
   const manualContentGap = test.window.getComputedStyle(manual.querySelector('.field')).marginTop;

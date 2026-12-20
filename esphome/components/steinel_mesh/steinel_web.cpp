@@ -1496,7 +1496,7 @@ static std::string_view route_path(AsyncWebServerRequest *request, char (&decode
 enum class Route : uint8_t {
   UNKNOWN,
   INDEX_PAGE,
-  API_MODEL, API_COMMISSION, API_CAPABILITIES, API_PROPERTIES, API_READ, API_LC_APPLY, API_JOBS,
+  LAMP_PACKAGE, API_MODEL, API_COMMISSION, API_CAPABILITIES, API_PROPERTIES, API_READ, API_LC_APPLY, API_JOBS,
   API_HEALTH,
   API_EVENTS,
   API_OPERATIONS,
@@ -1532,6 +1532,7 @@ static Route find_route(AsyncWebServerRequest *request) {
   static constexpr Endpoint endpoints[]{
       {"/steinel", Route::INDEX_PAGE, READ},
       {"/", Route::INDEX_PAGE, READ},
+      {"/api/v2/firmware", Route::LAMP_PACKAGE, BOTH},
       {"/api/v2/model", Route::API_MODEL, BOTH},
       {"/api/v2/commission", Route::API_COMMISSION, BOTH},
       {"/api/v2/capabilities", Route::API_CAPABILITIES, READ},
@@ -1580,6 +1581,60 @@ static Route find_route(AsyncWebServerRequest *request) {
 
 bool SteinelMesh::canHandle(AsyncWebServerRequest *request) const {
   return find_route(request) != Route::UNKNOWN;
+}
+
+// IDF delivers raw chunks serially on the HTTP task. Never stage lamp data in OTA flash.
+static constexpr size_t SPOT_SIZE = 251928;
+static constexpr uint8_t SPOT_HASH[] = {
+  0x85,0xac,0x24,0xfb,0x2e,0x2c,0xde,0x0f,0xde,0xc3,0xb3,0x22,0x0e,0x2d,0xda,0xe3,
+  0xcb,0xa1,0xff,0xb9,0xb4,0x9c,0x38,0x43,0x05,0x69,0x1c,0xab,0x96,0x6a,0x90,0x93
+};
+static psa_hash_operation_t lamp_hash = PSA_HASH_OPERATION_INIT;
+static AsyncWebServerRequest *lamp_request;
+static size_t lamp_bytes;
+
+void SteinelMesh::lamp_chunk_(AsyncWebServerRequest *request, uint8_t *data, size_t len,
+                             size_t index, size_t total) {
+  if (index == 0) {
+    if (total != SPOT_SIZE || find_route(request) != Route::LAMP_PACKAGE ||
+        using_factory_admin_password_ || !request->authenticate(web_username_.c_str(), web_password_.c_str()))
+      return;
+    if (psa_hash_setup(&lamp_hash, PSA_ALG_SHA_256) != PSA_SUCCESS) return;
+    lamp_request = request;
+    lamp_bytes = 0;
+    request->onDisconnect([] {
+      psa_hash_abort(&lamp_hash);
+      lamp_request = nullptr;
+    });
+  }
+  if (lamp_request == request && index == lamp_bytes &&
+      psa_hash_update(&lamp_hash, data, len) == PSA_SUCCESS)
+    lamp_bytes += len;
+}
+
+void SteinelMesh::lamp_package_(AsyncWebServerRequest *request) {
+  if (request->method() == HTTP_GET)
+    return send_json_(request, 200, R"({"install":false,"state":"validation_only"})");
+  uint32_t address;
+  if (lamp_request != request || lamp_bytes != SPOT_SIZE ||
+      psa_hash_verify(&lamp_hash, SPOT_HASH, sizeof(SPOT_HASH)) != PSA_SUCCESS ||
+      !parse_u32_(request->arg("address").c_str(), 1, 0x7fff, address))
+    return send_json_(request, 400, R"({"error":"unsupported_package"})");
+  bool match = false, newer = false;
+  {
+    std::lock_guard<std::mutex> lock(node_mutex_);
+    for (size_t i = 0; catalog_valid_ && i < catalog_.count; ++i) {
+      if (catalog_.nodes[i].address != address) continue;
+      const auto &s = node_states_[i];
+      match = s.composition_matches && s.company == 1379 && s.product == 6999;
+      newer = protocol::newer_stable_firmware("1.9.0", 5, s.firmware, strnlen(s.firmware, sizeof(s.firmware)));
+      break;
+    }
+  }
+  if (!match) return send_json_(request, 409, R"({"error":"identity_unverified"})");
+  send_json_(request, 200, newer ?
+    R"({"version":"1.9.0","install":false,"state":"compatibility_unknown"})" :
+    R"({"version":"1.9.0","install":false,"state":"upgrade_unproven"})");
 }
 
 // Keep JSON temporaries off the common dispatcher stack. The HTTP task also
@@ -1635,11 +1690,12 @@ void SteinelMesh::handleRequest(AsyncWebServerRequest *request) {
   if (!this->authenticate_(request)) return;
   const auto route = find_route(request);
   if (using_factory_admin_password_ && request->method() == HTTP_POST &&
-      (route == Route::API_COMMISSION || route == Route::API_LC_APPLY ||
+      (route == Route::LAMP_PACKAGE || route == Route::API_COMMISSION || route == Route::API_LC_APPLY ||
        (route == Route::API_MODEL && std::string_view(request->arg("action").c_str()) == "apply")))
     return send_json_(request, 403, R"({"error":"change_factory_password"})");
   switch (route) {
     case Route::INDEX_PAGE: return this->handle_index_(request);
+    case Route::LAMP_PACKAGE: return lamp_package_(request);
     case Route::API_MODEL: return model_api_(request);
     case Route::API_COMMISSION: return commission_api_(request);
     case Route::API_CAPABILITIES:
@@ -2174,6 +2230,7 @@ void SteinelMesh::handle_node_control_(AsyncWebServerRequest *request) {
 
 void SteinelMesh::handleBody(AsyncWebServerRequest *request, uint8_t *data, size_t len,
                               size_t index, size_t total) {
+  if (find_route(request) == Route::LAMP_PACKAGE) return lamp_chunk_(request, data, len, index, total);
   char decoded[32];
   if (route_path(request, decoded) != "/steinel/import") return;
   std::lock_guard<std::mutex> lock(this->state_mutex_);

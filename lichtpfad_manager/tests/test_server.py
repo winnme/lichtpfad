@@ -67,7 +67,7 @@ async def test_restore_invalid_rolls_back(setup):
         assert (await c.get(path)).json() == values
         assert (await c.get("/api/1/configuration")).json()["profiles"] == []
     with server.database() as db:
-        assert db.execute("pragma user_version").fetchone() == (2,)
+        assert db.execute("pragma user_version").fetchone() == (3,)
 
 
 @pytest.mark.anyio
@@ -215,3 +215,132 @@ def test_lc_profile_readback_requires_same_job(monkeypatch):
         server.lc_job({}, 101, 46)
     with pytest.raises(server.HTTPException):
         server.lc_maximum(50)
+
+
+def spot():
+    return {
+        "uuid": "a" * 32,
+        "name": "Left",
+        "company": 1379,
+        "product": 6999,
+        "address": 1,
+        "elements": 1,
+        "sensors": [],
+        "verified": True,
+        "hardware": "",
+        "firmware": "1.9.0",
+    }
+
+
+def image(version="1.9.0"):
+    return {
+        "company": 1379,
+        "product": 6999,
+        "hardware": "1",
+        "version": version,
+        "target": 0,
+        "dfu": True,
+        "bootloader": 7,
+        "name": "Spot ONE SC",
+    }
+
+
+def test_compare_identity_hardware_bootloader_and_versions():
+    d = spot()
+    rows = [image(), image("1.7.0")]
+    assert server.compare(d, rows)["state"] == "hardware"
+    d["hardware"] = "0"
+    assert server.compare(d, rows)["state"] == "hardware"
+    d["hardware"] = "1"
+    assert server.compare(d, rows)["state"] == "current"
+    assert server.compare(d, [image("1.8.0")])["state"] == "current"
+    assert server.compare(d | {"verified": False}, rows)["state"] == "identity"
+    assert server.compare(d | {"company": 1}, rows)["state"] == "unknown"
+    assert server.compare(d | {"firmware": "bad"}, rows)["state"] == "version"
+    rows.extend([image("1.10.0"), image("2.0.0") | {"target": 4}])
+    result = server.compare(d, rows)
+    assert result["latest"]["version"] == "1.10.0"
+    assert result["state"] == "bootloader"
+    assert not server.compare(d | {"bootloader": 7}, rows)["install"]
+
+
+@pytest.mark.anyio
+async def test_manual_check_offline_cache_adapter_and_isolation(setup, monkeypatch):
+    async def adapters():
+        return [{"address": "AA", "name": "BT Rpi HWR", "powered": True}]
+
+    def offline(*args):
+        raise server.HTTPException(502)
+
+    def failed():
+        raise httpx.ConnectError("offline")
+
+    monkeypatch.setattr(server, "local_adapters", adapters)
+    monkeypatch.setattr(server, "download_catalog", lambda: [image()])
+    monkeypatch.setattr(server, "fetch", lambda *args: {"nodes": [spot()]})
+    path = "/api/0/firmware"
+    async with client() as c:
+        assert (await c.post(path)).status_code == 403
+        c.headers["x-steinel"] = "1"
+        assert (await c.post(path)).status_code == 200
+        cached = (await c.get(path)).json()
+        assert cached["selected"] == "AA"
+        assert (await c.post(path + "/adapter?address=remote")).status_code == 409
+        assert (await c.post(path + "/adapter?address=AA")).status_code == 200
+        assert not (await c.get("/api/1/firmware")).json()["history"]
+        monkeypatch.setattr(server, "download_catalog", failed)
+        monkeypatch.setattr(server, "fetch", offline)
+        assert (await c.post(path)).status_code == 200
+        data = (await c.get(path)).json()
+        assert data["updated"] == cached["updated"]
+        before, after = reversed(data["history"])
+        assert before["gateway"] and before["catalog"]
+        assert not after["gateway"] and not after["catalog"]
+        assert before["devices"] == after["devices"]
+        assert after["devices"][0]["state"] == "hardware"
+        assert (await c.post(path + "/install")).status_code in (404, 405)
+
+
+def test_daily_check_catchup_and_restart(setup, monkeypatch):
+    assert server.daily_slot(server.datetime(2026, 1, 1, 2, 59)) == "2025-12-31"
+    assert server.daily_slot(server.datetime(2026, 1, 1, 3)) == "2026-01-01"
+    calls = []
+    monkeypatch.setattr(
+        server, "download_catalog", lambda: calls.append(1) or [image()]
+    )
+    monkeypatch.setattr(server, "fetch", lambda *args: {"nodes": [spot()]})
+    for _ in range(2):
+        stop = server.threading.Event()
+        monkeypatch.setattr(stop, "wait", lambda _, event=stop: event.set())
+        server.schedule(stop)
+    assert calls == [1]
+
+
+def test_persistent_notification_dedup_and_dismiss(setup, monkeypatch):
+    calls = []
+
+    def post(self, url, **kwargs):
+        calls.append((url, kwargs["json"]))
+        return httpx.Response(200, request=httpx.Request("POST", url))
+
+    monkeypatch.setenv("SUPERVISOR_TOKEN", "test")
+    monkeypatch.setattr(httpx.Client, "post", post)
+    d = server.compare(spot(), [image("1.10.0")])
+    server.notification("A", d)
+    assert not calls
+    monkeypatch.setattr(
+        server, "CONFIRMED_UPGRADES", {(1379, 6999, "1", 7, "1.9.0", "1.10.0")}
+    )
+    verified = spot() | {"hardware": "1", "bootloader": 7}
+    for minimum in ({"0": "1.9.1"}, {"4": "1.0.0"}, {"0": "bad"}):
+        assert (
+            server.compare(verified, [image("1.10.0") | {"minimum": minimum}])["state"]
+            == "minimum"
+        )
+    candidate = server.compare(verified, [image("1.10.0")])
+    assert candidate["state"] == "compatible" and not candidate["install"]
+    for _ in range(2):
+        server.notification("A", candidate)
+    server.notification("A", d)
+    assert [url.split("/")[-1] for url, _ in calls] == ["create", "dismiss"]
+    assert calls[0][1]["notification_id"] == calls[1][1]["notification_id"]

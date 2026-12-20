@@ -1,6 +1,13 @@
 (() => {
   const languages = ['en', 'pl', 'de', 'fr'];
   const entries = {
+    "Lamp firmware":["Firmware lampy","Leuchten-Firmware","Micrologiciel du luminaire"],
+    "Check package":["Sprawdź pakiet","Paket prüfen","Vérifier le paquet"],
+    "Checking package":["Sprawdzanie pakietu","Paket wird geprüft","Vérification en cours"],
+    "Spot ONE SC 1.9.0 · DFU locked":["Spot ONE SC 1.9.0 · DFU zablokowane","Spot ONE SC 1.9.0 · DFU gesperrt","Spot ONE SC 1.9.0 · DFU verrouillé"],
+    "No confirmed upgrade":["Brak potwierdzonej aktualizacji","Keine neuere Version bestätigt","Aucune mise à jour confirmée"],
+    "Hardware and DFU unverified":["Sprzęt i DFU niezweryfikowane","Hardware und DFU ungeprüft","Matériel et DFU non vérifiés"],
+    "Package check incomplete":["Nie ukończono weryfikacji","Paketprüfung unvollständig","Vérification incomplète"],
     'on': ['włączone','ein','allumé'],
     'off': ['wyłączone','aus','éteint'],
     "Workspace": ["Sterowanie", "Steuerung", "Commandes"],

@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented in this file.
 
+## 2.10.0 - Unreleased
+
+- Add read-only lamp package checks and scheduled firmware discovery in Manager 1.4.0. Add an [offline DFU rehearsal](docs/dfu-lab.md) and BlueZ diagnostics for Spot ONE SC. Lamp installation remains locked.
+
 ## 2.9.1 - Unreleased
 
 - Show device, step and timeout counts during group scans. Keep navigation available while reading.

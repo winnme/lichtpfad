@@ -98,8 +98,120 @@ function apply(field: string | number, value: number, addresses: number[]) {
     history.value = await request(api("history"));
   });
 }
+const firmwareLabels: Record<string, string[]> = {
+  en: "Check now|Last check|Updates|Needs review|Hardware unconfirmed|Identity unverified|No matching package|Installed version unknown|Up to date|Bootloader unverified|DFU unverified|Offline · cached data|Installation locked|Automatic selection|No local adapter|Security update|Mandatory|Reset required|Catalog|Minimum versions|Adapter unavailable".split(
+    "|",
+  ),
+  de: "Jetzt prüfen|Letzte Prüfung|Updates|Zu prüfen|Hardwarezuordnung ausstehend|Identität ungeprüft|Kein passendes Paket|Installierte Version unbekannt|Aktuell|Bootloader ungeprüft|DFU ungeprüft|Offline · gespeicherte Daten|Installation gesperrt|Automatische Auswahl|Kein lokaler Adapter|Sicherheitsupdate|Verpflichtend|Reset erforderlich|Katalog|Mindestversionen|Adapter nicht verfügbar".split(
+    "|",
+  ),
+  pl: "Sprawdź teraz|Ostatnia kontrola|Aktualizacje|Do sprawdzenia|Sprzęt niepotwierdzony|Tożsamość niepotwierdzona|Brak pakietu|Nieznana wersja|Aktualne|Niezweryfikowany bootloader|Niezweryfikowane DFU|Offline · zapisane dane|Instalacja zablokowana|Wybór automatyczny|Brak lokalnego adaptera|Aktualizacja zabezpieczeń|Obowiązkowa|Wymagany reset|Katalog|Wersje minimalne|Adapter niedostępny".split(
+    "|",
+  ),
+  fr: "Vérifier maintenant|Dernière vérification|Mises à jour|À vérifier|Matériel non confirmé|Identité non vérifiée|Aucun paquet compatible|Version inconnue|À jour|Chargeur non vérifié|DFU non vérifié|Hors ligne · données en cache|Installation verrouillée|Sélection automatique|Aucun adaptateur local|Mise à jour de sécurité|Obligatoire|Réinitialisation requise|Catalogue|Versions minimales|Adaptateur indisponible".split(
+    "|",
+  ),
+};
+const fw = computed(() => firmwareLabels[lang.value]);
+const tabs = computed(() => [...t.value.slice(0, 10), "Firmware"]);
+const last = computed(() => data.value?.history?.[0]);
+const lamps = computed<any[]>(() => last.value?.devices ?? []);
+const reasons: Record<string, number> = {
+  hardware: 4,
+  identity: 5,
+  unknown: 6,
+  version: 7,
+  current: 8,
+  bootloader: 9,
+  dfu: 10,
+  minimum: 19,
+  compatible: 2,
+};
+function localTime(value: string) {
+  return value
+    ? new Date(value.replace(" ", "T") + "Z").toLocaleString(lang.value)
+    : "—";
+}
+const labWords: Record<string, string[]> = {
+  de: "DFU-Probelauf|Lokale SFU-Datei wählen|Nur Simulation im Manager. Es werden keine Daten an Leuchten gesendet.|Probelauf starten|Probelauf abgeschlossen|Objekte|Pakete|Bluetooth-Cache · keine bestätigte Gerätezuordnung|Keine passenden Einträge im Cache|Paket nicht unterstützt oder Prüfung fehlgeschlagen|Referenzpaket herunterladen".split(
+    "|",
+  ),
+  en: "DFU rehearsal|Choose a local SFU file|Manager simulation only. No data is sent to lamps.|Run simulation|Simulation complete|Objects|Packets|Bluetooth cache · device association unverified|No matching cached entries|Unsupported package or check failed|Download reference package".split(
+    "|",
+  ),
+  fr: "Simulation DFU|Choisir un fichier SFU local|Simulation dans le Manager uniquement. Aucune donnée envoyée aux luminaires.|Simuler|Simulation terminée|Objets|Paquets|Cache Bluetooth · association non vérifiée|Aucune entrée correspondante|Paquet non pris en charge ou échec de vérification|Télécharger le paquet de référence".split(
+    "|",
+  ),
+  pl: "Symulacja DFU|Wybierz lokalny plik SFU|Tylko symulacja w Managerze. Dane nie są wysyłane do lamp.|Uruchom symulację|Symulacja zakończona|Obiekty|Pakiety|Pamięć Bluetooth · powiązanie niepotwierdzone|Brak pasujących wpisów|Nieobsługiwany pakiet lub błąd weryfikacji|Pobierz pakiet referencyjny".split(
+    "|",
+  ),
+};
+const lab = computed(() => labWords[lang.value]);
+const labFile = ref<File>();
+const labResult = ref<{
+  image_bytes: number;
+  init_bytes: number;
+  objects: number;
+  packets: number;
+  crc32: string;
+  sha256: string;
+}>();
+const labError = ref(false);
+const observations = computed(
+  () =>
+    data.value?.adapters?.find((a: any) => a.address === data.value.selected)
+      ?.observations ?? [],
+);
+function choosePackage(event: Event) {
+  labFile.value = (event.target as HTMLInputElement).files?.[0];
+  labResult.value = undefined;
+  labError.value = false;
+}
+function rehearse() {
+  run(async () => {
+    labError.value = false;
+    labResult.value = undefined;
+    const file = labFile.value;
+    if (
+      !file ||
+      file.size !== 251928 ||
+      !file.name.toLowerCase().endsWith(".sfu")
+    ) {
+      labError.value = true;
+      return;
+    }
+    const response = await fetch(api("firmware/rehearse"), {
+      method: "POST",
+      headers: { "X-Steinel": "1", "Content-Type": "application/octet-stream" },
+      body: file,
+      signal: AbortSignal.timeout(35000),
+    });
+    if (!response.ok) {
+      labError.value = true;
+      return;
+    }
+    const report = await response.json();
+    if (report.simulation !== true || report.install !== false) throw Error();
+    labResult.value = report;
+  });
+}
+function checkFirmware(path = "firmware") {
+  run(async () => {
+    await request(api(path), {});
+    data.value = await request(api("firmware"));
+  });
+}
+function selectAdapter(event: Event) {
+  checkFirmware(
+    "firmware/adapter?address=" +
+      encodeURIComponent((event.target as HTMLSelectElement).value),
+  );
+}
 function load(page: number) {
   run(async () => {
+    labFile.value = undefined;
+    labResult.value = undefined;
+    labError.value = false;
     section.value = page;
     data.value = null;
     targets.value = [];
@@ -111,6 +223,10 @@ function load(page: number) {
     if (page === 4) {
       history.value = await request(api("history"));
       data.value = await request(api("devices"));
+      return;
+    }
+    if (page === 10) {
+      data.value = await request(api("firmware"));
       return;
     }
     if (page === 8) {
@@ -218,7 +334,7 @@ onMounted(() => load(0));
   <div class="layout">
     <nav>
       <button
-        v-for="(name, i) in t.slice(0, 10)"
+        v-for="(name, i) in tabs"
         :class="{ active: i === section }"
         @click="load(i)"
         :disabled="busy"
@@ -228,7 +344,7 @@ onMounted(() => load(0));
     </nav>
     <main>
       <div class="line">
-        <h1>{{ t[section] }}</h1>
+        <h1>{{ tabs[section] }}</h1>
         <button @click="load(section)" :disabled="busy">
           {{ busy ? "…" : t[10] }}
         </button>
@@ -382,7 +498,124 @@ onMounted(() => load(0));
         <button v-if="section === 8" @click="catalog">
           connectapp.steinel.de · {{ t[10] }}
         </button>
-        <template v-if="section === 9">
+        <template v-if="section === 10 && data">
+          <div class="line">
+            <strong
+              >{{ lamps.length }} {{ t[2] }} ·
+              {{ lamps.filter((d) => d.state === "compatible").length }}
+              {{ fw[2] }} ·
+              {{
+                lamps.filter(
+                  (d) => d.state !== "compatible" && d.state !== "current",
+                ).length
+              }}
+              {{ fw[3] }}</strong
+            >
+            <button @click="checkFirmware()">{{ fw[0] }}</button>
+          </div>
+          <p>
+            {{ fw[1] }} · {{ localTime(last?.time) }}<br />{{ fw[18] }} ·
+            {{ localTime(data.updated) }}
+          </p>
+          <p v-if="last && (!last.catalog || !last.gateway)">{{ fw[11] }}</p>
+          <article v-for="d in lamps" :key="d.address">
+            <div class="line">
+              <strong>{{ d.name || d.address }}</strong>{{
+                d.firmware || "—"
+              }}
+              → {{ d.latest?.version || "—" }}
+            </div>
+            <p>{{ fw[reasons[d.state]] }} · {{ fw[12] }}</p>
+            <details>
+              <summary>
+                {{ d.latest?.name || d.product }} · {{ d.company }} /
+                {{ d.product }}
+              </summary>
+              <p>
+                HW {{ d.hardware ?? "—" }} / {{ d.latest?.hardware ?? "—" }} ·
+                BL {{ d.bootloader ?? "—" }} / {{ d.latest?.bootloader ?? "—" }}
+              </p>
+              <template v-if="d.latest">
+                <p v-if="d.latest.security">{{ fw[15] }}</p>
+                <p v-if="d.latest.mandatory">{{ fw[16] }}</p>
+                <p v-if="d.latest.reset">{{ fw[17] }}</p>
+                <p v-if="d.latest.minimum">
+                  {{ fw[19] }} · {{ d.latest.minimum }}
+                </p>
+                <pre v-if="d.latest.notes">{{ d.latest.notes }}</pre>
+              </template>
+            </details>
+          </article>
+          <article>
+            <label
+              >Bluetooth
+              <select :value="data.selected" @change="selectAdapter">
+                <option value="">{{ fw[13] }}</option>
+                <option v-for="a in data.adapters" :value="a.address">
+                  {{ a.name }} · {{ a.address }} {{ a.powered ? "" : "○" }}
+                </option>
+              </select>
+            </label>
+            <p v-if="!data.adapters.length">{{ fw[14] }}</p>
+            <p
+              v-else-if="
+                data.selected &&
+                !data.adapters.some(
+                  (a: any) => a.address === data.selected && a.powered,
+                )
+              "
+            >
+              {{ fw[20] }}
+            </p>
+            <details v-if="data.selected">
+              <summary>{{ lab[7] }}</summary>
+              <p v-if="!observations.length">{{ lab[8] }}</p>
+              <p v-for="o in observations">
+                …{{ o.suffix }} · {{ o.mode }} · {{ o.firmware || "—" }} · HW
+                {{ o.hardware ?? "—" }} · BL {{ o.bootloader ?? "—" }} · ID
+                {{ o.hash_id ?? "—" }} · GATT {{ o.gatt }}
+              </p>
+            </details>
+          </article>
+          <article>
+            <strong>{{ lab[0] }} · Spot ONE SC 1.9.0</strong>
+            <p>{{ lab[2] }}</p>
+            <p>
+              <a
+                href="https://firmware.steinel.de/connect/XLEDspot_series/Single/app_6999_XLED_Spot_Single_1.9.0.sfu"
+                target="_blank"
+                rel="noreferrer"
+                >{{ lab[10] }}</a
+              >
+            </p>
+            <label
+              >{{ lab[1] }}
+              <input type="file" accept=".sfu" @change="choosePackage"
+            /></label>
+            <button :disabled="!labFile" @click="rehearse">{{ lab[3] }}</button>
+            <p v-if="labError" role="alert">{{ lab[9] }}</p>
+            <div v-if="labResult">
+              <p>{{ lab[4] }} · {{ fw[12] }}</p>
+              <p>
+                BIN {{ labResult.image_bytes }} B · DAT
+                {{ labResult.init_bytes }} B · {{ labResult.objects }}
+                {{ lab[5] }} · {{ labResult.packets }} {{ lab[6] }}
+              </p>
+              <pre>CRC32 {{labResult.crc32}}<br>SHA-256 {{labResult.sha256}}</pre>
+            </div>
+          </article>
+          <details>
+            <summary>{{ t[31] }}</summary>
+            <article v-for="h in data.history">
+              {{ localTime(h.time) }} {{ h.catalog && h.gateway ? "" : fw[11] }}
+              <p v-for="d in h.devices">
+                {{ d.name || d.address }} · {{ d.firmware }} →
+                {{ d.latest?.version || "—" }} · {{ fw[reasons[d.state]] }}
+              </p>
+            </article>
+          </details>
+        </template>
+        <template v-else-if="section === 9">
           <a
             download="lichtpfad-profiles.json"
             :href="

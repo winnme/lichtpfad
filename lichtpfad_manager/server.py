@@ -1,12 +1,18 @@
 """Ingress-only gateway inventory. Credentials are read from Supervisor options."""
 
+import asyncio
+import hashlib
 import ipaddress
 import json
+import logging
+import os
+import re
 import secrets
 import sqlite3
 import threading
 import time
-from contextlib import contextmanager
+from contextlib import asynccontextmanager, contextmanager
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Literal
 
@@ -15,8 +21,25 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+import dfu
+from bluez_probe import local_adapters
+
 DATA = Path("/data")
-app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@asynccontextmanager
+async def lifespan(app):
+    stop = threading.Event()
+    worker = threading.Thread(target=schedule, args=(stop,), daemon=True)
+    worker.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        await asyncio.to_thread(worker.join, 5)
+
+
+app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
 
 @app.middleware("http")
@@ -57,7 +80,17 @@ def database():
                     "CREATE TABLE IF NOT EXISTS products(company INTEGER,product INTEGER,hardware TEXT,name TEXT,version TEXT,updated TEXT DEFAULT CURRENT_TIMESTAMP)"
                 )
                 db.execute("PRAGMA user_version=2")
-            if db.execute("pragma user_version").fetchone()[0] != 2:
+            if db.execute("pragma user_version").fetchone()[0] == 2:
+                db.executescript("""
+                BEGIN IMMEDIATE;
+                CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT);
+                CREATE TABLE IF NOT EXISTS releases(data TEXT PRIMARY KEY,active INTEGER,first_seen TEXT DEFAULT CURRENT_TIMESTAMP);
+                CREATE TABLE IF NOT EXISTS notices(id TEXT PRIMARY KEY,version TEXT);
+                CREATE TABLE IF NOT EXISTS checks(id INTEGER PRIMARY KEY,net TEXT,created TEXT DEFAULT CURRENT_TIMESTAMP,catalog_ok INTEGER,gateway_ok INTEGER,result TEXT);
+                PRAGMA user_version=3;
+                COMMIT;
+                """)
+            if db.execute("pragma user_version").fetchone()[0] != 3:
                 raise HTTPException(503)
             yield db
     finally:
@@ -476,57 +509,388 @@ def history(index: int):
         ]
 
 
-def catalog_rows(payload):
+def version_key(value):
+    if not isinstance(value, str) or not re.fullmatch(
+        r"[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}", value
+    ):
+        return None
+    return tuple(map(int, value.split(".")))
+
+
+def releases(payload):
     if payload.get("full") is not True:
         raise ValueError("Incomplete catalog")
     products = {p["id"]: p for p in payload["products"]["changed"] if p.get("btMesh")}
-    versions = {
-        f["id"]: [int(f[k]) for k in ("majorVersion", "minorVersion", "patchVersion")]
-        for f in payload["firmwares"]["changed"]
-    }
+    images = {f["id"]: f for f in payload["firmwares"]["changed"]}
     rows = []
     for link in payload["productFirmwares"]["changed"]:
-        product = products.get(link["productId"])
-        version = versions.get(link["firmwareId"])
-        if product and version:
-            rows.append(
-                (
-                    int(product["companyIdentifier"]),
-                    int(product["productIdentifier"]),
-                    str(product["hwVersion"]),
-                    str(product["name"]),
-                    ".".join(map(str, version)),
-                )
-            )
+        p = products.get(link["productId"])
+        if not p:
+            continue
+        f = images[link["firmwareId"]]
+        version = ".".join(
+            str(f[k]) for k in ("majorVersion", "minorVersion", "patchVersion")
+        )
+        if not version_key(version):
+            raise ValueError("Invalid version")
+        rows.append(
+            {
+                "company": int(p["companyIdentifier"]),
+                "product": int(p["productIdentifier"]),
+                "hardware": str(p["hwVersion"]),
+                "name": str(p["name"]),
+                "version": version,
+                "bootloader": f.get("bootloaderVersion"),
+                "minimum": f.get("minVersions"),
+                "target": f.get("targetId"),
+                "dfu": f.get("useDfu") is True,
+                "security": f.get("securityUpdate"),
+                "mandatory": f.get("forceUpdate"),
+                "reset": f.get("causesReset"),
+                "notes": str(f.get("changelog") or "")[:2048],
+            }
+        )
     if not rows:
         raise ValueError("Empty catalog")
     return rows
 
 
-@app.post("/api/{index}/catalog")
-def refresh_catalog(index: int):
-    gateway(index)
+def catalog_rows(payload):
+    return [
+        tuple(r[k] for k in ("company", "product", "hardware", "name", "version"))
+        for r in releases(payload)
+    ]
+
+
+def download_catalog():
+    with httpx.Client(timeout=20, trust_env=False) as client:
+        response = client.get(
+            "https://connectapp.steinel.de/api/changes",
+            params={
+                "force_full_personal_sync": "false",
+                "force_full_translation_sync": "false",
+            },
+            headers={"Accept-Language": "de"},
+        )
+        response.raise_for_status()
+        return releases(response.json())
+
+
+def update_cache():
     try:
-        # Fixed origin only. Never send gateway options or device data.
-        with httpx.Client(timeout=20, trust_env=False) as client:
-            response = client.get(
-                "https://connectapp.steinel.de/api/changes",
-                params={
-                    "force_full_personal_sync": "false",
-                    "force_full_translation_sync": "false",
-                },
-                headers={"Accept-Language": "de"},
-            )
-            response.raise_for_status()
-            rows = catalog_rows(response.json())
-    except (httpx.HTTPError, TypeError, KeyError, ValueError, AttributeError):
-        raise HTTPException(502, "Catalog unavailable") from None
+        rows = download_catalog()
+    except (
+        httpx.HTTPError,
+        TypeError,
+        KeyError,
+        ValueError,
+        AttributeError,
+        OverflowError,
+    ):
+        return False
+    if any(
+        not (0 <= r["company"] <= 65535 and 0 <= r["product"] <= 65535)
+        or any(
+            type(r[k]) is not bool and r[k] is not None
+            for k in ("security", "mandatory", "reset")
+            if k in r
+        )
+        or type(r["bootloader"]) not in (int, type(None))
+        for r in rows
+    ):
+        return False
     with database() as db:
         db.execute("DELETE FROM products")
         db.executemany(
-            "INSERT INTO products(company,product,hardware,name,version) VALUES(?,?,?,?,?)",
+            "INSERT INTO products(company,product,hardware,name,version) VALUES(:company,:product,:hardware,:name,:version)",
             rows,
         )
+        db.execute("UPDATE releases SET active=0")
+        db.executemany(
+            "INSERT INTO releases(data,active) VALUES(?,1) ON CONFLICT(data) DO UPDATE SET active=1",
+            [(json.dumps(r),) for r in rows],
+        )
+    return True
+
+
+# Only hardware-tested transitions can produce an update notification.
+# company, product, hardware, bootloader, installed version, target version
+CONFIRMED_UPGRADES: frozenset[tuple[int, int, str, int, str, str]] = frozenset()
+
+
+def requirements_met(minimum, installed):
+    if minimum is None or minimum == {}:
+        return True
+    if not isinstance(minimum, dict) or set(minimum) != {"0"}:
+        return False
+    required = version_key(minimum["0"])
+    return required is not None and installed >= required
+
+
+def compare(device, rows):
+    result = {
+        k: device.get(k)
+        for k in (
+            "name",
+            "address",
+            "uuid",
+            "company",
+            "product",
+            "hardware",
+            "firmware",
+            "bootloader",
+        )
+    }
+    candidates = [
+        r
+        for r in rows
+        if (r["company"], r["product"]) == (result["company"], result["product"])
+        and r["target"] == 0
+        and r["dfu"]
+    ]
+    hw = result["hardware"]
+    exact = [
+        r
+        for r in candidates
+        if hw not in ("", None, 0, "0") and r["hardware"] == str(hw)
+    ]
+    latest = max(
+        exact or candidates, key=lambda r: version_key(r["version"]), default=None
+    )
+    installed = version_key(result["firmware"])
+    # The catalog BL field has no confirmed compatibility semantics yet.
+    if not device.get("verified") or not result["uuid"]:
+        state = "identity"
+    elif not candidates:
+        state = "unknown"
+    elif not exact:
+        state = "hardware"
+    elif not installed:
+        state = "version"
+    elif installed >= version_key(latest["version"]):
+        state = "current"
+    elif not requirements_met(latest.get("minimum"), installed):
+        state = "minimum"
+    elif latest["bootloader"] is None or str(result["bootloader"]) != str(
+        latest["bootloader"]
+    ):
+        state = "bootloader"
+    elif (
+        latest["company"],
+        latest["product"],
+        latest["hardware"],
+        latest["bootloader"],
+        result["firmware"],
+        latest["version"],
+    ) in CONFIRMED_UPGRADES:
+        state = "compatible"
+    else:
+        state = "dfu"
+    return result | {"state": state, "latest": latest, "install": False}
+
+
+def notification(net, device):
+    if not isinstance(device["uuid"], str) or not device["uuid"]:
+        return
+    key = (
+        "lichtpfad_" + hashlib.sha256((net + device["uuid"]).encode()).hexdigest()[:24]
+    )
+    target = device["latest"]["version"] if device["state"] == "compatible" else ""
+    with database() as db:
+        previous = db.execute(
+            "SELECT version FROM notices WHERE id=?", (key,)
+        ).fetchone()
+    if (previous[0] if previous else "") == target:
+        return
+    token = os.environ.get("SUPERVISOR_TOKEN")
+    if not token:
+        return
+    body = {"notification_id": key}
+    if target:
+        body.update(
+            title="Lichtpfad",
+            message=f"{device['address']} · {device['firmware']} → {target}",
+        )
+    service = "create" if target else "dismiss"
+    try:
+        with httpx.Client(timeout=5, trust_env=False) as client:
+            client.post(
+                "http://supervisor/core/api/services/persistent_notification/"
+                + service,
+                headers={"Authorization": "Bearer " + token},
+                json=body,
+            ).raise_for_status()
+    except httpx.HTTPError:
+        return
+    with database() as db:
+        db.execute("INSERT OR REPLACE INTO notices VALUES(?,?)", (key, target))
+
+
+check_lock = threading.Lock()
+
+
+def check_firmware(indices, slot=None):
+    if not check_lock.acquire(blocking=False):
+        raise HTTPException(409)
+    try:
+        online = update_cache()
+        with database() as db:
+            rows = [
+                json.loads(r[0])
+                for r in db.execute("SELECT data FROM releases WHERE active=1")
+            ]
+        for index in indices:
+            try:
+                _, net = gateway(index)
+            except HTTPException:
+                logging.getLogger(__name__).warning(
+                    "Skipping invalid gateway %d", index
+                )
+                continue
+            try:
+                devices = inventory(index)
+                live = True
+            except (HTTPException, KeyError, TypeError):
+                live = False
+                with database() as db:
+                    devices = [
+                        json.loads(r[0])
+                        for r in db.execute(
+                            "SELECT actual FROM devices WHERE net=?", (net,)
+                        )
+                    ]
+            results = [compare(d, rows) for d in devices]
+            with database() as db:
+                db.execute(
+                    "INSERT INTO checks(net,catalog_ok,gateway_ok,result) VALUES(?,?,?,?)",
+                    (net, online, live, json.dumps(results)),
+                )
+                db.execute(
+                    "DELETE FROM checks WHERE net=? AND id NOT IN (SELECT id FROM checks WHERE net=? ORDER BY id DESC LIMIT 90)",
+                    (net, net),
+                )
+            if live and online:
+                for d in results:
+                    notification(net, d)
+        if slot and online:
+            with database() as db:
+                db.execute("INSERT OR REPLACE INTO settings VALUES('slot',?)", (slot,))
+    finally:
+        check_lock.release()
+
+
+def daily_slot(now):
+    return (now.date() - timedelta(days=int(now.hour < 3))).isoformat()
+
+
+def schedule(stop):
+    attempted = None
+    retry = 0
+    while not stop.is_set():
+        try:
+            slot = daily_slot(datetime.now())
+            with database() as db:
+                last = db.execute(
+                    "SELECT value FROM settings WHERE key='slot'"
+                ).fetchone()
+            count = len(gateways())
+            if (
+                count
+                and last != (slot,)
+                and (slot != attempted or time.monotonic() >= retry)
+            ):
+                check_firmware(range(count), slot)
+                attempted = slot
+                retry = time.monotonic() + 900
+        except (OSError, ValueError, HTTPException, sqlite3.Error):
+            logging.getLogger(__name__).warning("Firmware check unavailable")
+        stop.wait(60)
+
+
+simulation_lock = threading.Lock()
+
+
+@app.post("/api/{index}/firmware/rehearse")
+async def simulate_upload(index: int, request: Request):
+    gateway(index)
+    if request.headers.get("content-type") != "application/octet-stream":
+        raise HTTPException(415)
+    if not simulation_lock.acquire(blocking=False):
+        raise HTTPException(409)
+    try:
+        blob = bytearray()
+        async with asyncio.timeout(30):
+            async for chunk in request.stream():
+                if len(blob) + len(chunk) > dfu.SIZE:
+                    raise HTTPException(413)
+                blob.extend(chunk)
+        return dfu.rehearse(blob)
+    except TimeoutError:
+        raise HTTPException(408) from None
+    except ValueError:
+        raise HTTPException(422, "Unsupported or incomplete SFU") from None
+    finally:
+        simulation_lock.release()
+
+
+@app.post("/api/{index}/firmware/adapter")
+async def choose_adapter(index: int, address: str):
+    gateway(index)
+    if address and address not in [a["address"] for a in await local_adapters()]:
+        raise HTTPException(409)
+    with database() as db:
+        db.execute("INSERT OR REPLACE INTO settings VALUES('adapter',?)", (address,))
+    return {"address": address}
+
+
+@app.get("/api/{index}/firmware")
+async def firmware(index: int):
+    _, net = gateway(index)
+    available = await local_adapters()
+    with database() as db:
+        choice = db.execute("SELECT value FROM settings WHERE key='adapter'").fetchone()
+        history = db.execute(
+            "SELECT created,catalog_ok,gateway_ok,result FROM checks WHERE net=? ORDER BY id DESC LIMIT 20",
+            (net,),
+        ).fetchall()
+        updated = db.execute("SELECT MAX(updated) FROM products").fetchone()[0]
+    preferred = [a["address"] for a in available if a["name"] == "BT Rpi HWR"]
+    selected = (
+        choice[0]
+        if choice and choice[0]
+        else preferred[0]
+        if len(preferred) == 1
+        else ""
+    )
+    return {
+        "adapters": available,
+        "selected": selected,
+        "updated": updated,
+        "history": [
+            {
+                "time": h[0],
+                "catalog": h[1],
+                "gateway": h[2],
+                "devices": json.loads(h[3]),
+            }
+            for h in history
+        ],
+    }
+
+
+@app.post("/api/{index}/firmware")
+def manual_check(index: int):
+    gateway(index)
+    check_firmware([index])
+    return {"checked": True}
+
+
+@app.post("/api/{index}/catalog")
+def refresh_catalog(index: int):
+    gateway(index)
+    with check_lock:
+        if not update_cache():
+            raise HTTPException(502, "Catalog unavailable")
     return products(index)
 
 

@@ -19,6 +19,37 @@ code = r'''
 #include <cassert>
 #include <cstdio>
 #include <mutex>
+#include <functional>
+#ifdef REAL_SFU
+#include <openssl/evp.h>
+#include <fstream>
+#include <vector>
+using psa_hash_operation_t=EVP_MD_CTX *;
+constexpr auto PSA_HASH_OPERATION_INIT=nullptr;
+constexpr int PSA_SUCCESS=0, PSA_ALG_SHA_256=1;
+int psa_hash_setup(EVP_MD_CTX **ctx,int){
+  *ctx=EVP_MD_CTX_new();
+  return *ctx && EVP_DigestInit_ex(*ctx,EVP_sha256(),nullptr)==1 ? 0 : -1;
+}
+int psa_hash_update(EVP_MD_CTX **ctx,uint8_t *part,size_t n){
+  return EVP_DigestUpdate(*ctx,part,n)==1?0:-1;
+}
+void psa_hash_abort(EVP_MD_CTX **ctx){EVP_MD_CTX_free(*ctx);*ctx=nullptr;}
+int psa_hash_verify(EVP_MD_CTX **ctx,const uint8_t *ref,size_t n){
+  unsigned char digest[EVP_MAX_MD_SIZE]; unsigned len=0;
+  return EVP_DigestFinal_ex(*ctx,digest,&len)==1 && len==n && !memcmp(ref,digest,n)?0:-1;
+}
+#else
+using psa_hash_operation_t = size_t;
+constexpr int PSA_HASH_OPERATION_INIT=0, PSA_SUCCESS=0, PSA_ALG_SHA_256=1;
+int psa_hash_setup(size_t *size,int){*size=0;return 0;}
+int psa_hash_update(size_t *size,uint8_t *,size_t n){*size+=n;return 0;}
+void psa_hash_abort(size_t *size){*size=0;}
+bool valid_digest=true;
+int psa_hash_verify(size_t *size,const uint8_t *,size_t n){
+  return valid_digest && *size==251928 && n==32 ? 0 : -1;
+}
+#endif
 #include <string>
 #include <string_view>
 using namespace esphome::steinel_mesh;
@@ -26,6 +57,11 @@ struct httpd_req_t { std::string uri, status, body; };
 enum {HTTP_GET,HTTP_POST};
 struct AsyncWebServerRequest {
   int verb=HTTP_GET;
+  bool authorized=true;
+  bool authenticate(const char *,const char *){return authorized;}
+  std::string arg(const char *){return "12";}
+  std::function<void()> finish;
+  void onDisconnect(std::function<void()> f){finish=f;}
   int method(){return verb;}
   httpd_req_t raw;
   operator httpd_req_t*(){return &raw;}
@@ -49,6 +85,15 @@ int parse_hex(const char* hex,int,uint8_t* v,int){
 }
 struct SteinelMesh {
   std::mutex node_mutex_;
+  bool using_factory_admin_password_=false,catalog_valid_=true;
+  std::string web_username_,web_password_;
+  struct {size_t count=1;struct {uint16_t address=12;} nodes[1];} catalog_;
+  struct {bool composition_matches=true;int company=1379,product=6999;char firmware[17]="1.9.0";} node_states_[1];
+  bool parse_u32_(const char *v,uint32_t lo,uint32_t hi,uint32_t &out){
+    return protocol::decimal_u32(v,strlen(v),lo,hi,out);
+  }
+  void lamp_chunk_(AsyncWebServerRequest *,uint8_t *,size_t,size_t,size_t);
+  void lamp_package_(AsyncWebServerRequest *);
   groups::Job editor_;
   std::atomic<unsigned> allocation_failures_{2},loop_stack_{900},cloud_stack_{700},mesh_timeouts_{3};
   unsigned node_queue_count_{4};
@@ -57,6 +102,7 @@ struct SteinelMesh {
 };
 ''' + section("void SteinelMesh::send_json_", "bool SteinelMesh::authenticate_") + section(
     "static std::string_view route_path", "bool SteinelMesh::canHandle"
+) + section("static constexpr size_t SPOT_SIZE", "// Keep JSON temporaries"
 ) + section("void SteinelMesh::handle_metrics_", "void SteinelMesh::handleRequest") + r'''
 int main(){
   SteinelMesh gateway;
@@ -73,6 +119,60 @@ int main(){
   assert(find_route(&r)==Route::API_COMMISSION);
   r.verb=HTTP_GET;
   assert(find_route(&r)==Route::API_COMMISSION);
+  r.raw.uri="/api/v2/firmware?address=12";
+  assert(find_route(&r)==Route::LAMP_PACKAGE);
+  gateway.lamp_package_(&r);
+  assert(r.raw.body.find("validation_only")!=std::string::npos);
+  r.verb=HTTP_POST;
+  assert(find_route(&r)==Route::LAMP_PACKAGE);
+#ifdef REAL_SFU
+  std::ifstream input(getenv("SFU"),std::ios::binary);
+  std::vector<uint8_t> file(std::istreambuf_iterator<char>(input),{});
+  assert(file.size()==SPOT_SIZE);
+  for(unsigned test=0;test<4;++test){
+    if(test==1 || test==2) file[421]^=1;
+    const size_t step=test==0?517:1024;
+    for(size_t i=0;i<file.size();i+=step){
+      gateway.lamp_chunk_(&r,file.data()+i,std::min(step,file.size()-i),i,file.size());
+      if(test==2)break;
+    }
+    gateway.lamp_package_(&r);
+    if(test==1 || test==2) assert(r.raw.status=="400 Bad Request");
+    else assert(r.raw.status=="200 OK" && r.raw.body.find("upgrade_unproven")!=std::string::npos);
+    r.finish();
+    assert(!lamp_request && !lamp_hash);
+  }
+#else
+  auto chunk=[&](size_t index,size_t len){gateway.lamp_chunk_(&r,nullptr,len,index,SPOT_SIZE);};
+  r.authorized=false;
+  chunk(0,42);
+  assert(!lamp_request);
+  r.authorized=true;
+  chunk(0,42);
+  r.finish();
+  assert(!lamp_request && lamp_hash==0);
+  chunk(0,42);
+  chunk(43,SPOT_SIZE-42);
+  gateway.lamp_package_(&r);
+  assert(r.raw.status=="400 Bad Request");
+  r.finish();
+  for(int mode=0;mode<4;++mode){
+    valid_digest=mode!=0;
+    gateway.node_states_[0].composition_matches=mode!=1;
+    if(mode==3) strcpy(gateway.node_states_[0].firmware,"1.7.0");
+    chunk(0,1024);
+    chunk(1024,SPOT_SIZE-1024);
+    gateway.lamp_package_(&r);
+    if(mode==0) assert(r.raw.status=="400 Bad Request");
+    if(mode==1) assert(r.raw.status=="409 Conflict");
+    if(mode>=2) {
+      assert(r.raw.body.find(mode==2?"upgrade_unproven":"compatibility_unknown")!=std::string::npos);
+      assert(r.raw.body.find("\"install\":false")!=std::string::npos);
+    }
+    r.finish();
+  }
+#endif
+  r.verb=HTTP_GET;
   r.raw.uri="/api/v2/devices";
   assert(find_route(&r)==Route::API_NODES);
   r.raw.uri="/api/v2/properties/read";
@@ -119,4 +219,10 @@ with tempfile.TemporaryDirectory() as folder:
                           nvsFree=6200, nvsUsed=7404, heapFreeMin=3800, allocationFailures=2,
                           loopStackFreeMin=900, cloudStackFreeMin=700, queue=4, capacity=8,
                           timeouts=3, httpStackFreeMin=1200, resetReason=1)
+    if os.environ.get("SFU"):
+        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17", "-Wall", "-Wextra", "-Werror",
+                        "-DREAL_SFU", "-I", component, "-x", "c++", "-", "-o", binary, "-lcrypto"],
+                       input=code, text=True, check=True)
+        subprocess.check_output([binary])
+        print("Gateway SFU host test passed with SHA-256, corruption, interruption and retry")
     print("Resource metrics, encoded routes and HTTP error status codes passed")

@@ -1445,6 +1445,32 @@ async function readDevices(status){
       const sensors=document.createElement('div');sensors.className='notice';details.append(sensors);
       const reportButton=document.createElement('button');reportButton.textContent='Prepare device report';
       reportButton.dataset.report=node.address;reportButton.onclick=()=>openDeviceReport(node);details.append(reportButton);
+      const panel=document.createElement('details'),heading=document.createElement('summary');
+      heading.textContent='Lamp firmware';panel.append(heading);
+      const file=document.createElement('input'),check=document.createElement('button'),cancel=document.createElement('button'),result=document.createElement('p'),progress=document.createElement('progress');
+      file.type='file';file.accept='.sfu';check.textContent='Check package';cancel.textContent='Cancel';
+      progress.max=251928;progress.value=0;cancel.disabled=true;
+      result.textContent='Spot ONE SC 1.9.0 · DFU locked';
+      panel.append(file,check,cancel,progress,result);details.append(panel);
+      check.onclick=async()=>{
+        const f=file.files[0];check.disabled=file.disabled=true;progress.value=0;
+        try{
+          if(!f||!f.name.toLowerCase().endsWith('.sfu')||f.size!==progress.max)throw Error();
+          const head=new TextDecoder().decode(await f.slice(0,512).arrayBuffer());
+          if(!head.startsWith('PK\x03\x04')||!head.includes('manifest.json')||!head.includes('XLED_Spot.bin')||!head.includes('XLED_Spot.dat'))throw Error();
+          const xhr=new XMLHttpRequest();
+          xhr.open('POST','/api/v2/firmware?address='+node.address);
+          xhr.setRequestHeader('Content-Type','application/octet-stream');
+          xhr.timeout=60000;xhr.responseType='json';
+          xhr.upload.onprogress=e=>progress.value=e.loaded;
+          cancel.disabled=false;cancel.onclick=()=>xhr.abort();
+          result.textContent='Checking package';
+          await new Promise((resolve,reject)=>{xhr.onload=resolve;xhr.onerror=xhr.ontimeout=xhr.onabort=reject;xhr.send(f)});
+          if(xhr.status!==200||xhr.response?.install!==false)throw Error();
+          result.textContent=xhr.response.state==='upgrade_unproven'?'No confirmed upgrade':'Hardware and DFU unverified';
+        }catch{result.textContent='Package check incomplete'}
+        finally{check.disabled=file.disabled=false;cancel.disabled=true}
+      };
       card.append(details);
       const controlsDetails=document.createElement('details');controlsDetails.className='device-controls';controlsDetails.open=expandedControls.has(node.address);
       const controlsSummary=document.createElement('summary');controlsSummary.textContent='Device controls';controlsDetails.append(controlsSummary);
