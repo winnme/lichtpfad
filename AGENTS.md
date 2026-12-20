@@ -1,5 +1,17 @@
 # Repository Guidelines
 
+## Orchestration
+
+The primary agent coordinates the work. Delegate implementation, testing
+and investigation to subagents whenever useful to keep the main context
+focused. Run independent tasks in parallel. Give each agent explicit
+file ownership or a separate worktree, interfaces and acceptance criteria.
+Ask for concise findings, test results and outstanding risks.
+
+Integrate milestones in dependency order. Test each milestone and commit
+it separately. Check the combined result before deployment and distinguish
+hardware observations from simulations. A beta requires feature completeness.
+
 ## Keep the Why
 
 At the start of every session, load and follow the `keep-the-why` skill
