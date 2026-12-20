@@ -14,6 +14,7 @@ import httpx
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from fastapi import HTTPException
 
+import journal
 import lpcfg
 import steinel
 
@@ -161,6 +162,10 @@ def exchange(item, net, directory, action, body, password, rows=None):
             return area_exchange(client, net, action, body, password)
         if action in ("compare", "merge"):
             base, _, _ = lpcfg.decode(export(client), password)
+            if any("sequence" in r for r in rows or []):
+                journal.validate_origin(
+                    rows, request(client, "status"), steinel.parse(base)
+                )
             latest = (
                 lpcfg.decode(body, password)[0] if body.startswith(b"LPCF") else body
             )

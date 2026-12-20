@@ -406,3 +406,68 @@ async def test_live_area_matches_only_the_configured_gateway(
         assert result["reference"] == {"revision": 1, "zones": plan["zones"]}
         status["revision"] = 2
         assert (await c.get("/api/0/areas")).json()["reference"] == {"error": "archive"}
+
+
+@pytest.mark.anyio
+async def test_journal_reconnect_deduplicates_reports_gaps_and_fails_closed(
+    setup, monkeypatch
+):
+    def events(n):
+        return {
+            "network": "11" * 16,
+            "device": "ab" * 6,
+            "sequence": n,
+            "journalSupported": True,
+            "changes": [
+                {
+                    "address": 2,
+                    "sequence": i,
+                    "uuid": "33" * 16,
+                    "field": "threshold",
+                    "before": 100 * i,
+                    "actual": 100 * (i + 1),
+                }
+                for i in range(max(1, n - 15), n + 1)
+            ],
+        }
+
+    report = events(2)
+
+    def read(item, path):
+        assert path == "/api/v2/config/changes"
+        return report
+
+    monkeypatch.setattr(server, "fetch", read)
+    async with client() as c:
+        path = "/api/0/journal"
+        assert (await c.post(path)).status_code == 403
+        c.headers["x-steinel"] = "1"
+        first = (await c.post(path)).json()
+        assert len(first["entries"]) == 2 and first["missing"] == 0
+        assert (await c.post(path)).json() == first
+        tx = first["entries"][0]["id"]
+        _, net = server.gateway(0)
+        with pytest.raises(server.HTTPException):
+            server.transaction_rows(net, tx)
+        rows = server.transaction_rows(net, tx, allow_journal=True)
+        assert rows[0]["actual"] == 300
+        server.journal.validate_origin(rows, report, {"meshUUID": report["network"]})
+        with pytest.raises(server.HTTPException):
+            server.journal.validate_origin(
+                rows, dict(report, device="aa" * 6), {"meshUUID": report["network"]}
+            )
+        report["changes"][0]["actual"] = 500
+        assert (await c.post(path)).status_code == 409
+        report = events(1)
+        assert (await c.post(path)).status_code == 409
+        report = events(21)
+        report["changes"][-1]["field"] = "motion"
+        assert (await c.post(path)).status_code == 409
+        report = events(21)
+        result = (await c.post(path)).json()
+        assert result["missing"] == 3 and len(result["entries"]) == 18
+        assert (await c.post(path)).json() == result
+        report["network"] = "44" * 16
+        assert len((await c.post(path)).json()["entries"]) == 16
+        report = {"journalSupported": False}
+        assert not (await c.post(path)).json()["supported"]

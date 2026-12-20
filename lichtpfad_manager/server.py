@@ -22,6 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 import dfu
+import journal
 import live_reference
 import portable
 from bluez_probe import local_adapters
@@ -151,7 +152,11 @@ async def gateway_archive(
     index: int, action: str, request: Request, transaction: int | None = None
 ):
     item, net = gateway(index)
-    rows = transaction_rows(net, transaction) if transaction is not None else []
+    rows = (
+        transaction_rows(net, transaction, allow_journal=action in ("compare", "merge"))
+        if transaction is not None
+        else []
+    )
     return await portable.handle(action, request, DATA, rows, peer=(item, net))
 
 
@@ -168,11 +173,11 @@ async def updated_backup(index: int, transaction: int, request: Request):
     )
 
 
-def transaction_rows(net, transaction):
+def transaction_rows(net, transaction, *, allow_journal=False):
     with database() as db:
         record = db.execute(
-            "SELECT result FROM transactions WHERE net=? AND id=? AND action='finished'",
-            (net, transaction),
+            "SELECT result FROM transactions WHERE net=? AND id=? AND (action='finished' OR (? AND action LIKE 'journal/%'))",
+            (net, transaction, allow_journal),
         ).fetchone()
     if not record:
         raise HTTPException(404)
@@ -843,6 +848,14 @@ def check_firmware(indices, slot=None):
         check_lock.release()
 
 
+@app.post("/api/{index}/journal")
+def sync_journal(index: int):
+    item, net = gateway(index)
+    report = fetch(item, "/api/v2/config/changes")
+    with database() as db:
+        return journal.ingest(db, net, report)
+
+
 def daily_slot(now):
     return (now.date() - timedelta(days=int(now.hour < 3))).isoformat()
 
@@ -857,7 +870,16 @@ def schedule(stop):
                 last = db.execute(
                     "SELECT value FROM settings WHERE key='slot'"
                 ).fetchone()
-            count = len(gateways())
+            configured = gateways()
+            count = len(configured)
+            for index, item in enumerate(configured):
+                if item.get("journal") is True and not stop.is_set():
+                    try:
+                        sync_journal(index)
+                    except (OSError, ValueError, HTTPException, sqlite3.Error):
+                        logging.getLogger(__name__).warning(
+                            "Gateway %d journal unavailable", index
+                        )
             if (
                 count
                 and last != (slot,)

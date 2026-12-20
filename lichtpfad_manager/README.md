@@ -1,6 +1,6 @@
 # Lichtpfad Manager
 
-Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.6 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 2.10.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
+Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.7 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 2.10.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
 
 For an existing installation, [export the previous manager configuration](../docs/migration.md) before changing the add-on ID.
 
@@ -291,3 +291,19 @@ history. The offline Docker demo uses temporary storage. Keep downloads
 and the passphrase separately before it stops. Creating a revision leaves
 the gateway, lamps and cloud unchanged. A draft represents desired values,
 not a device confirmation.
+
+## Gateway change journal
+
+Firmware 3.0.0-rc.3 adds a rolling window of 16 confirmed product
+threshold and run time changes. In **Backup and diagnostics**, use
+**Load confirmed gateway changes** to import these observations. Select
+an entry for comparison, then follow the three-way comparison steps.
+An unknown prior value prevents selection. The list shows up to 50 local
+entries for this device and network. Missing entries remain visible as
+a count. Check the original backup and current inventory if a gap appears.
+
+Set the optional per-gateway add-on option `journal: true` to poll on each
+scheduler pass (normally once a minute). Older firmware reports an
+unavailable journal. Automatic polling is off by default. Standalone
+live mode keeps all background jobs disabled. The journal sends no
+commands to lamps or to the cloud.

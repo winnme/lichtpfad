@@ -132,6 +132,51 @@ async function gatewayAction(action: string) {
     busy.value = false;
   }
 }
+const journalText = computed(() =>
+  ({
+    de: "Bestätigte Änderungen vom ESP laden|Änderungsprotokoll nicht verfügbar|Fehlende Einträge|Für Vergleich auswählen|Unbekannt",
+    en: "Load confirmed gateway changes|Journal unavailable|Missing entries|Select for comparison|Unknown",
+    fr: "Charger les modifications confirmées|Journal indisponible|Entrées manquantes|Sélectionner pour comparer|Inconnu",
+    pl: "Wczytaj potwierdzone zmiany|Dziennik niedostępny|Brakujące wpisy|Wybierz do porównania|Nieznane",
+  })[props.lang]!.split("|"),
+);
+const journal = ref<{
+  supported: boolean;
+  sequence: number;
+  missing: number;
+  entries: {
+    id: number;
+    sequence: number;
+    address: number;
+    before: number;
+    actual: number;
+    field: string;
+  }[];
+}>();
+async function readJournal() {
+  busy.value = true;
+  failed.value = false;
+  journal.value = undefined;
+  try {
+    const r = await fetch("api/" + props.gateway + "/journal", {
+      method: "POST",
+      headers: { "X-Steinel": "1" },
+    });
+    if (!r.ok) throw Error();
+    journal.value = await r.json();
+  } catch {
+    failed.value = true;
+  } finally {
+    busy.value = false;
+  }
+}
+function displayValue(value: number, field: string) {
+  return value === 0xffffff
+    ? journalText.value[4]
+    : field === "threshold"
+      ? value / 100 + " lx"
+      : value / 1000 + " s";
+}
 const transaction = ref<number>();
 const file = ref<File>(),
   preview = ref<any>(),
@@ -368,6 +413,28 @@ async function run(action: string, id = "") {
         </button>
       </template>
       <template v-else>
+        <button @click="readJournal">{{ journalText[0] }}</button>
+        <div v-if="journal">
+          <p v-if="!journal.supported">{{ journalText[1] }}</p>
+          <template v-else>
+            <p>
+              ESP · {{ journal.sequence }} · {{ journalText[2] }}
+              {{ journal.missing }}
+            </p>
+            <p v-for="e in journal.entries" :key="e.id">
+              #{{ e.sequence }} · {{ hex(e.address) }} ·
+              {{ e.field === "threshold" ? t[15] : t[27] }} ·
+              {{ displayValue(e.before, e.field) }} →
+              {{ displayValue(e.actual, e.field) }}
+              <button
+                :disabled="e.before === 0xffffff"
+                @click="transaction = e.id"
+              >
+                {{ journalText[3] }} · {{ e.id }}
+              </button>
+            </p>
+          </template>
+        </div>
         <button :disabled="!file || !pass" @click="gatewayAction('compare')">
           {{ compareText[0] }}
         </button>
