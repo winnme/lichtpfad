@@ -379,3 +379,37 @@ on the spare. The production gateway continued to receive messages.
 Radio acceptance on the spare remains open. The final USB write replaced
 the test NVS with the original pairing-only image. The flash hash and
 rc.7 boot were verified and the temporary network stopped.
+
+### WLAN commissioning and rc.8 on the spare WROOM-32
+
+Both boards were placed together. The original stayed active on rc.7.
+The Manager compared the original gateway export with the saved archive,
+reserved a fresh address distinct from both previous senders, then verified
+the spare's revision 1 against all 55118 original bytes. The paired spare
+had no active catalog or editor entries. The encrypted archive and matching
+rc.7 image were saved before uploading rc.8 to the spare only.
+
+The OTA restart activated the pending configuration. Firmware validation
+completed and the encrypted archive remained byte-identical. The new
+restart endpoint rejected the configured board with HTTP 409. Successful
+first-setup restart authorization was tested using the production handlers
+with simulated NVS and HTTP. The live restart came from OTA.
+
+After selection, both gateways identified the same two device UUIDs and
+verified both lamp compositions. Both reported the lamps off, with manual
+mode on the first and automatic mode on the second. The spare confirmed
+the IV index and received Mesh replies. Software restarts and temporary
+WLAN outages occurred while ESPHome discovered additional functions.
+No physical power cut or switch of the production HA integration occurred.
+
+The replacement registered 47, then 57, then 60 native entities. All 60
+object IDs and keys matched the original baseline. The 61-entity check
+timed out. The first lamp's brightness was missing after 11 unanswered
+level reads during the last boot. A separate Home Assistant Core instance
+registered 60 entries with all 58 enabled entities available. This does
+not verify registry continuity across different gateway MAC addresses.
+
+The last comparison found both lamps verified on both controllers and
+zero pending commands. The original reported an unknown output for the
+first lamp at that point. Both controllers experienced Mesh timeouts.
+Keep the original in service pending reliable readback and entity parity.
