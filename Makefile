@@ -1,7 +1,7 @@
 ESPHOME ?= esphome
 .PHONY: help lint test check build size-report
 help:
-	@echo 'make lint | test | check | build | release | size-report | dfu-test SFU=path | manager-check | manager-audit (ESPHome 2026.12.1, Node 24, npm ci in tests/)'
+	@echo 'make lint | test | check | build | release | size-report | dfu-test SFU=path | manager-check | manager-audit | manager-image | manager-demo | manager-demo-check | manager-demo-stop (ESPHome 2026.12.1, Node 24, npm ci in tests/)'
 lint:
 	ESPHOME="$(ESPHOME)" scripts/03_validate_all.sh
 test:
@@ -23,7 +23,7 @@ size-report: build
 .PHONY: manager-check manager-audit
 manager-check:
 	cd lichtpfad_manager && ruff check server.py dfu.py bluez_probe.py steinel.py lpcfg.py portable.py gateway_config.py tests && ruff format --check server.py dfu.py bluez_probe.py steinel.py lpcfg.py portable.py gateway_config.py tests
-	cd lichtpfad_manager && npm exec -- prettier --check src tests/browser.mjs index.html vite.config.ts tsconfig.json package.json
+	cd lichtpfad_manager && npm exec -- prettier --check src tests/browser.mjs tests/demo.mjs index.html vite.config.ts tsconfig.json package.json
 	npm --prefix lichtpfad_manager run build
 	cd lichtpfad_manager && python3 -m pytest -q tests
 	npm --prefix lichtpfad_manager run browser
@@ -36,3 +36,24 @@ dfu-test:
 	@test -f "$$SFU" || { echo 'make dfu-test SFU=/path/to/spot-1.9.0.sfu'; exit 1; }
 	python3 tests/test_resources.py
 	SFU="$$(realpath "$$SFU")" && cd lichtpfad_manager && python3 -m pytest -q -s tests/test_dfu.py
+
+DOCKER ?= docker
+DEMO_COMPOSE = $(DOCKER) compose -f -
+DEMO_CONFIG = lichtpfad_manager/tests/compose.demo.yaml
+MANAGER_VERSION := $(shell sed -n 's/^version: //p' lichtpfad_manager/config.yaml)
+
+.PHONY: manager-image manager-demo manager-demo-check manager-demo-stop
+manager-image:
+	cd lichtpfad_manager && tar cf - Dockerfile .dockerignore package*.json index.html tsconfig.json vite.config.ts src requirements.txt *.py | $(DOCKER) build -t lichtpfad-manager:$(MANAGER_VERSION) -t lichtpfad-manager:offline-demo -
+
+manager-demo:
+	$(DEMO_COMPOSE) config --quiet < $(DEMO_CONFIG)
+	$(DEMO_COMPOSE) up -d < $(DEMO_CONFIG)
+	@echo 'Offline demo at http://127.0.0.1:18099/ for up to 29 minutes'
+
+manager-demo-check:
+	$(DEMO_COMPOSE) config --quiet < $(DEMO_CONFIG)
+	node lichtpfad_manager/tests/demo.mjs
+
+manager-demo-stop:
+	$(DEMO_COMPOSE) down < $(DEMO_CONFIG)

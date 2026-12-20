@@ -1,0 +1,75 @@
+name: lichtpfad-offline-demo
+services:
+  manager:
+    image: lichtpfad-manager:offline-demo
+    pull_policy: never
+    networks:
+      isolated:
+        ipv4_address: 172.30.32.3
+    tmpfs:
+      - /data
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        python - <<'PY'
+        import json, secrets
+        from pathlib import Path
+        demo = dict(project="Offline-Demo", network="Garage", host="172.30.32.2",
+                    username="demo", password=secrets.token_urlsafe())
+        Path("/data/options.json").write_text(json.dumps({"gateways": [demo]}))
+        PY
+        exec timeout 1740 uvicorn server:app --host 0.0.0.0 --port 8099 --no-proxy-headers --no-access-log
+  ingress:
+    image: nginx:1.28-alpine
+    networks:
+      isolated:
+        ipv4_address: 172.30.32.2
+      frontend: {}
+    ports:
+      - "127.0.0.1:18099:8080"
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        cat > /tmp/demo.conf <<'NGINX'
+        events {}
+        http {
+          access_log off;
+          server {
+            listen 172.30.32.2:80;
+            default_type application/json;
+            location = /api/health { return 200 '{"demo":true,"timeouts":0}'; }
+            location = /api/v2/devices {
+              return 200 '{"nodes":[{"name":"Demo rechts","address":2,"uuid":"demo-right","elements":4,"selected":true,"available":true,"verified":true,"hardware":0,"model":"Demo","product":0,"company":0,"firmware":"Demo","sensors":[{"address":5,"property":78}]},{"name":"Demo links","address":6,"uuid":"demo-left","elements":4,"selected":true,"available":true,"verified":true,"hardware":0,"model":"Demo","product":0,"company":0,"firmware":"Demo","sensors":[{"address":8,"property":66}]}]}';
+            }
+            location = /api/v2/topology { return 200 '{"groups":[["Demo Garage",49152]],"definitions":[]}'; }
+            location = /api/schedules { return 200 '[]'; }
+            location = /api/v2/jobs { return 200 '{"state":"idle"}'; }
+            location = /api/v2/commission { return 200 '{"mode":"imported"}'; }
+            location = /api/v2/properties { return 200 '{"properties":[]}'; }
+            location / { return 404; }
+          }
+          server {
+            listen 8080;
+            if ($$host != 127.0.0.1) { return 403; }
+            client_max_body_size 5m;
+            add_header X-Frame-Options DENY always;
+            location ~ ^/api/(0/configuration|portable/(preview|protect|original|diagnostics|history|leader-[0-9]+))$$ {
+              proxy_pass http://172.30.32.3:8099;
+            }
+            location / {
+              limit_except GET { deny all; }
+              proxy_pass http://172.30.32.3:8099;
+            }
+          }
+        }
+        NGINX
+        exec timeout 1740 nginx -c /tmp/demo.conf -g 'daemon off;'
+networks:
+  isolated:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.32.0/28
+  frontend: {}

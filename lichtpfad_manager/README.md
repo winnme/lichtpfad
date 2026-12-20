@@ -145,3 +145,32 @@ See the [protocol and limits](../docs/lpcfg.md#read-only-area-transfer-lpa1).
 For the optional host PSA interoperability test on Debian, install
 `libmbedtls-dev` and run `LICHTPFAD_PSA_ROOT=/usr make manager-check`.
 CI enables this test. The add-on itself needs no extra runtime library.
+
+## Docker demo without Home Assistant
+
+Docker Compose v2 or newer and a free port 18099 are required. From the
+repository root, build the local image and start the demo.
+
+```sh
+make manager-image manager-demo
+```
+
+Open [the local demo](http://127.0.0.1:18099/). Docker Desktop users
+running from WSL without Docker integration can append `DOCKER=docker.exe`
+to each make command. The manager runs with an isolated Docker network
+and a temporary data directory. An Nginx container supplies the expected
+Ingress address and synthetic responses for two lamps. The demo needs
+the unused Docker subnet 172.30.32.0/28. Only the proxy listens on host
+loopback. There is no login, so use a trusted computer and sample data.
+
+The demo supports navigation, local profile editing and offline backup
+conversion. Live device and cloud actions are blocked. The containers
+stop after 29 minutes. Local changes disappear when the manager stops.
+With the Manager Playwright dependencies installed, verify all tabs
+and local profile persistence. Remove the demo containers and networks
+when finished.
+
+```sh
+make manager-demo-check
+make manager-demo-stop
+```

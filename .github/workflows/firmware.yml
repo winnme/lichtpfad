@@ -51,4 +51,6 @@ jobs:
       - run: make manager-check manager-audit
         env:
           LICHTPFAD_PSA_ROOT: /usr
-      - run: docker build lichtpfad_manager
+      - run: make manager-image manager-demo manager-demo-check
+      - if: always()
+        run: make manager-demo-stop
