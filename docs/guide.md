@@ -92,6 +92,8 @@ Open the dashboard and refresh it to see the last eight RSSI readings per select
 
 ## Home Assistant
 
+For sunrise and sunset scheduling, use the optional [solar scenes blueprint](../home-assistant/lichtpfad-solar-scenes.yaml). Copy it to `config/blueprints/automation/lichtpfad/`, reload automations and create an automation from the blueprint. Pick two Home Assistant scenes and optional offsets. A negative offset runs before the event. [Sun triggers](https://www.home-assistant.io/docs/automation/trigger/#sun-trigger) use the location configured in Home Assistant. These schedules require Home Assistant to be running. Avoid overlapping schedules in the gateway.
+
 Use Home Assistant 2025.7 or newer for separate devices. In **Settings → Devices & services** add **ESPHome** using the gateway IP. Assign the selected devices to areas. Check each device's **Available** entity in automations. Individual readings can expire while other values remain valid.
 
 ![Home Assistant device](images/home-assistant-device.png)

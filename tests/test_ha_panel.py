@@ -162,3 +162,16 @@ assert warning.render(value_json=metrics) == "False"
 for field, value in [("heap", 12000), ("allocationFailures", 1), ("queue", 16),
                      ("httpStackFreeMin", 500), ("loopStackFreeMin", 500)]:
     assert warning.render(value_json={**metrics, field: value}) == "True"
+
+PackageLoader.add_constructor("!input", lambda loader, node: loader.construct_scalar(node))
+solar = yaml.load((ROOT / "home-assistant/lichtpfad-solar-scenes.yaml").read_text(), Loader=PackageLoader)
+assert solar["blueprint"]["domain"] == "automation"
+inputs = solar["blueprint"]["input"]
+assert len(solar["triggers"]) == len(solar["actions"][0]["choose"]) == 2
+for trigger, route, (event, name) in zip(solar["triggers"], solar["actions"][0]["choose"],
+                                         [("sunrise", "morning"), ("sunset", "evening")]):
+    assert trigger == {"trigger": "sun", "event": event, "id": name, "offset": name + "_offset"}
+    assert inputs[trigger["offset"]]["default"] == "00:00:00"
+    assert route["conditions"] == [{"condition":"trigger", "id":name}]
+    assert route["sequence"] == [{"action":"scene.turn_on", "target":{"entity_id":name + "_scene"}}]
+    assert inputs[name + "_scene"]["selector"]["entity"]["filter"] == [{"domain":"scene"}]

@@ -1,0 +1,55 @@
+blueprint:
+  name: Lichtpfad sunrise and sunset scenes
+  description: Activate two existing Home Assistant scenes using the configured home location.
+  domain: automation
+  input:
+    morning_scene:
+      name: Sunrise scene
+      selector:
+        entity:
+          filter:
+            - domain: scene
+    evening_scene:
+      name: Sunset scene
+      selector:
+        entity:
+          filter:
+            - domain: scene
+    morning_offset:
+      name: Sunrise offset
+      description: Signed HH:MM:SS offset, for example "-00:15:00".
+      default: "00:00:00"
+      selector:
+        text:
+    evening_offset:
+      name: Sunset offset
+      description: Signed HH:MM:SS offset, for example "00:10:00".
+      default: "00:00:00"
+      selector:
+        text:
+triggers:
+  - trigger: sun
+    event: sunrise
+    id: morning
+    offset: !input morning_offset
+  - trigger: sun
+    event: sunset
+    id: evening
+    offset: !input evening_offset
+actions:
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: morning
+        sequence:
+          - action: scene.turn_on
+            target:
+              entity_id: !input morning_scene
+      - conditions:
+          - condition: trigger
+            id: evening
+        sequence:
+          - action: scene.turn_on
+            target:
+              entity_id: !input evening_scene
+mode: single
