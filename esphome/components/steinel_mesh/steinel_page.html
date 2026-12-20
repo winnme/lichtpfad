@@ -302,6 +302,7 @@ h1{font-size:21px}
 <summary>Groups &amp; scenes</summary>
 <button id="garageScan">Scan devices</button>
 <p id="garageResult" role="status"></p>
+<progress id="scanProgress" hidden></progress>
 <dialog id="meshProgress"><p id="meshProgressText"></p><progress></progress></dialog>
 <details id="groupPanel" open=""><summary>Groups</summary>
 <div class="grid">
@@ -808,6 +809,7 @@ async function garageRequest(action,fields={},path='/api/groups',summary='',warn
   clearTimeout(garageTimer);
   const info=q('#garageResult'),table=q('#garageTable'),changes=q('#garageChanges'),scan=q('#garageScan');
   const dialog=q('#meshProgress'),progress=q('#meshProgressText'),t=editorText;
+  const scanBar=q('#scanProgress');
   scan.disabled=true;
   try{
     if(summary){
@@ -824,6 +826,20 @@ async function garageRequest(action,fields={},path='/api/groups',summary='',warn
     const node=m=>garageNodes.find(n=>n.address===m.address)||{};
     const title=m=>node(m).name||hexGroup(m.address);
     const results=members.filter(m=>m.result>=0).map(m=>title(m)+(m.full?' · '+t('Scene register full'):m.result?' ✓':' ✗')).join(' · ');
+    if(data.busy&&data.scanStep>=0&&data.scanSteps&&members[data.side]){
+      const current=members[data.side];
+      scanBar.max=members.length*data.scanSteps;
+      scanBar.value=data.side*data.scanSteps+data.scanStep;
+      scanBar.hidden=false;
+      dialog.close?.();
+      info.textContent=[t('Reading devices…')+' '+(data.side+1)+' / '+members.length,title(current),
+        t('Scan step')+' '+(data.scanStep+1)+' / '+data.scanSteps+(data.retries?' ↻ '+data.retries:''),
+        t('Timeouts / errors')+' '+current.timeouts+' / '+current.errors,t('Reading in background. You can switch pages.')].join(' · ');
+      garageTimer=setTimeout(()=>garageRequest('',{},path,'',false,copy),1200);
+      return;
+    }
+    const scanned=!scanBar.hidden||action==='scan'||action==='retry';
+    scanBar.hidden=true;
     if(data.busy){
       progress.textContent=t('Reading devices…')+' '+(data.side+1)+' / '+members.length+' '+results;
       const bar=dialog.querySelector('progress');
@@ -834,6 +850,10 @@ async function garageRequest(action,fields={},path='/api/groups',summary='',warn
     }
     dialog.close?.();
     info.textContent=!data.failed&&!results?'':(data.failed?t('Verification failed. Check the readback and restore if needed.'):t('Preview'))+' '+results;
+    if(scanned&&!data.failed){
+      const timeouts=members.reduce((n,m)=>n+(m.timeouts||0),0),errors=members.reduce((n,m)=>n+(m.errors||0),0);
+      info.textContent=t('Read pass finished')+' · '+t('Timeouts / errors')+' '+timeouts+' / '+errors;
+    }
     changes.replaceChildren();table.replaceChildren();
     if(data.retry)editorButton(changes,'Retry missing readings',()=>garageRequest('retry',{revision}));
     const send=(a,p,description,warn=false,scene=false)=>garageRequest(a,{revision,...p},scene?'/api/scenes':'/api/groups',description,warn);
@@ -1068,9 +1088,9 @@ async function garageRequest(action,fields={},path='/api/groups',summary='',warn
     row('Scene',m=>show(m,16,m.receiver?.map(hexGroup)));
     row('Lightness',m=>show(m,2,m.dim?.map(hexGroup)));
   }catch(error){
-    dialog.close?.();info.textContent=t(error.message);
+    scanBar.hidden=true;dialog.close?.();info.textContent=t(error.message);
     if((action&&fields.confirm)||(!action&&garage.open))garageTimer=setTimeout(()=>garageRequest(),2500);
-  }finally{scan.disabled=!!dialog.open;}
+  }finally{scan.disabled=!!dialog.open||!scanBar.hidden;}
 }
 garage.ontoggle=()=>{if(garage.open)garageRequest();else clearTimeout(garageTimer);};
 q('#garageScan').onclick=()=>garageRequest('scan');

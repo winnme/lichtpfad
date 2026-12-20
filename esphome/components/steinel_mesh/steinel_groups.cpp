@@ -228,7 +228,10 @@ void SteinelMesh::group_done_(bool ok, bool timeout) {
     j.polling = false;
     return;
   }
-  if (timeout && j.step < CHANGE && j.retries < 2) {
+  // Bound extra requests per member on a lossy link. Keep identity retries
+  // and all write verification independent of the diagnostic scan budget.
+  if (timeout && j.step < CHANGE && j.retries < 2 &&
+      (!j.scanning() || j.step == IDENTITY || m.timeouts <= 4)) {
     j.next += 350u << j.retries;
     ++j.retries;
     if (j.step == MOTION) j.probe = j.element;
@@ -459,6 +462,7 @@ bool SteinelMesh::advance_group_(uint32_t now) {
   p.ctx.send_ttl = 7;
   p.ctx.addr = j.destination;
   p.msg_timeout = s == IDENTITY ? 4000 : j.links[m.node].deadline();
+  if (j.scanning() && s != IDENTITY) p.msg_timeout = std::min<int32_t>(p.msg_timeout, 1800);
   esp_ble_mesh_cfg_client_get_state_t get{};
   esp_ble_mesh_cfg_client_set_state_t set{};
   esp_ble_mesh_light_client_set_state_t light{};
@@ -1169,6 +1173,8 @@ void SteinelMesh::handle_groups_(AsyncWebServerRequest* request, bool scenes) {
   const auto journal = j.journal;
   const auto revision = j.revision;
   const auto side = j.side;
+  const int scan_step = j.scanning() ? int(j.step) : -1;
+  const auto retries = j.retries;
   const bool busy = j.busy(), failed = j.failed, retry = fresh(j);
   lock.unlock();
   httpd_resp_set_type(raw, "application/json; charset=utf-8");
@@ -1207,6 +1213,9 @@ void SteinelMesh::handle_groups_(AsyncWebServerRequest* request, bool scenes) {
   field("failed", failed);
   field("retry", retry);
   field("side", side);
+  field("scanStep", scan_step);
+  field("scanSteps", int(OUTPUT) + 1);
+  field("retries", retries);
   out += ",\"groups\":[";
   for (int i = 0; i < 16; i++) {
     auto& g = defs->groups[i];

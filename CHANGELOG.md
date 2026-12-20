@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented in this file.
 
+## 2.9.1 - Unreleased
+
+- Show device, step and timeout counts during group scans. Keep navigation available while reading.
+- Limit automatic retries on weak links during scans. Missing values can be requested again. Writes and their verification retain the existing retry policy.
+
 ## 2.9.0 - Unreleased
 
 - Move the repository and board-specific update channels to Lichtpfad. Retain the previous ESPHome names through compatibility configurations.

@@ -72,16 +72,26 @@ const cards = test => [...test.document.querySelectorAll('#deviceList > .mainten
   {
     const {window,document,dom}=await boot('de');
     const requests=[];
+    let poll,phase=0;
+    const schedule=window.setTimeout.bind(window);
+    window.setTimeout=(fn,ms,...args)=>ms===1200?(poll=fn,0):schedule(fn,ms,...args);
     const member={verified:true,publication:0xc001,sensor:4,mode:0,occupancy:1,setup:1,
       elements:[[13,0xc001,13]],lc:[],on:[],dim:[],receiver:[],scenes:[1,6,11],current:6,target:0,output:0,functions:7};
     window.fetch=async (url,options)=>{
       assert.ok(['/api/groups','/api/scenes','/api/groups?recovery=0'].includes(url));
       if(options.body)requests.push(options.body);
-      return {ok:true,status:200,json:async()=>({token:87,members:[{...member,address:2,id:0},{...member,address:10,id:1}],
+      return {ok:true,status:200,json:async()=>({busy:phase<2,side:phase,scanStep:7,scanSteps:18,retries:1,token:87,members:[{...member,address:2,id:0},{...member,address:10,id:1}],
         groups:[['Garage',0xc002,'7700000000000000']],definitions:[[0,'Test',6,3,1]],revision:42,retry:1})};
     };
     document.querySelector('#garageScan').click();
     await wait(60);
+    const bar=document.querySelector('#scanProgress'),scan=document.querySelector('#garageScan');
+    assert.equal(bar.max,36);assert.equal(bar.value,7);
+    assert.ok(!bar.hidden&&scan.disabled&&!document.querySelector('#meshProgress').open);
+    assert.match(document.querySelector('#garageResult').textContent,/1 \/ 2.*Schritt 8 \/ 18/);
+    phase++;await poll();assert.equal(bar.value,25);
+    phase++;await poll();assert.ok(bar.hidden&&!scan.disabled);
+    window.setTimeout=schedule;
     assert.equal(requests.length,1);
     assert.equal(requests[0].get('action'),'scan');
     assert.match(document.querySelector('#garageTable').textContent,/1, 6, 11/);

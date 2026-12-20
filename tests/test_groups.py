@@ -158,9 +158,20 @@ int main(){
   while(j.busy()){
     assert(now<50000);if(j.step==MOTION)j.probe=1;
     now+=100;
-    bool lost=j.side==1&&j.step==OM;g.group_done_(!lost,lost);
+    bool lost=(j.side==1&&j.step==OM)||(j.side==2&&j.step>=PUB);g.group_done_(!lost,lost);
   }
   assert(j.members[1].timeouts==3&&!j.members[0].timeouts);
+  assert(j.members[2].timeouts==OUTPUT-PUB+1+3);
+  assert(!j.members[3].timeouts);
+  Operation scan;
+  scan.step=LC;
+  assert(scan.scanning());
+  scan.verify=true;
+  assert(!scan.scanning());
+  scan.verify=false;scan.change=PUB;
+  assert(!scan.scanning());
+  scan.change=END;scan.polling=true;
+  assert(!scan.scanning());
   assert(!protocol::matching_reply(6,1,2,0,2,1,2,0,true));
   const uint8_t keys[]{0x23,0x61,0x45,0x89,7};
   for(int key:{0x123,0x456,0x789})assert(app_bound(keys,5,key));

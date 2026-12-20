@@ -262,6 +262,9 @@ struct Operation {
   uint16_t address{}, source{}, model{}, destination{}, targets{}, value{};
   uint32_t status{};
   bool busy() const { return step != END; }
+  bool scanning() const {
+    return step <= OUTPUT && action == NONE && change == END && !verify && !polling;
+  }
   bool controlled() const {
     return !members.empty() && std::all_of(members.begin(), members.end(),
                                            [&](const auto& m) { return m.controllable(address); });
