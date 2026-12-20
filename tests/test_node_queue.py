@@ -181,10 +181,16 @@ int main() {
   assert(gateway.node_queue_[0].tid == gateway.active_node_request_.tid);
   gateway.active_node_request_ = gateway.node_queue_[0]; gateway.node_queue_count_ = 0;
   gateway.node_completion_pending_ = true; gateway.test_completion(test_now);
+  for (uint8_t copy : {2,3}) {
+    assert(gateway.node_queue_count_ == 1 && gateway.node_queue_[0].attempts == copy);
+    assert(gateway.node_queue_[0].tid == gateway.active_node_request_.tid);
+    gateway.active_node_request_ = gateway.node_queue_[0]; gateway.node_queue_count_ = 0;
+    gateway.node_completion_pending_ = true; gateway.test_completion(test_now);
+  }
   assert(gateway.node_queue_count_ == 0 && gateway.node_states_[0].force_poll);
   assert(gateway.node_states_[0].controls.after[0] == test_now);
   assert(gateway.queue_node_command(1, Command::ONOFF, 1));
-  gateway.node_queue_[0].attempts = 1; gateway.node_queue_[0].step = 1;
+  gateway.node_queue_[0].attempts = 2; gateway.node_queue_[0].step = 1;
   assert(gateway.queue_node_command(1, Command::MODE, 0));
   assert(gateway.node_queue_count_ == 1 && gateway.node_queue_[0].kind == SET_MODE);
   gateway.node_queue_count_ = 0;

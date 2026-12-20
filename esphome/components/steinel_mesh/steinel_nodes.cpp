@@ -475,6 +475,9 @@ bool SteinelMesh::send_node_request_(const NodeRequest &request) {
   if (is_write(request.kind)) {
     std::lock_guard<std::mutex> lock(this->node_mutex_);
     const auto &state = this->node_states_[request.node];
+    if (request.kind == SET_ON && request.attempts > 1 &&
+        (!state.controls.has(0) || state.controls.values[0] != request.value ||
+         millis() - state.controls.after[0] >= 5000)) return false;
     if (!protocol::composition_allows(state.composition_checked, state.composition_matches) ||
         state.last_seen == 0 || millis() - state.last_seen >= state.stale_after ||
         (node.elements[request.element].capabilities & required_cap(request.kind)) == 0 ||
@@ -1278,8 +1281,13 @@ void SteinelMesh::advance_nodes_(uint32_t now) {
                            this->node_queue_.begin() + this->node_queue_count_ + 1);
         this->node_queue_[0] = request; ++this->node_queue_count_;
       }
+      // Two additional copies of a manual On may use spare queue space.
+      // Keep the original TID and reserve time for readback. Fresh writes
+      // retain priority and superseding output commands remove queued copies.
+      const bool extra_on = request.kind == SET_ON && request.value == 1 && request.attempts < 3 &&
+          state.controls.has(0) && now - state.controls.after[0] < 4000 && this->node_queue_count_ < 4;
       const bool repeat = success && !continuation && !superseded && is_write(request.kind) &&
-          request.kind != SET_MODE && request.attempts == 0 && this->node_queue_count_ < NODE_QUEUE_SIZE;
+          request.kind != SET_MODE && (request.attempts == 0 || extra_on) && this->node_queue_count_ < NODE_QUEUE_SIZE;
       if (repeat) {
         ++request.attempts;
         this->node_queue_[this->node_queue_count_++] = request;

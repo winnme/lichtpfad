@@ -483,6 +483,13 @@ void transaction_workflow() {
   assert(repeated);
   assert(captured.opcode==ESP_BLE_MESH_MODEL_OP_GEN_ONOFF_SET_UNACK && tid==tid_sent && sent_request(g).attempts==1);
   const auto failures_before_repeat=g.node_states_[0].failures;
+  for(unsigned copy:{2U,3U}) {
+    const auto sent=g.mesh_tx_attempts_.load();
+    reply(g);test_now+=200;g.dispatch_(test_now);
+    assert(g.mesh_tx_attempts_==sent+1 && sent_request(g).attempts==copy);
+    assert(captured.opcode==ESP_BLE_MESH_MODEL_OP_GEN_ONOFF_SET_UNACK && tid==tid_sent && value==1);
+    assert(g.node_states_[0].on==0 && g.node_states_[0].controls.has(0));
+  }
   reply(g);test_now+=200;g.dispatch_(test_now);
   assert(g.node_states_[0].on==0 && g.node_states_[0].force_poll && g.node_states_[0].failures==failures_before_repeat);
 

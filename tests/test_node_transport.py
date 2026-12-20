@@ -60,7 +60,7 @@ class SteinelMesh {
   void record_diagnostic_(uint16_t,protocol::DeviceDiagnostics::Event,uint32_t,uint16_t=0,const uint8_t * =nullptr,size_t=0,int32_t=0){}
   struct NodeRequest { uint8_t node, element, kind, attempts, tid; uint32_t value; uint8_t step{0}; bool diagnostic{false}; };
   bool diagnostic_request_allowed_(const NodeRequest &request) { return request.diagnostic && !(request.kind>=7&&request.kind<=11)&&request.kind!=14; }
-  struct State { uint16_t output_rtt_ms{}; uint8_t output_failures{}; bool composition_checked{true},composition_matches{true}; uint32_t last_seen{1000},stale_after{180000}; uint16_t supported{255}; int8_t on{-1},automatic{-1}; std::array<uint32_t,7> value_poll_at{}; };
+  struct State { protocol::PendingControls controls{}; uint16_t output_rtt_ms{}; uint8_t output_failures{}; bool composition_checked{true},composition_matches{true}; uint32_t last_seen{1000},stale_after{180000}; uint16_t supported{255}; int8_t on{-1},automatic{-1}; std::array<uint32_t,7> value_poll_at{}; };
   struct Config { uint16_t net_key_index{2}, app_key_index{3}; } config_;
   enum class AccessOperation { NONE, NODE };
   std::atomic<AccessOperation> access_operation_{AccessOperation::NONE};
@@ -147,6 +147,11 @@ int main() {
   g.node_states_[0].supported=255; g.node_states_[0].last_seen=0;
   assert(!g.send_node_request_({0,3,SET_ON,0,1,1}));
   g.node_states_[0].last_seen=1000; sdk_result=1; g.node_write_pending_=false;
+  assert(!g.send_node_request_({0,3,SET_ON,2,1,1,1}));
+  g.node_states_[0].controls.begin(0,1,uint32_t(1000U-5000U));
+  assert(!g.send_node_request_({0,3,SET_ON,2,1,1,1}));
+  g.node_states_[0].controls.begin(0,0,1000);
+  assert(!g.send_node_request_({0,3,SET_ON,2,1,1,1}));
   assert(!g.send_node_request_({0,3,SET_ON,0,1,1}) && g.node_write_pending_ && !g.node_write_success_);
   sdk_result=0;
   for(uint16_t product : {0x1B1B,0x1E74}) {

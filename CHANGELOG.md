@@ -5,6 +5,7 @@ All notable changes to this project are documented in this file.
 ## 3.0.0-rc.5 - Unreleased
 
 - Accept a USB-provisioned, device-specific key for encrypted archive storage on a blank gateway. Mesh commissioning stays separate.
+- Repeat manual switch-on up to three times with the original transaction ID. Newer commands supersede queued repetitions.
 
 ## 3.0.0-rc.4 - Unreleased
 

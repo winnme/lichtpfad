@@ -1,6 +1,6 @@
 # LPCFG migration status, 2026-12-20
 
-Manager 2.0.0-alpha.11 supports offline editing and recovery. Gateway 2.12.1 at
+Manager 2.0.0-alpha.13 supports offline editing and recovery. Gateway 2.12.1 at
 `a4d8b97` is the development baseline and still has the legacy import paths.
 Keep the installed firmware image and existing gateway recovery material.
 No firmware 3 release or production migration is approved by these tests.
@@ -168,6 +168,53 @@ cases do not estimate the failure probability of the physical installation.
 | Both directions, 25% | 24 | 96 |
 | Both directions, 50% | 72 | 96 |
 
+## Local check for 3.0.0-rc.5 and Manager 2.0.0-alpha.13
+
+| Target | OTA bytes | Slot used | Static RAM bytes |
+| --- | ---: | ---: | ---: |
+| C3 | 1695584 | 92.40% | 156096 |
+| WROOM-32 | 1587488 | 86.51% | 92524 |
+| S3 | 1555920 | 84.79% | 151835 |
+| C6 | 1942272 | 49.39% | 200766 |
+| C5 | 1943264 | 49.42% | 188132 |
+| C61 | 1897696 | 48.26% | 177858 |
+| S31 | 1790656 | 45.54% | 166910 |
+
+The largest compiler-reported configuration handler frame increased
+from 944 to 1088 bytes. Hardware stack and heap measurements remain open.
+The C5 value comes from the IDF HP SRAM map. WROOM-32 retains 32 bytes
+of headroom against the static RAM regression threshold.
+
+The [USB pairing workflow](decisions/ADR-20261220-archive-pairing.md)
+generated an encrypted NVS bundle for each board. A simulated serial
+connection checked the factory images, target MAC and full readback,
+then rejected a second write to occupied NVS. A separate host test used
+the firmware configuration handlers and PSA Crypto with simulated HTTP
+and NVS. It rejected the wrong key, discarded a pending transfer, committed
+a new one and returned the exact reference JSON after decryption.
+The paired empty board accepts archives only.
+
+The Manager resolved default settings for each lamp, including product
+overrides. Simulated writes covered single-use confirmation, stale data,
+changed identity or archive, expiry, fresh readback and absent replies.
+A live Docker check against rc.1 covered all eleven tabs and read-only
+refresh. The proxy rejected profile writes. No physical lamp was changed.
+
+The [manual On change](decisions/ADR-20261220-manual-on.md) reduced
+incomplete manual switch-on scenarios from 96 to 24 out of 480 in the
+same 2400-case installation model.
+
+| Loss | Earlier incomplete | rc.5 incomplete | Cases |
+| --- | ---: | ---: | ---: |
+| None | 0 | 0 | 96 |
+| Replies only | 0 | 0 | 192 |
+| Both directions at 25% | 24 | 0 | 96 |
+| Both directions at 50% | 72 | 24 | 96 |
+
+With no loss the slowest simulated switch-on stayed at 1090 ms.
+The slowest confirmation increased from 2370 to 3570 ms. Actual radio
+delivery remains unverified. Captured-cycle compatibility is conditional.
+
 ## Gates before switching the gateway
 
 1. Preserve the active gateway state, original backup and separate recovery
@@ -175,8 +222,8 @@ cases do not estimate the failure probability of the physical installation.
 2. Verify empty collections against populated exports and validate original-app
    import. The seven external reference files have been inspected. The base APK
    fingerprint matches the schema and all 52 vendor properties match the catalog.
-3. Implement independent first pairing for empty gateways, local identity
-   migration and atomic activation of operational records.
+3. Validate USB pairing on a blank gateway. Complete local sender identity
+   migration and atomic activation of the operating configuration.
 4. Test physical power loss and rejection of duplicate sender identities on
    isolated hardware. Host simulations alone do not cover these cases.
 5. Remove the old firmware import paths and enforce the cloud hostname ban.
