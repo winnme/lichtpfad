@@ -27,6 +27,51 @@ class ReleaseGuard(unittest.TestCase):
         self.phrase = os.urandom(18).hex()
         self.records = [[80, "ab" * 27, zlib.crc32(b"ab" * 27)]]
 
+    def test_portable_archive_checks_binding_and_length(self):
+        session = MagicMock()
+        status = {
+            "phase": 0,
+            "archive": True,
+            "device": "02" * 6,
+            "network": "ab" * 16,
+            "revision": 3,
+            "bytes": 100,
+        }
+        blob = (
+            b"LPCF\x01\x00\x02\x00"
+            + bytes.fromhex(status["network"])
+            + (3).to_bytes(8, "little")
+            + os.urandom(68)
+        )
+        response = session.get.return_value.__enter__.return_value
+        response.status_code = 200
+        response.iter_content.return_value = [blob[:7], blob[7:]]
+
+        def read(**changes):
+            return guard.portable_archive(
+                lambda _: status | changes, session, "http://gateway.invalid"
+            )
+
+        self.assertEqual(read(bytes=0, revision=0)[1], b"")
+        session.get.assert_not_called()
+        self.assertEqual(read()[1], blob)
+        self.assertNotEqual(read(), read(pairing=1))
+        self.assertNotEqual(read(), read(device="01" * 6))
+        for changed in [
+            {"phase": 3},
+            {"network": "bc" * 16},
+            {"revision": 2},
+            {"bytes": 101},
+            {"bytes": 99},
+            {"bytes": 0},
+            {"bytes": 4194305},
+        ]:
+            with self.assertRaises(ValueError):
+                read(**changed)
+        response.status_code = 302
+        with self.assertRaises(ValueError):
+            read()
+
     def test_signed_asset(self):
         key = guard.Ed25519PrivateKey.generate()
         secret = self.folder / "key"
@@ -147,7 +192,7 @@ class ReleaseGuard(unittest.TestCase):
         def upload(url, **options):
             self.assertTrue(args.backup.exists())
             self.assertEqual(options["files"]["update"][1], b"sample")
-            status["gateway_version"] = "2.12.0"
+            status["gateway_version"] = args.target
             return MagicMock(status_code=200, text="Update Successful!")
 
         http.get.side_effect = fetch
@@ -170,6 +215,33 @@ class ReleaseGuard(unittest.TestCase):
         guard.gateway(args, b"sample", "", self.phrase)
         http.post.assert_called_once()
         self.assertEqual(args.backup.stat().st_mode & 0o777, 0o600)
+
+        args.target = "3.0.1"
+        original = (("binding",), b"original")
+        changed = (("binding",), b"changed")
+        for stage, reads in [
+            ("before", [original, changed]),
+            ("after", [original, original, changed]),
+        ]:
+            with self.subTest(stage=stage):
+                status["gateway_version"] = "3.0.0"
+                args.backup = self.folder / (stage + ".lpedit")
+                http.post.reset_mock()
+                with (
+                    patch.object(guard, "portable_archive", side_effect=reads),
+                    self.assertRaisesRegex(ValueError, f"changed {stage} OTA"),
+                ):
+                    guard.gateway(args, b"sample", "", self.phrase)
+                copy = args.backup.with_suffix(".lpedit.lpcfg")
+                self.assertEqual(copy.read_bytes(), original[1])
+                self.assertEqual(copy.stat().st_mode & 0o777, 0o600)
+                history = args.backup.with_suffix(".lpedit.jsonl")
+                if stage == "before":
+                    http.post.assert_not_called()
+                    self.assertFalse(history.exists())
+                else:
+                    http.post.assert_called_once()
+                    self.assertIn("unconfirmed", history.read_text())
 
 
 if __name__ == "__main__":

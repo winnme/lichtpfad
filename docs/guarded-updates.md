@@ -28,6 +28,8 @@ python3 scripts/release_guard.py decrypt output/preflight.lpedit output/editor.j
 
 The archive covers the local editor. Keep the original Steinel export and a separate [offline snapshot](esp32-2.9.0.md) for network recovery.
 
+On firmware 3.x the CLI also saves any existing encrypted configuration alongside the editor file as `preflight.lpedit.lpcfg`. Keep its original key separately. The editor passphrase only opens the editor file. The CLI checks the configuration header against the reported network, revision and size. It compares the encrypted bytes, device binding and pairing state before upload and again after boot into 3.x. An empty store must stay empty. A downgrade to 2.x lacks this readback. Verify decryption separately in the Manager before relying on the archive for recovery. Neither file contains a complete backup of the gateway sender identity.
+
 Only add `--install` when you intend to reboot the gateway. The default accepts a newer stable target. `--channel rc` also allows release candidates. `--channel beta` additionally allows beta packages. Use the CLI to return from a beta to stable. `--hour 3` restricts the start of the upload to 03:00–03:59 on the operator computer. It does not schedule an unattended run. `--rollback` explicitly permits a lower signed version using the same profile. Check storage schema compatibility before downgrading.
 
 The CLI records a JSON Lines history next to the backup and waits up to four minutes for the target version, completed boot validation, the same selected addresses, device availability and received Mesh traffic. An unconfirmed result needs inspection. The tool will not repeat a write automatically.

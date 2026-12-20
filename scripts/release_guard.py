@@ -172,6 +172,42 @@ def observe(get, board, target, expected, seconds=240):
     raise TimeoutError("Update unconfirmed. Inspect the gateway before retrying.")
 
 
+def portable_archive(get, session, base):
+    """Preserve the exact encrypted archive and its device binding across OTA."""
+    route = "/api/v2/config/status"
+    status = get(route)
+    require(status["phase"] == 0 and status["archive"] is True, "Configuration busy")
+    device, network = status["device"], status["network"]
+    size, revision = status["bytes"], status["revision"]
+    require(
+        re.fullmatch("[0-9a-f]{12}", device)
+        and re.fullmatch("[0-9a-f]{32}", network)
+        and type(size) is int
+        and type(revision) is int
+        and ((size == 0 and revision == 0) or (76 < size <= 4194304 and revision > 0)),
+        "Invalid archive status",
+    )
+    identity = (device, network, revision, status.get("pairing", 0))
+    if not size:
+        return identity, b""
+    blob = bytearray()
+    with session.get(
+        base + "/api/v2/config/export", stream=True, timeout=15, allow_redirects=False
+    ) as response:
+        require(response.status_code == 200, "Archive export failed")
+        for chunk in response.iter_content(4096):
+            require(len(blob) + len(chunk) <= size, "Oversized archive")
+            blob.extend(chunk)
+    require(
+        len(blob) == size
+        and blob[:6] == b"LPCF\x01\x00"
+        and blob[8:24].hex() == network
+        and int.from_bytes(blob[24:32], "little") == revision,
+        "Archive header or size mismatch",
+    )
+    return identity, bytes(blob)
+
+
 def gateway(args, image, password, passphrase):
     board = BOARDS[args.board]
     url = urlsplit(args.gateway)
@@ -216,6 +252,13 @@ def gateway(args, image, password, passphrase):
             return {n["address"] for n in nodes}
 
         expected = selection()
+        portable = None
+        if version(initial["gateway_version"])[0] >= 3:
+            portable = portable_archive(get, session, base)
+            if portable[1]:
+                exclusive(
+                    args.backup.with_suffix(args.backup.suffix + ".lpcfg"), portable[1]
+                )
         raw = archive(get)
         require(
             len(raw) <= 300000 and raw == archive(get),
@@ -232,6 +275,11 @@ def gateway(args, image, password, passphrase):
             len(expected),
             "nodes",
         )
+        if portable is not None:
+            require(
+                portable_archive(get, session, base) == portable,
+                "Gateway archive changed before OTA",
+            )
         if not args.install:
             return
         status = get("/steinel/status")
@@ -257,6 +305,12 @@ def gateway(args, image, password, passphrase):
         try:
             upload(session, base, image)
             observe(get, board, args.target, expected)
+            if portable is not None and version(args.target)[0] >= 3:
+                require(
+                    portable_archive(get, session, base) == portable,
+                    "Gateway archive changed after OTA",
+                )
+            require(archive(get) == raw, "Editor records changed after OTA")
         except Exception as error:
             record_outcome(history, "unconfirmed", type(error).__name__)
             raise

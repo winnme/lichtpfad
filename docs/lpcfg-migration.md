@@ -86,7 +86,7 @@ with an empty options file containing no gateways.
 
 ## Local check for 3.0.0-rc.3 and Manager 2.0.0-alpha.9
 
-The WROOM-32 remains on rc.1. The linked Docker Manager exercised all
+The WROOM-32 was on rc.1 during this check. The linked Docker Manager exercised all
 11 views and the simulation editor against the live read-only proxy.
 Both 390 and 1260 pixel viewports exposed 97 editable fields without
 horizontal overflow. The gateway journal is new in rc.3. Its production
@@ -149,7 +149,7 @@ The Manager refused an older gateway and discarded a mismatched product
 count. Profile transfer over HTTP and HA Ingress were simulated. The Docker recovery
 test reproduced all 55118 original bytes from the rc.1 export.
 
-The physical gateway remains on rc.1. A separate read-only Docker run
+The physical gateway was still on rc.1. A separate read-only Docker run
 verified all 11 tabs, refreshing readings, increasing uptime and rejection
 of profile uploads by the proxy. The temporary containers were removed.
 Sensor reassignments can be
@@ -181,7 +181,7 @@ cases do not estimate the failure probability of the physical installation.
 | S31 | 1790656 | 45.54% | 166910 |
 
 The largest compiler-reported configuration handler frame increased
-from 944 to 1088 bytes. Hardware stack and heap measurements remain open.
+from 944 to 1088 bytes. See the WROOM-32 hardware measurements below.
 The C5 value comes from the IDF HP SRAM map. WROOM-32 retains 32 bytes
 of headroom against the static RAM regression threshold.
 
@@ -214,6 +214,26 @@ same 2400-case installation model.
 With no loss the slowest simulated switch-on stayed at 1090 ms.
 The slowest confirmation increased from 2370 to 3570 ms. Actual radio
 delivery remains unverified. Captured-cycle compatibility is conditional.
+
+## Hardware check for 3.0.0-rc.5
+
+The WROOM-32 accepted the local rc.5 build over OTA from rc.1 and
+confirmed the new firmware. The operator retained the rc.1 image and
+verified the local build digest. The signed distribution path was outside
+this test. Both selected addresses and UUIDs matched after startup.
+Both devices reported verified composition and availability. All 61 native
+ESPHome identifiers matched the baseline.
+
+The editor records and all 8807 encrypted bytes at revision 1 survived
+the update unchanged. A fresh Docker Manager reproduced the original
+55118 bytes. The gateway reported area and profile format 1, an empty
+change journal and unchanged pairing state. No lamp commands were sent.
+
+The read-only Docker Manager 2.0.0-alpha.13 passed all 11 tabs, refresh
+and write rejection. After 131 seconds the gateway reported 71064 free
+heap bytes, a minimum of 36508 and zero allocation failures. Minimum free
+stack was 5052 bytes for the loop and 2084 for HTTP. This short check
+does not cover sustained load.
 
 ## Gates before switching the gateway
 
