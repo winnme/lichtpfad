@@ -303,7 +303,14 @@ def gateway(args, image, password, passphrase):
         }
         exclusive(history, (json.dumps(entry) + "\n").encode())
         try:
-            upload(session, base, image)
+            try:
+                upload(session, base, image)
+            except requests.exceptions.ReadTimeout:
+                # The ESP may reboot before the final HTTP response arrives.
+                # Never resend the image. Require all post-update checks below.
+                print(
+                    "Upload response timed out. Checking the gateway without retrying."
+                )
             observe(get, board, args.target, expected)
             if portable is not None and version(args.target)[0] >= 3:
                 require(

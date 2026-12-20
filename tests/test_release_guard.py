@@ -243,6 +243,30 @@ class ReleaseGuard(unittest.TestCase):
                     http.post.assert_called_once()
                     self.assertIn("unconfirmed", history.read_text())
 
+        def lost_reply(url, **options):
+            upload(url, **options)
+            raise guard.requests.exceptions.ReadTimeout()
+
+        http.post.side_effect = lost_reply
+        for changed_archive in (False, True):
+            with self.subTest(lost_reply=True, changed_archive=changed_archive):
+                http.post.reset_mock()
+                status["gateway_version"] = "3.0.0"
+                args.backup = self.folder / f"timeout-{changed_archive}.lpedit"
+                reads = [original, original, changed if changed_archive else original]
+                with patch.object(guard, "portable_archive", side_effect=reads):
+                    if changed_archive:
+                        with self.assertRaisesRegex(ValueError, "changed after OTA"):
+                            guard.gateway(args, b"sample", "", self.phrase)
+                    else:
+                        guard.gateway(args, b"sample", "", self.phrase)
+                http.post.assert_called_once()
+                history = args.backup.with_suffix(".lpedit.jsonl")
+                outcome = json.loads(history.read_text().splitlines()[-1])
+                self.assertEqual(
+                    outcome["result"], "unconfirmed" if changed_archive else "confirmed"
+                )
+
 
 if __name__ == "__main__":
     unittest.main()
