@@ -22,6 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 import dfu
+import portable
 from bluez_probe import local_adapters
 
 DATA = Path("/data")
@@ -131,6 +132,11 @@ def fetch(item, path, values=None):
             return response.json()
     except (httpx.HTTPError, ValueError):
         raise HTTPException(502, "Gateway request failed") from None
+
+
+@app.post("/api/portable/{action}")
+async def portable_backup(action: str, request: Request):
+    return await portable.handle(action, request, DATA)
 
 
 @app.get("/api/projects")

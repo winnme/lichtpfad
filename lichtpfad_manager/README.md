@@ -1,6 +1,6 @@
 # Lichtpfad Manager
 
-Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 1.4.0 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 2.10.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
+Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.1 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 2.10.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
 
 For an existing installation, [export the previous manager configuration](../docs/migration.md) before changing the add-on ID.
 
@@ -46,3 +46,20 @@ make manager-check manager-audit
 ```
 
 The check runs Ruff, Prettier, Vue type checking, Vite, backend tests and Chromium under a simulated Ingress path. CI also builds the container. Firmware verification uses make check and make build size-report. The add-on version is maintained in config.yaml and mirrored in package.json. See the [API](../docs/mesh-api-v2.md) and [protocol matrix](../docs/mesh-matrix.md).
+
+## Portable backups (alpha)
+
+Open **Backup and diagnostics → Steinel Connect · LPCFG** over trusted HTTPS
+Ingress. Select a full Steinel JSON file or an encrypted LPCFG file. Preview
+the network, then encrypt with a unique, high-entropy passphrase of at least
+12 UTF-8 bytes. Keep it separately. The original download contains plain Mesh
+keys. Diagnostics only exports counts. The converter works without a gateway
+and does not change devices. Firmware 2.12.1 cannot load this format.
+
+For read-only Cloud import, sign in with a separate vault passphrase.
+The add-on stores the account encrypted in /data/cloud.enc. After reopening
+the panel, enter the vault passphrase and load networks. Select one to use
+its backup as input. Use Forget account to delete the local credential file.
+Older Supervisor snapshots may retain encrypted copies. The manager does
+not keep the selected backup after leaving this panel. Download it before
+navigating away. Use the [format notes](../docs/lpcfg.md) for test instructions.

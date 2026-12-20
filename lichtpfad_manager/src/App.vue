@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Portable from "./Portable.vue";
 import logo from "./lichtpfad.svg";
 import { ref, computed, onMounted } from "vue";
 const labels: Record<string, string[]> = {
@@ -343,6 +344,7 @@ onMounted(() => load(0));
       </button>
     </nav>
     <main>
+      <Portable v-if="section === 9" :lang="lang" />
       <div class="line">
         <h1>{{ tabs[section] }}</h1>
         <button @click="load(section)" :disabled="busy">
