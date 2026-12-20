@@ -39,6 +39,8 @@ import portable
 import profile_runtime
 import recovery
 import steinel
+import vendor_codec
+import vendor_simulation
 from bluez_probe import local_adapters
 
 DATA = Path("/data")
@@ -145,9 +147,17 @@ async def authorized(request, call_next):
         or request.method != "GET"
         and not (
             request.state.role == "operator"
-            and re.fullmatch(
-                r"/api/[0-9]+/(read|(?:lc|vendor)/[0-9]+/[0-9]+|journal|scan(?:/retry)?|profile-review|profile-confirm|preview|confirm/[a-zA-Z0-9_-]+)",
-                request.url.path,
+            and (
+                request.url.path
+                in {
+                    "/api/simulation/vendor/preview",
+                    "/api/simulation/vendor/confirm",
+                    "/api/simulation/vendor/restore",
+                }
+                or re.fullmatch(
+                    r"/api/[0-9]+/(read|(?:lc|vendor)/[0-9]+/[0-9]+|journal|scan(?:/retry)?|profile-review|profile-confirm|preview|confirm/[a-zA-Z0-9_-]+)",
+                    request.url.path,
+                )
             )
         )
     ):
@@ -1547,6 +1557,55 @@ def schedule(stop):
         except (OSError, ValueError, HTTPException, sqlite3.Error):
             logging.getLogger(__name__).warning("Firmware check unavailable")
         stop.wait(60)
+
+
+vendor_demo = vendor_simulation.Simulator()
+
+
+class VendorPreview(BaseModel, extra="forbid", strict=True):
+    field: int
+    before: int | list[int]
+    target: int | list[int]
+    drop_reply: bool = False
+
+
+class VendorSession(BaseModel, extra="forbid", strict=True):
+    session: str = Field(pattern=r"^[a-zA-Z0-9_-]{32}$")
+
+
+class VendorApproval(VendorSession):
+    token: str = Field(pattern=r"^[a-zA-Z0-9_-]{32}$")
+
+
+@app.get("/api/simulation/vendor/catalog")
+def vendor_catalog():
+    return {"simulation": True, "fields": vendor_codec.catalog()}
+
+
+def run_vendor_demo(request, operation, command):
+    try:
+        return operation(
+            request.headers.get("x-remote-user-id", ""), **command.model_dump()
+        )
+    except vendor_simulation.Conflict:
+        raise HTTPException(409, "Simulation preview unavailable") from None
+    except ValueError:
+        raise HTTPException(422, "Unsupported simulation value") from None
+
+
+@app.post("/api/simulation/vendor/preview")
+def vendor_preview(request: Request, command: VendorPreview):
+    return run_vendor_demo(request, vendor_demo.preview, command)
+
+
+@app.post("/api/simulation/vendor/confirm")
+def vendor_confirm(request: Request, command: VendorApproval):
+    return run_vendor_demo(request, vendor_demo.step, command)
+
+
+@app.post("/api/simulation/vendor/restore")
+def vendor_restore(request: Request, command: VendorSession):
+    return run_vendor_demo(request, vendor_demo.step, command)
 
 
 simulation_lock = threading.Lock()

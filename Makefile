@@ -22,12 +22,13 @@ size-report: build
 
 .PHONY: manager-check manager-audit
 manager-check:
-	cd lichtpfad_manager && ruff check ../scripts/private_https.py ../scripts/private_rotate.py ../scripts/manager_recovery.py ../scripts/manager_pair.py server.py roster.py recovery.py administration.py discovery.py dfu.py bluez_probe.py steinel.py mesh_setup.py lpcfg.py portable.py editor.py profile_runtime.py simulator.py journal.py gateway_config.py live_reference.py tests && ruff format --check ../scripts/private_https.py ../scripts/private_rotate.py ../scripts/manager_recovery.py ../scripts/manager_pair.py server.py roster.py recovery.py administration.py discovery.py dfu.py bluez_probe.py steinel.py mesh_setup.py lpcfg.py portable.py editor.py profile_runtime.py simulator.py journal.py gateway_config.py live_reference.py tests
-	cd lichtpfad_manager && npm exec -- prettier --check src tests/browser.mjs tests/demo.mjs tests/example.mjs tests/live.mjs tests/readings.mjs index.html vite.config.ts tsconfig.json package.json
-	node --test lichtpfad_manager/tests/readings.mjs
+	cd lichtpfad_manager && ruff check ../scripts/private_https.py ../scripts/private_rotate.py ../scripts/manager_recovery.py ../scripts/manager_pair.py server.py vendor_codec.py vendor_simulation.py roster.py recovery.py administration.py discovery.py dfu.py bluez_probe.py steinel.py mesh_setup.py lpcfg.py portable.py editor.py profile_runtime.py simulator.py journal.py gateway_config.py live_reference.py tests && ruff format --check ../scripts/private_https.py ../scripts/private_rotate.py ../scripts/manager_recovery.py ../scripts/manager_pair.py server.py vendor_codec.py vendor_simulation.py roster.py recovery.py administration.py discovery.py dfu.py bluez_probe.py steinel.py mesh_setup.py lpcfg.py portable.py editor.py profile_runtime.py simulator.py journal.py gateway_config.py live_reference.py tests
+	cd lichtpfad_manager && npm exec -- prettier --check src tests/browser.mjs tests/demo.mjs tests/example.mjs tests/live.mjs tests/readings.mjs tests/manufacturerComparison.mjs tests/vendor.mjs index.html vite.config.ts tsconfig.json package.json
+	node --test lichtpfad_manager/tests/readings.mjs lichtpfad_manager/tests/manufacturerComparison.mjs
 	npm --prefix lichtpfad_manager run build
 	cd lichtpfad_manager && python3 -m pytest -q tests
 	npm --prefix lichtpfad_manager run browser
+	cd lichtpfad_manager && node tests/vendor.mjs
 manager-audit:
 	npm --prefix lichtpfad_manager audit
 	pip-audit -r lichtpfad_manager/requirements.txt

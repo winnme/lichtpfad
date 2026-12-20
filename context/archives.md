@@ -110,3 +110,20 @@ addition makes an existing slot appear offline. Ignoring a removal can
 select a stale address. Apply both until the matching acknowledgement.
 A stored slot justifies one fresh lookup for a missing announcement.
 It never justifies retaining a prior credential or retrying a denial.
+
+## Compare Connect profile exports within the browser
+
+**Id:** 5c88c0ad-81bd-4da6-a662-536180e40ab3
+**Type:** decision
+**Status:** active
+**Evidence:** confirmed
+**Source:** lichtpfad_manager/tests/manufacturerComparison.mjs
+**Revisit when:** Connect changes its assignment format or introduces stable replacement mappings
+
+The existing Cloud download already supplies a JSON file in the browser.
+Compare it there with a local reference because both exports contain Mesh
+credentials. Keep only the selected numeric and boolean results for display.
+Match the network, profile, scene, address and device or group identities
+before comparing. Replacing a lamp can preserve its address while changing
+its identity. Equal export values alone cannot verify a device readback or
+establish a reversible vendor encoding.

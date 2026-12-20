@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ManufacturerComparison from "./ManufacturerComparison.vue";
 import Rehearsal from "./Rehearsal.vue";
 import Editor from "./Editor.vue";
 import { computed, ref, watch } from "vue";
@@ -508,6 +509,11 @@ async function run(action: string, id = "") {
         "
       />
       <p>{{ file?.name }}</p>
+      <ManufacturerComparison
+        v-if="file?.name.toLowerCase().endsWith('.json')"
+        :file="file"
+        :lang="lang"
+      />
       <input
         type="password"
         autocomplete="off"

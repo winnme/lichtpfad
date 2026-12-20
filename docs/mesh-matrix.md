@@ -87,62 +87,135 @@ Local schedules and editor backups have no proven one-to-one app equivalent. Val
 
 ## Vendor properties v1
 
-Evidence for 0563:1001 comes from vs5, iq3.o, ws5 and bt5. GET uses C4 63 05 and the little-endian property ID. C7 63 05 with only the ID has no value. Model 0563:1003 uses DC 63 05 without parameters and DD 63 05 for status. Only status registrations are known for 1005, 1009, 100D and 100E.
+The gateway exposes reads only. The Manager's offline simulator accepts
+47 scalar subsets and three address lists for model `0563:1001`. Its
+catalog covers all 52 fields.
+The simulator does not use a gateway, a Connect account or a Mesh key.
+A successful synthetic readback tests packet handling. It cannot establish
+support, persistence or a safe operating range on a particular product.
 
-| ID | App enum | Decoder | Format | Gateway | Validation |
+### Access messages
+
+| Message | Opcode and company | Parameters | Connect source |
+|---|---|---|---|
+| GET | `C4 63 05` | Property ID, little-endian uint16 | `ws5.<init>(xy,vs5)` |
+| SET | `C5 63 05` | Same ID followed by the typed bytes | `ly3.i` at 0x500, `ws5.<init>(xy,vs5,se2)` |
+| STATUS | `C7 63 05` | Same ID, optionally followed by the value | `xje.a`, `bt5.<init>`, `at5.o`, `iq3.o` |
+
+These are Access payloads before transport processing. Reject any other
+opcode, company or property in a response. An ID alone means no value.
+For example, Eco Mode uses `C4 63 05 05 00` to read, `C5 63 05 05 00 01` to
+simulate enabling it and `C7 63 05 05 00 01` to report enabled. A client
+still has to check source, binding and freshness outside the byte codec.
+
+The separate sensor model `0563:1003` uses `DC 63 05` without parameters
+and `DD 63 05` for status. Only status registrations are known here for
+1005, 1009, 100D and 100E.
+
+### Per-property evidence
+
+The SET column identifies the adapter's `.i` method and the hexadecimal
+offset of its `at5` constructor call in `pz6.g`, in DEX code units.
+The decoder column follows the separate `iq3.o` registration.
+Use the property ID assigned by `vs5.<clinit>` on the wire. The enum
+ordinal is only an index into the app's dispatch table.
+
+| ID | App enum | Decoder | SET adapter @ offset | Simulator input | Wire value |
 |---|---|---|---|---|---|
-|0x0001|CONDITIONAL_LUX_MEASUREMENT|iq3.f|first byte equals 1|diagnostic only|verify length, scaling and support|
-|0x0002|CL_DEACTIVATE|iq3.f|first byte equals 1|diagnostic only|verify length, scaling and support|
-|0x0003|PRESENTATION_OFF_ENABLE|iq3.f|first byte equals 1|diagnostic only|verify length, scaling and support|
-|0x0004|PRESENTATION_ON_ENABLE|iq3.f|first byte equals 1|diagnostic only|verify length, scaling and support|
-|0x0005|ECO_MODE_ENABLE|iq3.f|first byte equals 1|diagnostic only|verify length, scaling and support|
-|0x0006|NEIGHBOURGROUPS_ENABLE|iq3.f|first byte equals 1|diagnostic only|verify length, scaling and support|
-|0x0007|NEIGHBOURGROUP_ON_LIGHTNESS|iq3.f|first byte equals 1|diagnostic only|verify length, scaling and support|
-|0x0008|KINDERGARTEN_FUNKTION_TIME|pgc|3-byte scaled|diagnostic only|verify length, scaling and support|
-|0x0009|BACKLIGHT_RUN_ON|hd8|2-byte integer|diagnostic only|verify length, scaling and support|
-|0x000A|BACKLIGHT_BASELIGHT|hd8|2-byte integer|diagnostic only|verify length, scaling and support|
-|0x000B|BACKLIGHT_NEIGHBOURGROUP_ON|hd8|2-byte integer|diagnostic only|verify length, scaling and support|
-|0x000C|BASELIGHT_SETTING|p23|enum u8|diagnostic only|verify length, scaling and support|
-|0x000D|IMPULE_MODE_ENABLE|iq3.f|first byte equals 1|diagnostic only|verify length, scaling and support|
-|0x000E|TAGBETRIEB|iq3.f|first byte equals 1|diagnostic only|verify length, scaling and support|
-|0x000F|LUX_TEACH_SCENE_NUMBER|v51|variable integer|diagnostic only|verify length, scaling and support|
-|0x0010|TEST_MODE_SCENE_NUMBER|v51|variable integer|diagnostic only|verify length, scaling and support|
-|0x0011|BRIGHTNESS_SWITCH_OFF|p23|enum u8|diagnostic only|verify length, scaling and support|
-|0x0012|HLK_OUTPUT_ACTIVE|p23|enum u8|diagnostic only|verify length, scaling and support|
-|0x0013|HLK_DELAY_TIME|pgc|3-byte scaled|diagnostic only|verify length, scaling and support|
-|0x0014|HLK_SWITCH_ON_DELAY|pgc|3-byte scaled|diagnostic only|verify length, scaling and support|
-|0x0015|ACTIVE_SCENE_NUMBER|v51|variable integer|diagnostic only|verify length, scaling and support|
-|0x0016|NIGHTMATIC_MODE|iq3.f|first byte equals 1|diagnostic only|verify length, scaling and support|
-|0x0017|CONSTANT_LIGHT_HYSTERESIS|ip4|3-byte scaled|diagnostic only|verify length, scaling and support|
-|0x0018|DC_MODE_LIGHTNESS|hd8|2-byte integer|diagnostic only|verify length, scaling and support|
-|0x0019|OWN_GROUP_ADDRESS|v51|variable integer|diagnostic only|verify length, scaling and support|
-|0x001A|SUB_SCENE_1_LIGHTNESS|hd8|2-byte integer|diagnostic only|verify length, scaling and support|
-|0x001B|SUB_SCENE_2_LIGHTNESS|hd8|2-byte integer|diagnostic only|verify length, scaling and support|
-|0x001C|SUB_SCENE_3_LIGHTNESS|hd8|2-byte integer|diagnostic only|verify length, scaling and support|
-|0x001D|SUB_SCENE_4_LIGHTNESS|hd8|2-byte integer|diagnostic only|verify length, scaling and support|
-|0x001E|SUB_SCENE_5_LIGHTNESS|hd8|2-byte integer|diagnostic only|verify length, scaling and support|
-|0x001F|DEFAULT_SCENE_NUMBER|v51|variable integer|diagnostic only|verify length, scaling and support|
-|0x0020|CL_DIM_MODE|p23|enum u8|diagnostic only|verify length, scaling and support|
-|0x0021|NM_DIM_MINIMUM_LIGHTNESS|hd8|2-byte integer|diagnostic only|verify length, scaling and support|
-|0x0022|NM_DIM_LUX_THRESHOLD_MIN|ip4|3-byte scaled|diagnostic only|verify length, scaling and support|
-|0x0023|NM_DIM_LUX_THRESHOLD_MAX|ip4|3-byte scaled|diagnostic only|verify length, scaling and support|
-|0x0027|FOLDING_DOOR1_SCENE_NUMBER|v51|variable integer|diagnostic only|verify length, scaling and support|
-|0x0028|FOLDING_DOOR1_LIGHT_SENSOR_ADDRESS|v51|variable integer|diagnostic only|verify length, scaling and support|
-|0x0029|FOLDING_DOOR1_MEMBER_ADDRESSES|sg0|address list|diagnostic only|verify length, scaling and support|
-|0x002A|FOLDING_DOOR2_SCENE_NUMBER|v51|variable integer|diagnostic only|verify length, scaling and support|
-|0x002B|FOLDING_DOOR2_LIGHT_SENSOR_ADDRESS|v51|variable integer|diagnostic only|verify length, scaling and support|
-|0x002C|FOLDING_DOOR2_MEMBER_ADDRESSES|sg0|address list|diagnostic only|verify length, scaling and support|
-|0x002D|FOLDING_DOOR3_SCENE_NUMBER|v51|variable integer|diagnostic only|verify length, scaling and support|
-|0x002E|FOLDING_DOOR3_LIGHT_SENSOR_ADDRESS|v51|variable integer|diagnostic only|verify length, scaling and support|
-|0x002F|FOLDING_DOOR3_MEMBER_ADDRESSES|sg0|address list|diagnostic only|verify length, scaling and support|
-|0x0030|LABORATORY_FUNCTION|iq3.f|first byte equals 1|diagnostic only|verify length, scaling and support|
-|0x0031|SMOOTH_SCENE_TRANSITION|p23|enum u8|diagnostic only|verify length, scaling and support|
-|0x0032|MANUAL_OVERWRITE_PROTECT_ENABLE|iq3.f|first byte equals 1|diagnostic only|verify length, scaling and support|
-|0x0033|MAX_LIGHTNESS|hd8|2-byte integer|diagnostic only|verify length, scaling and support|
-|0x0034|MIN_LIGHTNESS|hd8|2-byte integer|diagnostic only|verify length, scaling and support|
-|0x0035|PB_IGNORE_MIN_MAX_LIGHTNESS_ENABLE|iq3.f|first byte equals 1|diagnostic only|verify length, scaling and support|
-|0x0036|BRIGHTNESS_INDEPENDENT_NEIGHBOR_GROUP_FUNCTION_ENABLE|iq3.f|first byte equals 1|diagnostic only|verify length, scaling and support|
-|0x0037|BASELIGHT_AFTER_SUBSCENE_END_ENABLE|iq3.f|first byte equals 1|diagnostic only|verify length, scaling and support|
+|0x0001|CONDITIONAL_LUX_MEASUREMENT|iq3.f|`qq5` @ 8e9|0–1|u8|
+|0x0002|CL_DEACTIVATE|iq3.f|`mq5` @ 8f4|0–1|u8|
+|0x0003|PRESENTATION_OFF_ENABLE|iq3.f|`rs5` @ 901|0–1|u8|
+|0x0004|PRESENTATION_ON_ENABLE|iq3.f|`ts5` @ 90c|0–1|u8|
+|0x0005|ECO_MODE_ENABLE|iq3.f|`xq5` @ 917|0–1|u8|
+|0x0006|NEIGHBOURGROUPS_ENABLE|iq3.f|`es5` @ 922|0–1|u8|
+|0x0007|NEIGHBOURGROUP_ON_LIGHTNESS|iq3.f|`cs5` @ 92d|blocked|hd8 SET, Boolean STATUS|
+|0x0008|KINDERGARTEN_FUNKTION_TIME|pgc|`rr5` @ 938|0–16777 whole seconds|u24 LE ×1000|
+|0x0009|BACKLIGHT_RUN_ON|hd8|`cq5` @ 943|raw 0–65535|u16 LE|
+|0x000A|BACKLIGHT_BASELIGHT|hd8|`yp5` @ 94e|raw 0–65535|u16 LE|
+|0x000B|BACKLIGHT_NEIGHBOURGROUP_ON|hd8|`aq5` @ 959|raw 0–65535|u16 LE|
+|0x000C|BASELIGHT_SETTING|p23|`gq5` @ 8dc|enum 0–2|u8|
+|0x000D|IMPULE_MODE_ENABLE|iq3.f|`pr5` @ 8d1|0–1|u8|
+|0x000E|TAGBETRIEB|iq3.f|`pt5` @ 8c4|0–1|u8|
+|0x000F|LUX_TEACH_SCENE_NUMBER|v51|`gr5` @ 8b9|scene 1–65534|u16 LE|
+|0x0010|TEST_MODE_SCENE_NUMBER|v51|`gr5` @ 8a9|scene 1–65534|u16 LE|
+|0x0011|BRIGHTNESS_SWITCH_OFF|p23|`kq5` @ 898|enum 0–2|u8|
+|0x0012|HLK_OUTPUT_ACTIVE|p23|`lr5` @ 88d|enum 0–2|u8|
+|0x0013|HLK_DELAY_TIME|pgc|`jr5` @ 882|0–16777 whole seconds|u24 LE ×1000|
+|0x0014|HLK_SWITCH_ON_DELAY|pgc|`nr5` @ 878|0–16777 whole seconds|u24 LE ×1000|
+|0x0015|ACTIVE_SCENE_NUMBER|v51|`yc5` @ 969|scene 1–65534|u16 LE|
+|0x0016|NIGHTMATIC_MODE|iq3.f|`gs5` @ 974|blocked|mu6 SET, Boolean STATUS|
+|0x0017|CONSTANT_LIGHT_HYSTERESIS|ip4|`sq5` @ 981|0–167772 whole lux|u24 LE ×100|
+|0x0018|DC_MODE_LIGHTNESS|hd8|`uq5` @ 98e|raw 0–65535|u16 LE|
+|0x0019|OWN_GROUP_ADDRESS|v51|`gr5` @ 99d|group C000–FEFF hex|u16 LE|
+|0x001A|SUB_SCENE_1_LIGHTNESS|hd8|`ft5` @ 9a8|raw 0–65535|u16 LE|
+|0x001B|SUB_SCENE_2_LIGHTNESS|hd8|`ht5` @ 9b5|raw 0–65535|u16 LE|
+|0x001C|SUB_SCENE_3_LIGHTNESS|hd8|`jt5` @ 9c2|raw 0–65535|u16 LE|
+|0x001D|SUB_SCENE_4_LIGHTNESS|hd8|`lt5` @ 9cf|raw 0–65535|u16 LE|
+|0x001E|SUB_SCENE_5_LIGHTNESS|hd8|`nt5` @ 9dc|raw 0–65535|u16 LE|
+|0x001F|DEFAULT_SCENE_NUMBER|v51|`yc5` @ 9ee|scene 1–65534|u16 LE|
+|0x0020|CL_DIM_MODE|p23|`oq5` @ 9f9|enum 0–1|u8|
+|0x0021|NM_DIM_MINIMUM_LIGHTNESS|hd8|`ms5` @ a04|raw 0–65535|u16 LE|
+|0x0022|NM_DIM_LUX_THRESHOLD_MIN|ip4|`ks5` @ a0f|0–167772 whole lux|u24 LE ×100|
+|0x0023|NM_DIM_LUX_THRESHOLD_MAX|ip4|`is5` @ a1a|0–167772 whole lux|u24 LE ×100|
+|0x0027|FOLDING_DOOR1_SCENE_NUMBER|v51|`yc5` @ a2a|scene 1–65534|u16 LE|
+|0x0028|FOLDING_DOOR1_LIGHT_SENSOR_ADDRESS|v51|`yc5` @ a3a|unicast 0001–7FFF hex|u16 LE|
+|0x0029|FOLDING_DOOR1_MEMBER_ADDRESSES|sg0|`yc5` @ a4a|0–5 unique unicast addresses|5 × u16 LE, zero padded|
+|0x002A|FOLDING_DOOR2_SCENE_NUMBER|v51|`yc5` @ a5a|scene 1–65534|u16 LE|
+|0x002B|FOLDING_DOOR2_LIGHT_SENSOR_ADDRESS|v51|`yc5` @ a6a|unicast 0001–7FFF hex|u16 LE|
+|0x002C|FOLDING_DOOR2_MEMBER_ADDRESSES|sg0|`yc5` @ a7a|0–5 unique unicast addresses|5 × u16 LE, zero padded|
+|0x002D|FOLDING_DOOR3_SCENE_NUMBER|v51|`gr5` @ a89|scene 1–65534|u16 LE|
+|0x002E|FOLDING_DOOR3_LIGHT_SENSOR_ADDRESS|v51|`yc5` @ a99|unicast 0001–7FFF hex|u16 LE|
+|0x002F|FOLDING_DOOR3_MEMBER_ADDRESSES|sg0|`gr5` @ aa8|0–5 unique unicast addresses|5 × u16 LE, zero padded|
+|0x0030|LABORATORY_FUNCTION|iq3.f|`tr5` @ ab3|0–1|u8|
+|0x0031|SMOOTH_SCENE_TRANSITION|p23|`ct5` @ abe|enum 0–1|u8|
+|0x0032|MANUAL_OVERWRITE_PROTECT_ENABLE|iq3.f|`wr5` @ ac9|0–1|u8|
+|0x0033|MAX_LIGHTNESS|hd8|`yr5` @ ad3|raw 0–65535|u16 LE|
+|0x0034|MIN_LIGHTNESS|hd8|`as5` @ adf|raw 0–65535|u16 LE|
+|0x0035|PB_IGNORE_MIN_MAX_LIGHTNESS_ENABLE|iq3.f|`ps5` @ aea|0–1|u8|
+|0x0036|BRIGHTNESS_INDEPENDENT_NEIGHBOR_GROUP_FUNCTION_ENABLE|iq3.f|`iq5` @ af5|0–1|u8|
+|0x0037|BASELIGHT_AFTER_SUBSCENE_END_ENABLE|iq3.f|`eq5` @ b00|0–1|u8|
+
+### Codec limits and source checks
+
+The comparison uses the `classes.dex` member of `de.steinel.connect.apk`,
+SHA-256 `22e4234ee38d3c206150a9be17897f23b0ab059e4192ad63dc98b8d74182da79`
+for the DEX. Start at `dee.d` and the model registrations in `pz6.g`.
+Follow the adapter passed into `at5` through `bd0.n`, `ly3.i` and
+`se2.a`. Compare its serializer with the decoder selected by `iq3.o`.
+The little-endian order is visible in `ou0.X`, `sne.a` and `v75.j`.
+
+- `zj0(boolean)` uses `b1.i` at 0x50c. `iq3.f` tests the first byte
+  for equality with 1. Accept exactly one byte containing 0 or 1.
+- `hd8(int)` uses `b1.i` at 0x035 and `ax7.o` at 0x3c0. Values are
+  unsigned raw levels. A range of 0–65535 describes the representation
+  only. A given profile may use just the endpoints or adjust a percentage.
+- `p23(Enum)` uses `ue2.i` at 0x14e and `aq1.o` at 0x0c5. Both use
+  `nu0.getId()`. The three-value enums are `ud0` (0x0C), `so0` (0x11)
+  and `ag4` (0x12). The two-value enums are `v21` (0x20) and `rfb` (0x31).
+  IDs start at zero. `mu6` for 0x16 includes PWM and voltage modes 2
+  and 3. A Boolean response cannot recover these IDs.
+- `pgc` pairs `xqb.i` at 0x054 with `ax7.o` at 0x100. `ip4` pairs
+  `b1.i` at 0x351 with `hb.o` at 0x080. The integer subset multiplies
+  by 1000 or 100 exactly. Reject fractions, remainders and the all-ones
+  sentinel. No rounding is applied.
+- `gr5.i` and `yc5.i` are shared dispatchers. `v51(Integer)` chooses a
+  two-byte SET in `hb.o` at 0x394. The width-dependent `ib.g` branch at
+  0x229 also handles longer replies. Accept only the matching two-byte
+  form. Exclude zero, 65535 and addresses outside the indicated Mesh
+  domain. The simulator does not resolve scene or group membership.
+- `mm3.x` selects `et5.L`, `et5.O` or `et5.R` for the folding door.
+  `sg0(List)` limits the list to five entries and allocates ten bytes.
+  `hb.o` at 0x4e5 writes little-endian pairs in order and pads with
+  zero pairs. `ib.g` at 0x29a reads pairs through `loe.f`, skipping
+  zeros. The simulator accepts only unique unicast addresses 1–32767
+  and trailing padding. Ten zeros represent an empty list. A missing
+  payload still represents no value. The simulator does not validate
+  actual group membership or authorize replacing a list on a device.
+
+The independent fixtures in `lichtpfad_manager/tests/test_vendor_codec.py`
+specify complete C5 payloads for all 50 supported fields. They are
+synthetic examples derived from the app paths above. They do not
+represent recorded radio exchanges.
 
 ## Reproducing the Connect 4.2.3-101 comparison
 

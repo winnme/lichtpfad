@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { translate } from "./managerText";
+import VendorSimulation from "./VendorSimulation.vue";
 import Roster from "./Roster.vue";
 import LampAudit from "./LampAudit.vue";
 import Administration from "./Administration.vue";
@@ -137,7 +138,12 @@ const firmwareLabels: Record<string, string[]> = {
   ),
 };
 const fw = computed(() => firmwareLabels[lang.value]);
-const tabs = computed(() => [...t.value.slice(0, 10), "Firmware"]);
+const canSimulate = computed(() => !readOnly.value && role.value !== "viewer");
+const tabs = computed(() => [
+  ...t.value.slice(0, 10),
+  "Firmware",
+  ...(canSimulate.value ? [translate(lang.value, "vendorDemo")] : []),
+]);
 const last = computed(() => data.value?.history?.[0]);
 const lamps = computed<any[]>(() => last.value?.devices ?? []);
 const reasons: Record<string, number> = {
@@ -308,7 +314,8 @@ async function refreshLive() {
 let poll: number;
 let discoveryPoll: number;
 async function refreshProjects() {
-  if (readOnly.value || busy.value || document.hidden) return;
+  if (section.value === 11 || readOnly.value || busy.value || document.hidden)
+    return;
   try {
     const next = await request("api/projects");
     if (!projects.value.length && next.length) load(section.value);
@@ -338,6 +345,7 @@ function load(page: number) {
     targets.value = [];
     history.value = [];
     config.value = { profiles: [], neighbors: [] };
+    if (page === 11) return;
     projects.value = await request("api/projects");
     if (!projects.value.length) return;
     if (dashboard(page)) {
@@ -441,7 +449,7 @@ onMounted(() => load(0));
       v-model="index"
       @change="load(section)"
       :disabled="busy"
-      v-if="projects.length"
+      v-if="projects.length && section !== 11"
     >
       <option v-for="(p, i) in projects" :value="i">
         {{ p.project }} / {{ p.network }}
@@ -471,12 +479,19 @@ onMounted(() => load(0));
       />
       <div class="line">
         <h1>{{ tabs[section] }}</h1>
-        <button @click="load(section)" :disabled="busy">
+        <button v-if="section !== 11" @click="load(section)" :disabled="busy">
           {{ busy ? "…" : t[10] }}
         </button>
       </div>
       <p role="status" v-if="message">{{ t[message] }}</p>
-      <p v-if="!projects.length && !busy && !message">{{ t[11] }}</p>
+      <VendorSimulation
+        v-if="section === 11 && canSimulate"
+        :lang="lang"
+        :request="request"
+      />
+      <p v-if="section !== 11 && !projects.length && !busy && !message">
+        {{ t[11] }}
+      </p>
       <Overview
         v-if="dashboard(section) && data"
         :devices="data.devices"
@@ -488,7 +503,9 @@ onMounted(() => load(0));
         :live="readOnly"
       />
       <fieldset
-        v-if="projects.length && !(dashboard(section) && data)"
+        v-if="
+          section !== 11 && projects.length && !(dashboard(section) && data)
+        "
         :disabled="busy || readOnly || role === 'viewer'"
       >
         <Administration

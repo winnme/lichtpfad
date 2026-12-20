@@ -97,3 +97,29 @@ The regression tests reproduce premature expiry before dispatch. A
 field trace also showed a request reaching the sent state before timing
 out. That sequence requires separate investigation. Keep radio deadlines
 and write retry behaviour unchanged.
+
+## Limit vendor SET simulation to independently reversible representations
+
+**Id:** 76f2c996-7338-4526-9870-806079135cc5
+**Type:** decision
+**Status:** active
+**Evidence:** confirmed
+**Source:** docs/mesh-matrix.md, lichtpfad_manager/tests/test_vendor_codec.py
+**Revisit when:** another Connect version changes its adapters or controlled hardware readback resolves a conflict
+
+Follow each SET adapter in Connect 4.2.3-101 separately from its STATUS
+decoder. Two fields lose information. Neighbour lightness 0x0007 sends a
+16-bit value. Nightmatic 0x0016 sends one of four mode IDs. Both response
+decoders check a Boolean. Keep both fields available for diagnostic GET
+and reject typed SET and value-bearing simulated STATUS for them.
+
+For the other 50 fields the offline simulator uses a reversible subset.
+Require exact integer scales and canonical list padding. Reject fractional
+responses and unknown sentinels to prevent a rounded or missing value
+from becoming a simulated restore point. Test complete Access frames
+against fixed fixtures because a simulator using the same codec as its
+client could otherwise confirm a shared encoding error.
+
+Keep these codecs separate from the gateway transport. A matching export,
+model binding or account establishes no product-specific write range.
+Production vendor writes remain disabled.

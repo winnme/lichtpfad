@@ -385,7 +385,7 @@ try {
   await page.goto(base);
   const tabs = page.locator("nav button");
   await page.getByText("Timeouts", { exact: false }).first().waitFor();
-  assert.equal(await tabs.count(), 11);
+  assert.equal(await tabs.count(), 12);
   for (const language of ["de", "pl", "fr", "en"]) {
     await page.locator("header select").last().selectOption(language);
     for (let i = 0; i < 11; i++) {

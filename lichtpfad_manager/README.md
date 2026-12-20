@@ -1,8 +1,34 @@
 # Lichtpfad Manager
 
-Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.1-alpha.35 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 3.2.2. This restricted alpha covers existing networks. Direct commissioning, physical reset and lamp firmware installation are disabled in the add-on. Do not rely on the add-on for recovery of Mesh keys.
+Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.1-alpha.36 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 3.2.2. This restricted alpha covers existing networks. Direct commissioning, physical reset and lamp firmware installation are disabled in the add-on. Do not rely on the add-on for recovery of Mesh keys.
 
 For an existing installation, [export the previous manager configuration](../docs/migration.md) before changing the add-on ID.
+
+## Simulate manufacturer values
+
+In the installed Manager, administrators and operators can open
+**Simulate manufacturer values** with or without a configured gateway.
+Choose one of 50 supported fields. For scalar values, enter two different
+integers within the displayed range. For folding-door membership, enter
+up to five distinct unicast addresses as comma-separated decimal numbers.
+A blank input represents an empty list. Order matters. Properties 0x0007
+and 0x0016 remain unavailable because their encoders and decoders disagree.
+Review the current and proposed values
+alongside the encoded SET and GET packets. These values belong to a
+simulated lamp. This tool cannot address a gateway, a real lamp or the cloud.
+
+Confirm within 90 seconds. Manager checks the baseline again, applies one
+simulated SET and decodes a separate status reply to verify the result.
+Try **Simulate a missing reply after writing** to see an unconfirmed change.
+Select **Review restore** to read the simulated lamp again. The current value
+must match the proposed change. Confirm the new preview to restore the
+original value and check its readback.
+
+Each exercise is private to the session and its Ingress identity when
+available. Leaving the view loses the session handle. The in-memory record
+expires within 15 minutes or on restart. The dedicated
+`/api/simulation/vendor/` handlers accept no device address or raw packet.
+The live manufacturer API remains read-only. See the [field evidence](../docs/mesh-matrix.md).
 
 ## Home Assistant
 
@@ -669,3 +695,32 @@ before submitting the fixed retry action. The gateway checks mesh readiness,
 restart state, scan freshness, availability and revision under its lock.
 A submission acknowledgement confirms only that the request was accepted.
 There is no automatic resubmission. A timeout may leave the scan running.
+
+### Compare manufacturer profiles in two Connect exports
+
+In **Steinel Connect · LPCFG**, use the existing Cloud login and select a
+network, or select a current local JSON export. Open **Compare manufacturer
+profiles** and choose an earlier full JSON export for the same network.
+The reference stays in this browser. The comparison never submits credentials,
+saves either file or contacts a lamp. The existing Cloud login still uses
+the encrypted vault described above. Selecting another current file or
+closing the comparison clears the result.
+
+Both files must have unique, matching address and scene assignments with the
+same profile IDs. Lamps are matched by address, UUID and product, groups by
+address, group record ID and member identities. Partial or ambiguous inputs
+are rejected. Addresses appear in hexadecimal. The table shows exported
+profile values, which can differ from live device settings. Zero and false
+are values. A missing or null field counts as added or missing if only one
+side has a value. Fields absent on both sides do not count as matches.
+Select **Show unchanged fields** to inspect equal values.
+
+The **Fields checked** panel lists the same 28 numeric and boolean fields
+per assignment as the comparison code.
+
+| Connect section | Export fields |
+| --- | --- |
+| neighborSettings | neighborLevel, neighborBacklight |
+| lightingSettings | mainLightLevel, mainLightTime, mainLightImpulse, mainLightBacklight, dimModeDynamic, baseLightLevel, baseLightTime, softStart, softEnd |
+| occupancySettings | ecoMode, kindergartenEnabled, kindergartenTime |
+| brightnessSettings | minAmbientLuxLevel, dimThresholdMaxLuxLevel, dimMinLightLevel, dimMaxLightLevel, constantLightingControl, regulatorKiu, regulatorKid, regulatorKpu, regulatorKpd, regulatorAccuracy, constantLightingControlHysteresis, minLightLevel, maxLightLevel, disableOnLightLevel |

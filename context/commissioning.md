@@ -139,3 +139,19 @@ Long-running synchronous restores can lose the connection after a successful
 write. Issue one short-lived token at a time and require fresh proof for
 every field. Never repeat an unconfirmed action. Preserve each completed
 field so a later device read can reconcile a partial restore.
+
+## Keep manufacturer write rehearsals outside the real gateway API
+
+**Id:** 5fa56a80-dc3d-4caa-90be-64ad7c1986d3
+**Type:** decision
+**Status:** active
+**Evidence:** confirmed
+**Source:** lichtpfad_manager/tests/test_vendor_simulation.py
+**Revisit when:** an isolated compatible lamp has passed write and restore checks
+
+An app encoder can establish the packet layout. It cannot establish that
+a given lamp accepts a write or safely returns to its old state. Use an
+in-memory model with a synthetic baseline and no gateway address. Bind a
+single-use confirmation to that model and the Ingress user. Keep missing
+readbacks unconfirmed. A restore needs a fresh matching read and its own
+approval so stale values cannot overwrite a later change.
