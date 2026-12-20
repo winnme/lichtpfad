@@ -355,3 +355,27 @@ write-rejection checks. After container shutdown the gateway reported
 of 5052 and 1936 bytes and zero allocation failures at 257 seconds uptime.
 This run did not exercise Supervisor Ingress, a physical power cut, USB
 commissioning, migration to a different sender or cloud writes.
+
+### USB acceptance on the spare WROOM-32
+
+A separate 4 MiB ESP32-D0WD-V3 on COM3 booted the same rc.7 application
+after a verified USB flash. The original ESP-AT dump was checked against
+flash and stored encrypted outside Git. The Manager used a temporary
+2.4 GHz Windows hotspot for this test.
+
+The blank paired board reported pairing 1 and bootstrap format 1. The
+Manager rejected an occupied address and the board rejected an incorrect
+pairing proof. An archive-only commit reproduced all 55118 source bytes.
+A USB EN reset during validated staging, before commit, retained revision 1
+and cleared the pending state. A subsequent discard also preserved revision 1.
+After commit and reset the board reported revision 2, the new sender,
+Mesh disabled and all devices unselected. The Manager rejected repeat
+allocation in the same data directory. Keep that reservation when moving
+the Manager data. The test did not interrupt power during a flash write.
+
+After device selection the spare reported Mesh ready but received zero
+Mesh messages during the short observation. Neither lamp was verified
+on the spare. The production gateway continued to receive messages.
+Radio acceptance on the spare remains open. The final USB write replaced
+the test NVS with the original pairing-only image. The flash hash and
+rc.7 boot were verified and the temporary network stopped.
