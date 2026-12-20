@@ -1,6 +1,6 @@
 # Lichtpfad Manager
 
-Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.24 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 3.2.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
+Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.25 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 3.2.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
 
 For an existing installation, [export the previous manager configuration](../docs/migration.md) before changing the add-on ID.
 
@@ -547,3 +547,13 @@ update over a private profile. Hardware TLS headroom remains unverified.
 Admins can inspect the most recent 500 write attempts and snapshot reads
 under Project. Times are UTC. Entries use a truncated user hash, role,
 route template and status. Rejected requests may lack a matched route.
+
+## Lamp comparison
+
+Save a confirmed reading as a target for its network, UUID, model,
+element and property. Subsequent scans compare against this target even
+if the previous reading changed. Optional recheck runs once, five minutes
+after a scan, while the view stays open. Use Preview and confirm each LC
+restore separately. Unsupported properties, missing model bindings and
+ambiguous elements cannot be restored. The twelve Steinel diagnostics
+include neighbour brightness in raw hex. Its wire width is unresolved.

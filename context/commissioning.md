@@ -74,3 +74,16 @@ A shared firmware image would expose a shared TLS key. Generate one
 private USB build per reserved IP. Pin the public certificate and check
 the HA binding when available. Keep administrative logs bounded and
 exclude bodies, URLs and query values because they can contain credentials.
+
+## Keep lamp targets independent of the last successful sample
+
+**Id:** 23cfbe56-7da4-445d-99ca-18ac5cedb84b
+**Type:** decision
+**Status:** active
+**Evidence:** confirmed
+**Revisit when:** neighbour brightness has a verified encoding and readback
+
+Repeated reads must preserve the baseline. Bind targets to the hardware,
+element and model so replacements cannot inherit a write. Vendor status
+and profile widths disagree, so preserve raw bytes and limit restoration
+to validated LC properties after a new preview.

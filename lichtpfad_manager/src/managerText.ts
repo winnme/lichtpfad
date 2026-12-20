@@ -1,4 +1,22 @@
 export const messages: Record<string, [string, string, string, string]> = {
+  repeatScan: [
+    "Nach 5 Minuten einmal erneut prüfen",
+    "Recheck once after 5 minutes",
+    "Revérifier une fois après 5 minutes",
+    "Sprawdź ponownie po 5 minutach",
+  ],
+  pin: [
+    "Als Sollwert speichern",
+    "Save as target",
+    "Enregistrer la consigne",
+    "Zapisz jako wartość docelową",
+  ],
+  drift: [
+    "Abweichung vom Sollwert",
+    "Target mismatch",
+    "Écart à la consigne",
+    "Odchylenie od celu",
+  ],
   audit: [
     "Zugriffsprotokoll",
     "Access log",

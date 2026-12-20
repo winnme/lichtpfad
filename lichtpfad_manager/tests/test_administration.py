@@ -373,3 +373,55 @@ def test_private_tls_pins_device_and_address(tmp_path):
     handshake(ITEM["host"])
     with pytest.raises(ssl.SSLCertVerificationError):
         handshake("192.168.10.4")
+
+
+def test_vendor_drift_raw_read_and_stale_pin(tmp_path, monkeypatch):
+    monkeypatch.setattr(server, "DATA", tmp_path)
+    monkeypatch.setattr(server, "gateway", lambda _: ({}, "net"))
+    monkeypatch.setattr(server.time, "sleep", lambda _: None)
+    node = {
+        "verified": True,
+        "available": True,
+        "selected": True,
+        "uuid": "first",
+        "address": 2,
+        "pending_controls": False,
+        "models": [
+            {"element": 3, "company": 0x0563, "model": 0x1001, "imported_app_key": 0}
+        ],
+    }
+    job = {
+        "id": 4,
+        "address": 3,
+        "model": "1001",
+        "property": 7,
+        "state": "value",
+        "raw": "0000",
+    }
+
+    def fetch(item, path, values=None):
+        if path == "/api/v2/devices":
+            return {"nodes": [node]}
+        if values:
+            assert path == "/api/v2/properties/read" and values == {
+                "model": "1001",
+                "address": 3,
+                "property": 7,
+            }
+        return job
+
+    monkeypatch.setattr(server, "fetch", fetch)
+    assert server.vendor_read(0, 2, 7)["actual"] == "0000"
+    target = server.Baseline(uuid="first", element=3, actual="0000")
+    server.pin(0, "vendor", 7, target)
+    job["raw"] = "01"
+    assert server.vendor_read(0, 2, 7)["drift"]
+    with pytest.raises(HTTPException):
+        server.pin(0, "vendor", 7, target)
+    job["model"] = "1310"
+    with pytest.raises(HTTPException):
+        server.vendor_read(0, 2, 7)
+    with pytest.raises(HTTPException):
+        server.vendor_read(0, 2, 8)
+    with pytest.raises(HTTPException):
+        server.lc_job({}, 3, 7, {"value": 1}, vendor=True)

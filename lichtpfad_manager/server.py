@@ -142,7 +142,7 @@ async def authorized(request, call_next):
         and not (
             request.state.role == "operator"
             and re.fullmatch(
-                r"/api/[0-9]+/(read|lc/[0-9]+/[0-9]+|journal|scan|profile-review|profile-confirm|preview|confirm/[a-zA-Z0-9_-]+)",
+                r"/api/[0-9]+/(read|(?:lc|vendor)/[0-9]+/[0-9]+|journal|scan|profile-review|profile-confirm|preview|confirm/[a-zA-Z0-9_-]+)",
                 request.url.path,
             )
         )
@@ -521,8 +521,11 @@ def lc_maximum(field):
     raise HTTPException(422)
 
 
-def lc_job(item, element, field, write=None):
-    command = {"model": "1310", "address": element, "property": field}
+def lc_job(item, element, field, write=None, *, vendor=False):
+    if vendor and (write or field not in {1, 2, 5, 6, 7, 9, 10, 11, 12, 17, 23, 24}):
+        raise HTTPException(422)
+    model = "1001" if vendor else "1310"
+    command = {"model": model, "address": element, "property": field}
     if write:
         command.update(write)
     route = "/api/v2/lc/apply" if write else "/api/v2/properties/read"
@@ -533,7 +536,7 @@ def lc_job(item, element, field, write=None):
         if (
             status["id"] != job["id"]
             or status["address"] != element
-            or status["model"] != "1310"
+            or status["model"] != model
             or status["property"] != field
         ):
             raise HTTPException(409)
@@ -545,6 +548,10 @@ def lc_job(item, element, field, write=None):
             raw = bytes.fromhex(status["raw"])
         except (ValueError, TypeError):
             raise HTTPException(502) from None
+        if vendor:
+            if not 1 <= len(raw) <= 16:
+                raise HTTPException(409)
+            return raw.hex(), status["id"]
         if 50 <= field <= 53 and not write:
             if len(raw) != 4:
                 raise HTTPException(409)
@@ -617,20 +624,81 @@ def inspect_lc(index: int, address: int, field: int):
         raise HTTPException(409)
     try:
         device = observed(item, address, field)
-        key = f"lc/{net}/{device['uuid']}/{device['element']}/{field}"
-        actual = device[field]
-        with database() as db:
-            previous = db.execute(
-                "SELECT value FROM settings WHERE key=?", (key,)
-            ).fetchone()
-            db.execute(
-                "INSERT OR REPLACE INTO settings VALUES(?,?)", (key, json.dumps(actual))
-            )
-        return {
-            "uuid": device["uuid"],
-            "actual": actual,
-            "previous": json.loads(previous[0]) if previous else None,
-        }
+        return sample(net, device, field, device[field], "lc")
+    finally:
+        write_lock.release()
+
+
+def sample(net, device, field, actual, model):
+    key = f"{model}/{net}/{device['uuid']}/{device['element']}/{field}"
+    with database() as db:
+        previous = db.execute(
+            "SELECT value FROM settings WHERE key=?", (key,)
+        ).fetchone()
+        target = db.execute(
+            "SELECT value FROM settings WHERE key=?", ("target/" + key,)
+        ).fetchone()
+        db.execute(
+            "INSERT OR REPLACE INTO settings VALUES(?,?)", (key, json.dumps(actual))
+        )
+    desired = json.loads(target[0]) if target else None
+    return {
+        "uuid": device["uuid"],
+        "element": device["element"],
+        "actual": actual,
+        "previous": json.loads(previous[0]) if previous else None,
+        "target": desired,
+        "drift": desired is not None and actual != desired,
+    }
+
+
+class Baseline(BaseModel, extra="forbid"):
+    uuid: str = Field(min_length=1, max_length=64, pattern="^[a-zA-Z0-9-]+$")
+    element: int = Field(ge=1, le=32767)
+    actual: int | float | str
+
+
+@app.post("/api/{index}/baseline/{model}/{field}")
+def pin(index: int, model: Literal["lc", "vendor"], field: int, values: Baseline):
+    _, net = gateway(index)
+    key = f"{model}/{net}/{values.uuid}/{values.element}/{field}"
+    with database() as db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+        if not row or json.loads(row[0]) != values.actual:
+            raise HTTPException(409)
+        db.execute(
+            "INSERT OR REPLACE INTO settings VALUES(?,?)", ("target/" + key, row[0])
+        )
+    return {"target": json.loads(row[0])}
+
+
+@app.post("/api/{index}/vendor/{address}/{field}")
+def vendor_read(index: int, address: int, field: int):
+    item, net = gateway(index)
+    if not write_lock.acquire(blocking=False):
+        raise HTTPException(409)
+    try:
+        device = next(
+            (
+                d
+                for d in fetch(item, "/api/v2/devices")["nodes"]
+                if d["address"] == address
+            ),
+            None,
+        )
+        check_observation(device, field)
+        targets = [
+            m["element"]
+            for m in device["models"]
+            if m["company"] == 0x0563
+            and m["model"] == 0x1001
+            and m["imported_app_key"] is not None
+        ]
+        if len(targets) != 1:
+            raise HTTPException(409)
+        raw, _ = lc_job(item, targets[0], field, vendor=True)
+        return sample(net, device | {"element": targets[0]}, field, raw, "vendor")
     finally:
         write_lock.release()
 
