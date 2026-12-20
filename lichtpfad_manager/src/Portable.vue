@@ -2,10 +2,10 @@
 import { computed, ref } from "vue";
 const props = defineProps<{ lang: string; gateway: number }>();
 const labels: Record<string, string> = {
-  de: "Vorschau|Sicherungspasswort (mind. 12 Bytes)|Verschlüsseln|Original herunterladen (enthält Schlüssel)|Diagnose|Datei, Zugang oder Passwort prüfen|Cloud-Passwort|Tresorpasswort (mind. 12 Bytes)|Anmelden und speichern|Netze laden|Zugang löschen|Bereiche|Produkte|Hauptlicht|Grundlicht|Dämmerungsschwelle|Helligkeitssensor der Gruppe|Vollautomatik|Passwörter getrennt sichern. Kein Schreiben auf Geräte.|Verlauf Nr.|Aktualisiertes JSON (enthält Schlüssel)",
-  en: "Preview|Backup passphrase (12 bytes minimum)|Encrypt|Download original (contains keys)|Diagnostics|Check file, credentials or passphrase|Cloud password|Vault passphrase (12 bytes minimum)|Sign in and save|Load networks|Forget account|Areas|Products|Main light|Basic light|Twilight threshold|Group brightness sensor|Fully automatic|Keep passwords separately. No device writes.|History ID|Updated JSON (contains keys)",
-  fr: "Aperçu|Mot de passe de sauvegarde (12 octets minimum)|Chiffrer|Télécharger l’original (contient des clés)|Diagnostic|Vérifiez le fichier et les mots de passe|Mot de passe cloud|Mot de passe du coffre (12 octets minimum)|Connexion et enregistrement|Charger les réseaux|Effacer le compte|Zones|Produits|Éclairage principal|Balisage|Seuil de luminosité|Capteur de luminosité du groupe|Automatique|Conservez les mots de passe séparément. Aucune écriture sur les appareils.|N° historique|JSON actualisé (contient des clés)",
-  pl: "Podgląd|Hasło kopii (minimum 12 bajtów)|Szyfruj|Pobierz oryginał (zawiera klucze)|Diagnostyka|Sprawdź plik i hasła|Hasło w chmurze|Hasło sejfu (minimum 12 bajtów)|Zaloguj i zapisz|Wczytaj sieci|Usuń konto|Obszary|Produkty|Światło główne|Światło bazowe|Próg zmierzchu|Czujnik jasności grupy|Pełna automatyka|Przechowuj hasła oddzielnie. Brak zapisu do urządzeń.|Nr historii|Zaktualizowany JSON (zawiera klucze)",
+  de: "Vorschau|Sicherungspasswort (mind. 12 Bytes)|Verschlüsseln|Original herunterladen (enthält Schlüssel)|Diagnose|Datei, Zugang oder Passwort prüfen|Cloud-Passwort|Tresorpasswort (mind. 12 Bytes)|Anmelden und speichern|Netze laden|Zugang löschen|Bereiche|Produkte|Hauptlicht|Grundlicht|Dämmerungsschwelle|Helligkeitssensor der Gruppe|Vollautomatik|Passwörter getrennt sichern. Kein Schreiben auf Geräte.|Verlauf Nr.|Aktualisiertes JSON (enthält Schlüssel)|Bewegungsmelder|Szenen|Konstantlichtregelung|An|Aus|Nicht zugeordnet",
+  en: "Preview|Backup passphrase (12 bytes minimum)|Encrypt|Download original (contains keys)|Diagnostics|Check file, credentials or passphrase|Cloud password|Vault passphrase (12 bytes minimum)|Sign in and save|Load networks|Forget account|Areas|Products|Main light|Basic light|Twilight threshold|Group brightness sensor|Fully automatic|Keep passwords separately. No device writes.|History ID|Updated JSON (contains keys)|Motion detector|Scenes|Constant lighting control|On|Off|Unassigned",
+  fr: "Aperçu|Mot de passe de sauvegarde (12 octets minimum)|Chiffrer|Télécharger l’original (contient des clés)|Diagnostic|Vérifiez le fichier et les mots de passe|Mot de passe cloud|Mot de passe du coffre (12 octets minimum)|Connexion et enregistrement|Charger les réseaux|Effacer le compte|Zones|Produits|Éclairage principal|Balisage|Seuil de luminosité|Capteur de luminosité du groupe|Automatique|Conservez les mots de passe séparément. Aucune écriture sur les appareils.|N° historique|JSON actualisé (contient des clés)|Détecteur de mouvement|Scènes|Régulation constante|Marche|Arrêt|Sans affectation",
+  pl: "Podgląd|Hasło kopii (minimum 12 bajtów)|Szyfruj|Pobierz oryginał (zawiera klucze)|Diagnostyka|Sprawdź plik i hasła|Hasło w chmurze|Hasło sejfu (minimum 12 bajtów)|Zaloguj i zapisz|Wczytaj sieci|Usuń konto|Obszary|Produkty|Światło główne|Światło bazowe|Próg zmierzchu|Czujnik jasności grupy|Pełna automatyka|Przechowuj hasła oddzielnie. Brak zapisu do urządzeń.|Nr historii|Zaktualizowany JSON (zawiera klucze)|Czujnik ruchu|Sceny|Regulacja stałego światła|Wł.|Wył.|Nieprzypisane",
 };
 const t = computed(() => labels[props.lang].split("|"));
 const transaction = ref<number>();
@@ -18,6 +18,19 @@ const file = ref<File>(),
   busy = ref(false),
   failed = ref(false),
   networks = ref<{ name: string; id: string }[]>([]);
+const hex = (n: number) => n.toString(16).padStart(4, "0").toUpperCase();
+const areas = computed(() => {
+  const view = preview.value;
+  const names = new Map(view.zones.map((zone: any) => [zone.id, zone.area]));
+  return [...view.areas, { id: null, name: t.value[26] }]
+    .map((area) => ({
+      ...area,
+      products: view.products.filter(
+        (p: any) => (names.get(p.zone) ?? null) === area.id,
+      ),
+    }))
+    .filter((area) => area.id !== null || area.products.length);
+});
 function select(next?: File) {
   file.value = next;
   preview.value = null;
@@ -153,16 +166,51 @@ async function run(action: string, id = "") {
     </fieldset>
     <template v-if="preview">
       <h3>{{ preview.network }}</h3>
-      <p>
-        {{ t[11] }} · {{ preview.areas.map((a: any) => a.name).join(", ") }}
-      </p>
-      <p>
-        {{ t[12] }} · {{ preview.products.map((p: any) => p.name).join(", ") }}
-      </p>
-      <p v-for="f in preview.functions">
-        {{ f.group.toString(16).toUpperCase() }} · {{ t[16] }} ·
-        {{ f.leader?.toString(16).padStart(4, "0") ?? "–" }}
-      </p>
+      <h4>{{ t[11] }}</h4>
+      <section v-for="area in areas" :key="area.id">
+        <strong>{{ area.name }}</strong> · {{ t[12] }}
+        <div v-for="product in area.products" :key="product.address">
+          <p>
+            {{ product.name }} · {{ hex(product.address) }} ·
+            {{ product.firmware }}
+          </p>
+          <ul>
+            <li
+              v-for="sensor in preview.sensors.filter(
+                (s: any) => s.node === product.address,
+              )"
+              :key="sensor.kind + sensor.element"
+            >
+              <label
+                ><input
+                  v-if="sensor.kind === 'lux'"
+                  type="radio"
+                  disabled
+                  :name="'lux-' + product.group"
+                  :checked="
+                    preview.functions.some(
+                      (f: any) =>
+                        f.group === product.group &&
+                        f.leader === sensor.element,
+                    )
+                  "
+                />
+                <input
+                  v-else
+                  type="checkbox"
+                  disabled
+                  :checked="sensor.enabled"
+                />
+                {{ sensor.kind === "lux" ? t[16] : t[21] }} ·
+                {{ hex(sensor.element) }} ·
+                {{ sensor.enabled ? t[24] : t[25] }}</label
+              >
+            </li>
+          </ul>
+        </div>
+      </section>
+      <h4>{{ t[22] }}</h4>
+      <p>{{ preview.scenes.map((s: any) => s.name).join(", ") }}</p>
       <p v-for="p in preview.profiles">
         {{
           p.addresses
@@ -172,6 +220,9 @@ async function run(action: string, id = "") {
         · {{ p.name }} · {{ p.mode === "FULL" ? t[17] : p.mode }} · {{ t[13] }}
         {{ p.main }} % / {{ p.seconds }} s · {{ t[14] }} {{ p.base }} % /
         {{ p.baseSeconds }} s · {{ t[15] }} {{ p.lux }} lx
+        <span v-if="p.constant !== null">
+          · {{ t[23] }} · {{ p.constant ? t[24] : t[25] }}</span
+        >
       </p>
     </template>
   </article>
@@ -191,6 +242,15 @@ button {
 input {
   display: block;
   width: min(100%, 28rem);
+}
+input[type="radio"],
+input[type="checkbox"] {
+  display: inline;
+  width: auto;
+}
+ul {
+  list-style: none;
+  padding: 0;
 }
 article {
   overflow-wrap: anywhere;

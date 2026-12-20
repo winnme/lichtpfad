@@ -33,6 +33,29 @@ try {
       return route.fulfill({ path: resolve("dist", path || "index.html") });
     if (request.method() === "POST") {
       assert.equal(request.headers()["x-steinel"], "1");
+      if (path === "api/portable/preview") {
+        assert.deepEqual(
+          request.postDataBuffer(),
+          Buffer.from([0, 0, 123, 125]),
+        );
+        return route.fulfill({
+          json: {
+            view: {
+              network: "Example",
+              areas: [{ id: "a", name: "North" }],
+              zones: [{ id: "z", area: "a" }],
+              products: [{ address: 2, zone: "z", name: "Lamp", group: 49152 }],
+              sensors: [
+                { kind: "motion", node: 2, element: 4, enabled: true },
+                { kind: "lux", node: 2, element: 5, enabled: true },
+              ],
+              functions: [{ group: 49152, leader: 5 }],
+              profiles: [],
+              scenes: [{ name: "Evening scene" }],
+            },
+          },
+        });
+      }
       if (path === "api/0/firmware/rehearse") {
         assert.equal(
           request.headers()["content-type"],
@@ -172,6 +195,24 @@ try {
   assert.deepEqual(configuration.profiles, [
     { name: "Evening", threshold: 0, run_time: 0 },
   ]);
+  await tabs.nth(9).click();
+  await page.locator('input[accept=".json,.lpcfg"]').setInputFiles({
+    name: "sample.json",
+    mimeType: "application/json",
+    buffer: Buffer.from("{}"),
+  });
+  await page.getByRole("button", { name: "Preview", exact: true }).click();
+  await page.getByText("Evening scene").waitFor();
+  assert.ok(
+    await page
+      .getByRole("radio", { name: /Group brightness sensor.*0005/ })
+      .isChecked(),
+  );
+  assert.ok(
+    await page
+      .getByRole("checkbox", { name: /Motion detector.*0004/ })
+      .isChecked(),
+  );
   assert.deepEqual(errors, []);
   console.log(
     "Manager browser passed for 44 Ingress views and local profile save",

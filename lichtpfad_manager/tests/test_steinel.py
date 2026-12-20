@@ -239,3 +239,26 @@ def test_store_interruption_and_recovery(network, tmp_path):
     restored = subprocess.run([binary], input=blob, capture_output=True, check=True)
     assert restored.stdout == blob
     assert lpcfg.decode(restored.stdout, secret) == (raw, 1, [])
+
+
+@pytest.mark.skipif(not os.getenv("LICHTPFAD_REFERENCE"), reason="private reference")
+def test_updated_reference_one_product_only():
+    raw = Path(os.environ["LICHTPFAD_REFERENCE"]).read_bytes()
+    expected = steinel.parse(raw)
+    node = next(
+        n for n in expected["nodes"] if steinel.address(n["unicastAddress"]) == 2
+    )
+    vendor = expected["steinel"]
+    (pid,) = [p["profileId"] for p in vendor["addressProfiles"] if p["address"] == 2]
+    (settings,) = [s for s in vendor["brightnessSettings"] if s["profileId"] == pid]
+    settings["minAmbientLuxLevel"] = 21
+    row = {
+        "state": "confirmed",
+        "uuid": node["UUID"],
+        "address": 2,
+        "field": "threshold",
+        "before": 2000,
+        "actual": 2100,
+        "desired": 2100,
+    }
+    assert steinel.parse(steinel.updated(raw, [row])) == expected
