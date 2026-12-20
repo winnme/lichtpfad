@@ -282,7 +282,10 @@ def upload(session, base, image):
         allow_redirects=False,
     )
     response.raise_for_status()
-    require(response.status_code == 200, "Unexpected upload response")
+    require(
+        response.status_code == 200 and response.text.strip() == "Update Successful!",
+        "Gateway rejected upload",
+    )
 
 
 def main():

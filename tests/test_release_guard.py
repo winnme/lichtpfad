@@ -67,6 +67,12 @@ class ReleaseGuard(unittest.TestCase):
         with self.assertRaises(InvalidSignature):
             verify()
 
+    def test_rejected_upload(self):
+        session = MagicMock()
+        session.post.return_value = MagicMock(status_code=200, text="Update Failed!")
+        with self.assertRaisesRegex(ValueError, "Gateway rejected"):
+            guard.upload(session, "http://gateway.invalid", b"sample")
+
     def test_policy(self):
         guard.eligible("2.12.0-rc.3", "2.12.0", "stable", False)
         guard.eligible("2.12.0", "2.11.0", "stable", True)
@@ -142,7 +148,7 @@ class ReleaseGuard(unittest.TestCase):
             self.assertTrue(args.backup.exists())
             self.assertEqual(options["files"]["update"][1], b"sample")
             status["gateway_version"] = "2.12.0"
-            return MagicMock(status_code=200)
+            return MagicMock(status_code=200, text="Update Successful!")
 
         http.get.side_effect = fetch
         http.post.side_effect = upload

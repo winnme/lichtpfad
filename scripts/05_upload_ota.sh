@@ -41,4 +41,10 @@ gateway_request() {
 
 gateway_request "$BASE_URL/steinel/status" |
   python3 "$ROOT_DIR/scripts/boards.py" "$board" --device
-gateway_request --form "update=@${FIRMWARE};type=application/octet-stream" "$BASE_URL/update"
+result=$(gateway_request --form "update=@${FIRMWARE};type=application/octet-stream" "$BASE_URL/update")
+# The ESPHome handler returns HTTP 200 on both success and failure.
+if [[ "$result" != 'Update Successful!' ]]; then
+  echo 'Gateway did not confirm the upload. Check its status before retrying.' >&2
+  exit 1
+fi
+echo 'Upload accepted. Confirm the new version after reboot.'

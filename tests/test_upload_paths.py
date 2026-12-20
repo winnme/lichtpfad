@@ -34,7 +34,7 @@ def run():
             ("esphome", 'echo "$@"'),
             (
                 "curl",
-                'cat >/dev/null\ncase "$*" in *steinel/status) echo "$STATUS";; *) echo "$@";; esac',
+                'cat >/dev/null\ncase "$*" in *steinel/status) echo "$STATUS";; *) echo "$@" > "$LOG"; echo "${REPLY:-Update Successful!}";; esac',
             ),
             ("00_self_test.sh", "exit 0"),
             ("generate_steinel_page.py", ""),
@@ -45,6 +45,8 @@ def run():
         env = dict(
             os.environ,
             ESPHOME=str(tools / "esphome"),
+            LOG=str(tools / "upload.log"),
+            REPLY="Update Successful!",
             PATH=f"{tools}:{os.environ['PATH']}",
         )
         ota = ["bash", str(tools / "05_upload_ota.sh"), "gateway.invalid"]
@@ -52,6 +54,8 @@ def run():
         (tools / "port").touch()
 
         def request(cmd, success=True):
+            log = Path(env["LOG"])
+            log.unlink(missing_ok=True)
             result = subprocess.run(
                 cmd,
                 check=False,
@@ -62,9 +66,9 @@ def run():
             )
             assert (result.returncode == 0) == success, (cmd, result.stderr)
             assert "example" not in result.stdout + result.stderr
-            if not success:
-                assert "--form" not in result.stdout
-            return result.stdout
+            if not success and env["REPLY"] == "Update Successful!":
+                assert not log.exists()
+            return result.stdout + (log.read_text() if log.exists() else "")
 
         expected = set()
         for name, board in BOARDS.items():
@@ -142,6 +146,9 @@ def run():
             )
         env["STATUS"] = json.dumps({"release_asset_prefix": BOARDS["c3"].prefix})
         assert "lichtpfad-gateway/build/firmware.ota.bin" in request(ota)
+        env["REPLY"] = "Update Failed!"
+        assert "--form" in request(ota, False)
+        env["REPLY"] = "Update Successful!"
         request([*ota, "unknown"], False)
         request([*usb, "unknown"], False)
         builds = request(["bash", str(tools / "04_build_all.sh")])
