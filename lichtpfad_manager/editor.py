@@ -277,9 +277,47 @@ def revise(directory, password, payload):
     )
     result = apply(raw, revision, patch)
     original = source if protected else lpcfg.encode(raw, password)
-    draft = lpcfg.encode(result, password, revision + 1, extensions)
+    draft = lpcfg.encode(
+        result, password, revision + 1, lpcfg.preserve_original(raw, extensions)
+    )
     require(lpcfg.decode(draft, password)[0] == result)
     with gateway_config.LOCK:
         gateway_config.keep(directory, original)
         gateway_config.keep(directory, draft)
     return draft
+
+
+def differences(base_raw, latest_raw):
+    """Report changed editable fields and counts only for opaque manufacturer data."""
+    if base_raw == latest_raw:
+        return None
+    original = steinel.parse(base_raw)
+    current = steinel.parse(latest_raw)
+    require(original["meshUUID"] == current["meshUUID"])
+
+    def count(left, right):
+        if type(left) is not type(right):
+            return 1
+        if isinstance(left, dict):
+            return len(left.keys() ^ right.keys()) + sum(
+                count(left[k], right[k]) for k in left.keys() & right.keys()
+            )
+        if isinstance(left, list):
+            return abs(len(left) - len(right)) + sum(
+                count(a, b) for a, b in zip(left, right, strict=False)
+            )
+        return int(left != right)
+
+    old = [f for f, _, _ in fields(original)]
+    new = [f for f, _, _ in fields(current)]
+    changes = []
+    if len(old) == len(new):
+        for a, b in zip(old, new, strict=True):
+            if any(
+                a.get(k) != b.get(k)
+                for k in ("kind", "field", "targets", "scene", "advanced")
+            ):
+                return {"count": count(original, current), "fields": []}
+            if not same(a["value"], b["value"]):
+                changes.append({"field": a, "after": b["value"]})
+    return {"count": count(original, current), "fields": changes}

@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
@@ -120,6 +121,18 @@ try {
         .inputValue(),
       "18:15:00",
     );
+    const delta = page.locator("[data-differences]");
+    await delta.locator("summary").click();
+    assert.equal(await delta.locator("p").count(), 5);
+    const source = page.waitForEvent("download");
+    await page
+      .getByRole("button", { name: "Download original (contains keys)" })
+      .click();
+    const bytes = await readFile(await (await source).path());
+    assert.ok(bytes.equals(await readFile(process.env.LICHTPFAD_REFERENCE)));
+    const edited = page.waitForEvent("download");
+    await delta.locator("button").click();
+    assert.equal((await edited).suggestedFilename(), "steinel-draft.json");
     assert.deepEqual(errors, []);
   }
   for (const action of [

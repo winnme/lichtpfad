@@ -88,6 +88,7 @@ def convert(action, password, body, rows):
             "revision": revision,
             "view": steinel.project(data),
             "editor": editor.model(raw, revision),
+            "differences": editor.differences(lpcfg.original(raw, optional), raw),
         }
     if action == "protect":
         return download(
@@ -96,7 +97,9 @@ def convert(action, password, body, rows):
     if action == "updated" and rows:
         return download("steinel-updated-backup.json", steinel.updated(raw, rows))
     if action == "original":
-        return download("steinel-backup.json", raw)
+        return download("steinel-backup.json", lpcfg.original(raw, optional))
+    if action == "current":
+        return download("steinel-draft.json", raw)
     if action == "diagnostics":
         view = steinel.project(data)
         return download(

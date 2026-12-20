@@ -202,6 +202,7 @@ const areas = computed(() => {
     .filter((area) => area.id !== null || area.products.length);
 });
 const model = ref<any>();
+const differences = ref<any>();
 const simulated = ref(false);
 const simulationLabel = computed(
   () =>
@@ -286,6 +287,7 @@ async function run(action: string, id = "") {
       simulated.value = action !== "preview";
       const result = await response.json();
       model.value = result.editor;
+      differences.value = result.differences;
       preview.value = result.view;
       return;
     }
@@ -311,9 +313,11 @@ async function run(action: string, id = "") {
           ? "steinel-updated-backup.json"
           : action === "protect"
             ? "lichtpfad.lpcfg"
-            : action === "original"
-              ? "steinel-backup.json"
-              : "diagnostics.json";
+            : action === "current"
+              ? "steinel-draft.json"
+              : action === "original"
+                ? "steinel-backup.json"
+                : "diagnostics.json";
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   } catch {
@@ -487,6 +491,8 @@ async function run(action: string, id = "") {
       <Editor
         v-if="model"
         :model="model"
+        :differences="differences"
+        @current="run('current')"
         :lang="lang"
         offline
         :busy="busy"

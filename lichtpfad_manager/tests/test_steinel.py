@@ -944,7 +944,8 @@ def test_editor_reference_profile_and_roles_round_trip(tmp_path):
     blob = editor.revise(
         tmp_path, secret, len(body).to_bytes(4, "little") + body + source
     )
-    new, rev, _ = lpcfg.decode(blob, secret)
+    new, rev, extensions = lpcfg.decode(blob, secret)
+    assert lpcfg.original(new, extensions) == raw and len(blob) < 16384
     assert rev == 8
     assert source in [p.read_bytes() for p in (tmp_path / "archives").iterdir()]
     view = steinel.project(steinel.parse(new))
@@ -1006,3 +1007,34 @@ def test_editor_advanced_windows_min_max_and_unknown_values(network):
     }
     v["brightnessSettings"][0].update(valid)
     assert steinel.parse(update(**valid)) == network
+
+
+def test_original_embedded_revisions_separate_downloads_and_invalid_origin(network):
+    import json
+
+    import editor
+    import lpcfg
+    import portable
+
+    original = json.dumps(network, indent=2).encode() + b"\n"
+    network["nodes"][0]["name"] = "Edited"
+    raw = json.dumps(network).encode()
+    secret = os.urandom(24)
+    unknown = [(0x8101, b"other"), (0xFF00, b"one"), (0xFF00, b"two")]
+    extensions = lpcfg.preserve_original(original, unknown)
+    assert lpcfg.preserve_original(raw, extensions) == extensions
+    assert extensions[:-1] == unknown
+    assert lpcfg.original(raw, extensions) == original
+    blob = lpcfg.encode(raw, secret, 2, extensions)
+    assert portable.convert("original", secret, blob, []).body == original
+    assert portable.convert("current", secret, blob, []).body == raw
+    delta = portable.convert("preview", secret, blob, [])["differences"]
+    assert delta["count"] == 1 and delta["fields"][0]["after"] == "Edited"
+    assert editor.differences(raw, raw) is None
+    network["meshUUID"] = "55" * 16
+    with pytest.raises(ValueError):
+        lpcfg.original(json.dumps(network).encode(), extensions)
+    with pytest.raises(ValueError):
+        lpcfg.original(raw, extensions + extensions)
+    with pytest.raises(OSError):
+        lpcfg.original(raw, [(lpcfg.ORIGIN, b"LPO1broken")])

@@ -4,6 +4,7 @@ import { compareProfile, type Product, type Reference } from "./readings";
 import type { Model, Field, Value } from "./readings";
 const props = defineProps<{
   model: Model;
+  differences?: { count: number; fields: { field: Field; after: Value }[] };
   lang: string;
   offline?: boolean;
   busy?: boolean;
@@ -11,13 +12,21 @@ const props = defineProps<{
   devices?: Product[];
   elapsed?: number;
 }>();
-const emit = defineEmits<{ save: [patch: string] }>();
+const emit = defineEmits<{ save: [patch: string]; current: [] }>();
 const t = computed(() =>
   ({
     de: "Konfiguration simulieren|Bereich|Gerät|Szene|Lichtprofil|Gruppe|Name|Betriebsart|Hauptlicht (%)|Grundlicht (%)|Nachlaufzeit (s)|Grundlichtnachlaufzeit (s)|Dämmerungsschwelle (lx)|Konstantlichtregelung|Helligkeitssensor der Gruppe|Bewegungsmelder|Vollautomatik|Halbautomatik|Ein|Aus|Änderungen|Zurücksetzen|Entwurf herunterladen|Entwurf laden|Verschlüsselte Kopie erstellen|Nur Simulation. Geräte und Cloud bleiben unverändert.|Datei, Revision oder Werte passen nicht.|Zugeordnete Geräte|Original und neue Revision werden lokal verschlüsselt gesichert. Fortfahren?|Entwurf enthält Namen und Einstellungen im Klartext.|Unbestätigt|Rückgängig|Wiederholen",
     en: "Simulate configuration|Area|Device|Scene|Light profile|Group|Name|Operating mode|Main light (%)|Basic light (%)|Run time (s)|Basic duration (s)|Twilight threshold (lx)|Constant lighting control|Group brightness sensor|Motion detector|Fully automatic|Semi-automatic|On|Off|Changes|Reset|Download draft|Load draft|Create encrypted copy|Simulation only. Devices and cloud stay unchanged.|File, revision or values do not match.|Assigned devices|Save encrypted copies of the original and new revision locally?|Draft contains names and settings in plain text.|Unconfirmed|Undo|Redo",
     fr: "Simuler la configuration|Zone|Appareil|Scène|Profil lumineux|Groupe|Nom|Mode|Éclairage principal (%)|Balisage (%)|Temporisation (s)|Durée du balisage (s)|Seuil (lx)|Régulation constante|Capteur de luminosité du groupe|Détecteur de mouvement|Automatique|Semi-automatique|Activé|Désactivé|Modifications|Réinitialiser|Télécharger le brouillon|Charger le brouillon|Créer une copie chiffrée|Simulation sans modification des appareils ni du cloud.|Fichier, révision ou valeurs incompatibles.|Appareils associés|Enregistrer localement les deux versions chiffrées ?|Noms et réglages en clair dans le brouillon.|Non confirmé|Annuler|Rétablir",
     pl: "Symulacja konfiguracji|Obszar|Urządzenie|Scena|Profil światła|Grupa|Nazwa|Tryb|Światło główne (%)|Światło bazowe (%)|Czas (s)|Czas bazowy (s)|Próg (lx)|Regulacja stała|Czujnik jasności grupy|Czujnik ruchu|Automatyczny|Półautomatyczny|Wł.|Wył.|Zmiany|Resetuj|Pobierz projekt|Wczytaj projekt|Utwórz zaszyfrowaną kopię|Symulacja bez zmian urządzeń i chmury.|Niezgodny plik, wersja lub wartości.|Przypisane urządzenia|Zapisać obie zaszyfrowane wersje lokalnie?|Nazwy i ustawienia w projekcie są jawne.|Niepotwierdzone|Cofnij|Ponów",
+  })[props.lang]!.split("|"),
+);
+const copyLabels = computed(() =>
+  ({
+    de: "Unterschiede zum Original|Geänderte Datenfelder|Aktuellen Entwurf als JSON herunterladen (enthält Schlüssel)",
+    en: "Differences from original|Changed data fields|Download current draft as JSON (contains keys)",
+    fr: "Différences avec l’original|Champs modifiés|Télécharger le brouillon JSON (contient des clés)",
+    pl: "Różnice względem oryginału|Zmienione pola|Pobierz projekt JSON (zawiera klucze)",
   })[props.lang]!.split("|"),
 );
 const keys =
@@ -213,6 +222,18 @@ function actual(f: Field) {
 }
 </script>
 <template>
+  <details class="editor" v-if="differences" data-differences>
+    <summary>
+      {{ copyLabels[0] }} · {{ copyLabels[1] }} {{ differences.count }}
+    </summary>
+    <p v-for="c in differences.fields">
+      {{ c.field.label }} · {{ title(c.field.field) }} ·
+      {{ show(c.field, c.field.value) }} → {{ show(c.field, c.after) }}
+    </p>
+    <button :disabled="busy" @click="emit('current')">
+      {{ copyLabels[2] }}
+    </button>
+  </details>
   <details class="editor" data-editor>
     <summary>
       {{ t[0] }} · Rev. {{ model.revision }} · {{ changes.length }}

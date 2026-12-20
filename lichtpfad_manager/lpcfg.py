@@ -171,3 +171,35 @@ def decode(blob, password):
         and ops == b"".join(operational(data, schema))
     )
     return raw, revision, extensions
+
+
+# Optional extension. The ordinary payload stays usable by older readers.
+ORIGIN = 0x8101
+ORIGIN_PREFIX = b"LPO1"
+
+
+def original(raw, extensions):
+    copies = [
+        payload[4:]
+        for tag, payload in extensions
+        if tag == ORIGIN and payload.startswith(ORIGIN_PREFIX)
+    ]
+    if not copies:
+        return raw
+    require(len(copies) == 1)
+    with gzip.GzipFile(fileobj=io.BytesIO(copies[0])) as stream:
+        source = stream.read(LIMIT + 1)
+    require(0 < len(source) <= LIMIT)
+    data = parse(source)
+    require(UUID(data["meshUUID"]) == UUID(parse(raw)["meshUUID"]))
+    project(data)
+    return source
+
+
+def preserve_original(raw, extensions):
+    if any(
+        tag == ORIGIN and value.startswith(ORIGIN_PREFIX) for tag, value in extensions
+    ):
+        original(raw, extensions)
+        return extensions
+    return [*extensions, (ORIGIN, ORIGIN_PREFIX + gzip.compress(raw, mtime=0))]

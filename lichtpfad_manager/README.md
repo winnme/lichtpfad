@@ -1,6 +1,6 @@
 # Lichtpfad Manager
 
-Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.8 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 2.10.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
+Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.9 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 2.10.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
 
 For an existing installation, [export the previous manager configuration](../docs/migration.md) before changing the add-on ID.
 
@@ -315,3 +315,18 @@ windows, fade settings, dimming limits and neighbor responses. Times use
 the local wall clock from the backup. A window may cross midnight. An
 enabled window must have distinct start and end times. Minimum brightness
 must stay within its maximum. The editor preserves unknown fields.
+
+### Recover the original after editing
+
+Starting with 2.0.0-alpha.9 a new edited LPCFG includes the first input
+file as an encrypted, compressed original. Further edits retain that
+original. **Download original** returns those exact bytes. Under
+**Differences from original**, the Manager shows the number of structural
+changes and the previous and current editable values. Changing one sensor
+can update several references and publication fields. Use **Download
+current draft as JSON** to retrieve the revised version. Both JSON downloads
+contain Mesh credentials. Keep them private.
+
+For drafts created before this extension, the oldest file available
+inside the archive is its current JSON. Recover an earlier source from
+the local copies list if available.
