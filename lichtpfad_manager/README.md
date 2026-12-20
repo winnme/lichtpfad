@@ -1,6 +1,6 @@
 # Lichtpfad Manager
 
-Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.7 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 2.10.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
+Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.8 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 2.10.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
 
 For an existing installation, [export the previous manager configuration](../docs/migration.md) before changing the add-on ID.
 
@@ -307,3 +307,11 @@ scheduler pass (normally once a minute). Older firmware reports an
 unavailable journal. Automatic polling is off by default. Standalone
 live mode keeps all background jobs disabled. The journal sends no
 commands to lamps or to the cloud.
+
+### Advanced profile settings
+
+Enable **Advanced settings** to edit the existing operating and saving
+windows, fade settings, dimming limits and neighbor responses. Times use
+the local wall clock from the backup. A window may cross midnight. An
+enabled window must have distinct start and end times. Minimum brightness
+must stay within its maximum. The editor preserves unknown fields.

@@ -24,7 +24,22 @@ const keys =
   "area device scene profile group name mode main base seconds baseSeconds lux constant leader motion".split(
     " ",
   );
-const title = (key: string) => t.value[keys.indexOf(key) + 1];
+const extra =
+  "mainLightImpulse mainLightBacklight dimModeDynamic softStart softEnd operationTime startOperationTime endOperationTime savingMode startSavingMode endSavingMode dimThresholdMaxLuxLevel dimMinLightLevel dimMaxLightLevel minLightLevel maxLightLevel disableOnLightLevel regulatorAccuracy constantLightingControlHysteresis neighborLevel neighborBacklight".split(
+    " ",
+  );
+const advanced = computed(() =>
+  ({
+    de: "Impuls|Hintergrundlicht|Dynamisches Dimmen|Softstart|Softende|Betriebszeit|Betrieb ab|Betrieb bis|Sparzeit|Sparen ab|Sparen bis|Obere Dimmschwelle (lx)|Dimmminimum (%)|Dimmmaximum (%)|Mindestlicht (%)|Maximallicht (%)|Einschaltpegel deaktivieren|Reglergenauigkeit|Hysterese|Nachbarlicht (%)|Nachbar-Hintergrundlicht|Erweiterte Einstellungen",
+    en: "Impulse|Backlight|Dynamic dimming|Soft start|Soft end|Operating hours|Operation start|Operation end|Saving hours|Saving start|Saving end|Upper dimming threshold (lx)|Minimum dimming (%)|Maximum dimming (%)|Minimum light (%)|Maximum light (%)|Disable switch-on level|Regulator accuracy|Hysteresis|Neighbor light (%)|Neighbor backlight|Advanced settings",
+    fr: "Impulsion|Rétroéclairage|Variation dynamique|Allumage progressif|Extinction progressive|Fonctionnement|Début de fonctionnement|Fin de fonctionnement|Économie|Début économie|Fin économie|Seuil supérieur (lx)|Variation min. (%)|Variation max. (%)|Éclairage min. (%)|Éclairage max. (%)|Désactiver le niveau initial|Précision|Hystérésis|Éclairage voisin (%)|Rétroéclairage voisin|Réglages avancés",
+    pl: "Impuls|Podświetlenie|Ściemnianie dynamiczne|Łagodny start|Łagodne wyłączenie|Czas pracy|Praca od|Praca do|Oszczędzanie|Oszczędzanie od|Oszczędzanie do|Górny próg (lx)|Ściemnianie min. (%)|Ściemnianie maks. (%)|Światło min. (%)|Światło maks. (%)|Wyłącz poziom początkowy|Dokładność|Histereza|Oświetlenie sąsiednie (%)|Podświetlenie sąsiednie|Ustawienia zaawansowane",
+  })[props.lang]!.split("|"),
+);
+const title = (key: string) =>
+  keys.includes(key)
+    ? t.value[keys.indexOf(key) + 1]
+    : (advanced.value[extra.indexOf(key)] ?? key);
 const hex = (n: number) => n.toString(16).padStart(4, "0").toUpperCase();
 function show(f: Field, v: Value) {
   if (f.field === "leader")
@@ -32,6 +47,7 @@ function show(f: Field, v: Value) {
   if (f.field === "mode") return t.value[v === "FULL" ? 16 : 17];
   return typeof v === "boolean" ? t.value[v ? 18 : 19] : v;
 }
+const expanded = ref(false);
 const base = () => props.model.fields.map((f) => f.value);
 const values = ref<Value[]>(base()),
   past = ref<Value[][]>([]),
@@ -57,7 +73,14 @@ function edit(index: number, v: Value) {
   next[index] = v;
   update(next);
 }
+function editTime(index: number, v: string) {
+  edit(index, v.length === 5 ? v + ":00" : v);
+}
 function valid(f: Field, v: Value) {
+  if (f.clock)
+    return (
+      typeof v === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(v)
+    );
   if (f.options) return f.options.includes(v);
   if (f.maximum !== undefined)
     return (
@@ -74,7 +97,11 @@ function valid(f: Field, v: Value) {
 const groups = computed(() => {
   const result: { field: Field; rows: { f: Field; i: number }[] }[] = [];
   props.model.fields.forEach((f, i) => {
-    if (f.field === "name" || f.kind !== "profile")
+    if (
+      f.field === "name" ||
+      f.kind !== "profile" ||
+      f.advanced !== result.at(-1)?.field.advanced
+    )
       result.push({ field: f, rows: [] });
     result.at(-1)!.rows.push({ f, i });
   });
@@ -87,9 +114,32 @@ const changes = computed(() =>
       : [{ index, before: f.value, after: values.value[index] }],
   ),
 );
+function limitsValid(rows: { f: Field; i: number }[]) {
+  const get = (name: string) => {
+    const entry = rows.find(({ f }) => f.field === name);
+    return entry && values.value[entry.i];
+  };
+  const validRange = (min: string, max: string) =>
+    get(min) == null ||
+    get(max) == null ||
+    Number(get(min)) <= Number(get(max));
+  return (
+    validRange("minLightLevel", "maxLightLevel") &&
+    validRange("dimMinLightLevel", "dimMaxLightLevel") &&
+    (!get("operationTime") ||
+      get("startOperationTime") !== get("endOperationTime")) &&
+    (!get("savingMode") || get("startSavingMode") !== get("endSavingMode"))
+  );
+}
 const ready = computed(
   () =>
     changes.value.length > 0 &&
+    groups.value.every(
+      ({ field, rows }) =>
+        field.advanced == null ||
+        !rows.some(({ f, i }) => values.value[i] !== f.value) ||
+        limitsValid(rows),
+    ) &&
     changes.value.every((c) => valid(props.model.fields[c.index], c.after)),
 );
 const patch = computed(() =>
@@ -169,8 +219,25 @@ function actual(f: Field) {
     </summary>
     <p>{{ t[25] }}</p>
     <fieldset data-simulation :disabled="busy">
-      <div v-for="({ field, rows }, n) in groups" :key="n" class="block">
-        <b>{{ title(field.kind) }} · {{ field.label }}</b>
+      <label v-if="model.fields.some((f) => f.advanced != null)"
+        ><input
+          style="width: auto"
+          type="checkbox"
+          data-advanced
+          v-model="expanded"
+        />
+        {{ advanced.at(-1) }}</label
+      >
+      <div
+        v-for="({ field, rows }, n) in groups"
+        :key="n"
+        class="block"
+        v-show="expanded || field.advanced == null"
+      >
+        <b
+          >{{ field.advanced != null ? advanced.at(-1) : title(field.kind) }} ·
+          {{ field.label }}</b
+        >
         <small v-if="field.affected?.length"
           >{{ t[27] }} · {{ field.affected.map(hex).join(", ") }}</small
         >
@@ -196,6 +263,14 @@ function actual(f: Field) {
                 {{ show(f, o) }}
               </option>
             </select>
+            <input
+              v-else-if="f.clock"
+              type="time"
+              step="1"
+              :data-edit="f.field"
+              :value="values[i]"
+              @input="editTime(i, ($event.target as HTMLInputElement).value)"
+            />
             <input
               v-else-if="f.maximum != null"
               :data-edit="f.field"

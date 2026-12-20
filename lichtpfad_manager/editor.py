@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 
 import gateway_config
 import lpcfg
@@ -20,6 +21,77 @@ SETTINGS = {
     "lux": (BRIGHT, "minAmbientLuxLevel", 167772),
     "constant": (BRIGHT, "constantLightingControl", [False, True]),
 }
+
+
+CLOCK = re.compile(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]")
+EXTRA = {
+    LIGHT: {
+        "mainLightImpulse": bool,
+        "mainLightBacklight": bool,
+        "dimModeDynamic": bool,
+        "softStart": 16777,
+        "softEnd": 16777,
+    },
+    BRIGHT: {
+        "operationTime": bool,
+        "startOperationTime": str,
+        "endOperationTime": str,
+        "savingMode": bool,
+        "startSavingMode": str,
+        "endSavingMode": str,
+        "dimThresholdMaxLuxLevel": 167772,
+        "dimMinLightLevel": 100,
+        "dimMaxLightLevel": 100,
+        "minLightLevel": 100,
+        "maxLightLevel": 100,
+        "disableOnLightLevel": bool,
+        "regulatorAccuracy": 100,
+        "constantLightingControlHysteresis": 100,
+    },
+    "neighborSettings": {"neighborLevel": 100, "neighborBacklight": bool},
+}
+
+
+def advanced(vendor, common, pid, index):
+    for table, keys in EXTRA.items():
+        matches = [r for r in vendor.get(table, []) if r.get("profileId") == pid]
+        if len(matches) != 1:
+            continue
+        row = matches[0]
+        for key, bound in keys.items():
+            value = row.get(key)
+            if bound is bool and type(value) is bool:
+                spec = {"options": [False, True]}
+            elif bound is str and isinstance(value, str) and CLOCK.fullmatch(value):
+                spec = {"clock": True}
+            elif type(bound) is int and type(value) is int and 0 <= value <= bound:
+                spec = {"maximum": bound}
+            else:
+                continue
+            yield (
+                {**common, **spec, "field": key, "value": value, "advanced": index},
+                row,
+                key,
+            )
+
+
+def validate_setting(row, key):
+    for low, high in (
+        ("dimMinLightLevel", "dimMaxLightLevel"),
+        ("minLightLevel", "maxLightLevel"),
+    ):
+        if key in (low, high) and low in row and high in row:
+            require(row[low] <= row[high])
+    for enabled, suffix in (
+        ("operationTime", "OperationTime"),
+        ("savingMode", "SavingMode"),
+    ):
+        start, end = "start" + suffix, "end" + suffix
+        if key in (enabled, start, end) and row.get(enabled):
+            require(
+                all(CLOCK.fullmatch(row[k]) for k in (start, end))
+                and row[start] != row[end]
+            )
 
 
 def fields(data):
@@ -46,6 +118,7 @@ def fields(data):
                     row,
                     "name",
                 )
+    extra = []
     for profile, row in zip(view["profiles"], vendor.get("profiles", []), strict=True):
         if row.get("protected") or not profile["addresses"]:
             continue
@@ -67,6 +140,7 @@ def fields(data):
             "affected": affected,
             "scene": profile["scene"],
         }
+        extra.append(advanced(vendor, common, row["id"], len(extra)))
         yield dict(**common, field="name", value=row["name"]), row, "name"
         for field, (section, key, limit) in SETTINGS.items():
             value = profile[field]
@@ -127,6 +201,10 @@ def fields(data):
                     "enabled",
                 )
 
+    # Keep the original field positions stable for existing draft files.
+    for fields_for_profile in extra:
+        yield from fields_for_profile
+
 
 def same(a, b):
     return type(a) is type(b) and a == b
@@ -163,6 +241,8 @@ def apply(raw, revision, patch):
         )
         if "options" in field:
             require(any(same(new, v) for v in field["options"]))
+        elif field.get("clock"):
+            require(isinstance(new, str) and CLOCK.fullmatch(new))
         elif field["field"] == "name":
             require(
                 isinstance(new, str)
@@ -176,6 +256,10 @@ def apply(raw, revision, patch):
             steinel.change_leader(data, new)
         else:
             target[key] = new
+    for index in seen:
+        field, target, key = catalog[index]
+        if "advanced" in field:
+            validate_setting(target, key)
     result = json.dumps(data, ensure_ascii=False, allow_nan=False).encode()
     steinel.project(steinel.parse(result))
     return result

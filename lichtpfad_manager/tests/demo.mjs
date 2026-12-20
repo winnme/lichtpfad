@@ -75,7 +75,21 @@ try {
     await editor.locator("[data-edit=leader]").selectOption("9");
     await editor.locator("[data-edit=lux]").first().fill("30");
     await editor.locator("[data-edit=motion]").first().selectOption("false");
-    assert.equal(await editor.locator("[data-change]").count(), 3);
+    await editor.locator("[data-advanced]").check();
+    await editor
+      .locator("[data-edit=operationTime]")
+      .first()
+      .selectOption("true");
+    await editor
+      .locator("[data-edit=startOperationTime]")
+      .first()
+      .fill("08:00:00");
+    assert.ok(await editor.locator("[data-save]").isDisabled());
+    await editor
+      .locator("[data-edit=startOperationTime]")
+      .first()
+      .fill("18:15:00");
+    assert.equal(await editor.locator("[data-change]").count(), 5);
     const saved = page.waitForEvent("download");
     await editor.locator("[data-download]").click();
     await page.getByRole("button", { name: "Reset", exact: true }).click();
@@ -83,7 +97,7 @@ try {
     await editor
       .locator("[data-load]")
       .setInputFiles(await (await saved).path());
-    await editor.locator("[data-change]").nth(2).waitFor();
+    await editor.locator("[data-change]").nth(4).waitFor();
     page.once("dialog", (dialog) => dialog.accept());
     const backup = page.waitForEvent("download");
     await editor.locator("[data-save]").click();
@@ -98,6 +112,13 @@ try {
     assert.equal(
       await editor.locator("[data-edit=motion]").first().inputValue(),
       "false",
+    );
+    assert.equal(
+      await editor
+        .locator("[data-edit=startOperationTime]")
+        .first()
+        .inputValue(),
+      "18:15:00",
     );
     assert.deepEqual(errors, []);
   }

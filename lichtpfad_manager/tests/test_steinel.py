@@ -956,3 +956,53 @@ def test_editor_reference_profile_and_roles_round_trip(tmp_path):
         if k not in ("leader", "motion")
     )
     assert view["profiles"][1:] == steinel.project(steinel.parse(raw))["profiles"][1:]
+
+
+def test_editor_advanced_windows_min_max_and_unknown_values(network):
+    import json
+
+    import editor
+
+    v = network["steinel"]
+    v["profiles"] = [{"name": "First", "id": "p", "sceneNumber": 1}]
+    v["addressProfiles"] = [{"address": 2, "profileId": "p"}]
+    v["brightnessSettings"] = [
+        {
+            "profileId": "p",
+            "operationTime": False,
+            "startOperationTime": "17:00:00",
+            "endOperationTime": "08:00:00",
+            "minLightLevel": 10,
+            "maxLightLevel": 90,
+            "extension": [3, True, None],
+        }
+    ]
+    raw = json.dumps(network).encode()
+    m = editor.model(raw, 1)
+    fields = m.pop("fields")
+
+    def update(**values):
+        changes = [
+            {"index": i, "before": f["value"], "after": values[f["field"]]}
+            for i, f in enumerate(fields)
+            if f["field"] in values
+        ]
+        return editor.apply(raw, 1, dict(**m, changes=changes))
+
+    for edit in [
+        {"minLightLevel": 91},
+        {"maxLightLevel": 0},
+        {"operationTime": 1},
+        {"startOperationTime": "25:00:00"},
+        {"operationTime": True, "endOperationTime": "17:00:00"},
+    ]:
+        with pytest.raises(ValueError):
+            update(**edit)
+    valid = {
+        "operationTime": True,
+        "startOperationTime": "19:30:00",
+        "minLightLevel": 92,
+        "maxLightLevel": 98,
+    }
+    v["brightnessSettings"][0].update(valid)
+    assert steinel.parse(update(**valid)) == network

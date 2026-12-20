@@ -149,6 +149,8 @@ export interface Zone {
 }
 export type Value = string | number | boolean;
 export interface Field {
+  clock?: boolean;
+  advanced?: number;
   kind: string;
   label: string;
   field: string;
