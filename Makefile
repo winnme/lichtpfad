@@ -1,7 +1,7 @@
 ESPHOME ?= esphome
 .PHONY: help lint test check build size-report
 help:
-	@echo 'make lint | test | check | build | release | size-report | dfu-test SFU=path | manager-check | manager-audit | manager-image | manager-example | manager-pair | manager-recovery-check | manager-demo | manager-demo-check | manager-demo-stop | manager-live | manager-live-check | manager-live-stop (ESPHome 2026.12.1, Node 24, npm ci in tests/)'
+	@echo 'make lint | test | check | build | release | size-report | dfu-test SFU=path | manager-check | manager-audit | manager-image | manager-example | ha-live-check | manager-pair | manager-recovery-check | manager-demo | manager-demo-check | manager-demo-stop | manager-live | manager-live-check | manager-live-stop (ESPHome 2026.12.1, Node 24, npm ci in tests/)'
 lint:
 	ESPHOME="$(ESPHOME)" scripts/03_validate_all.sh
 test:
@@ -83,3 +83,7 @@ manager-example:
 .PHONY: manager-pair
 manager-pair:
 	PYTHONPATH=lichtpfad_manager python3 scripts/manager_pair.py
+
+.PHONY: ha-live-check
+ha-live-check:
+	timeout 90 python3 scripts/ha_live_check.py
