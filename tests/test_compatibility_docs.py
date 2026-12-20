@@ -83,7 +83,7 @@ def check_readmes():
             "admin",
             "Home Assistant",
             "Lichtpfad Manager",
-            "2.11.0",
+            "2.12.0",
         ):
             assert detail in text, (name, detail)
         # Keep the original copyright and a single source link in the closing credit.

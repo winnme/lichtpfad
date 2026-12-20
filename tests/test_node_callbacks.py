@@ -21,7 +21,7 @@ harness = r'''
 #define ESP_LOGI(...) ((void)0)
 namespace esphome::steinel_mesh {
 uint32_t millis(){return 1000;}
-struct esp_ble_mesh_client_common_param_t { struct { uint16_t addr; uint32_t recv_op; } ctx; uint32_t opcode; };
+struct esp_ble_mesh_client_common_param_t { struct { uint16_t addr; uint32_t recv_op; int8_t recv_rssi{-70}; } ctx; uint32_t opcode; };
 struct Buffer { uint8_t *data; size_t len; };
 using esp_ble_mesh_generic_client_cb_event_t=int;
 using esp_ble_mesh_light_client_cb_event_t=int;
@@ -47,6 +47,7 @@ class SteinelMesh {
   void record_diagnostic_(uint16_t,protocol::DeviceDiagnostics::Event,uint32_t,uint16_t=0,const uint8_t * =nullptr,size_t=0,int32_t=0){}
   enum class AccessOperation { NONE, NODE };
   struct State {
+    protocol::ReadHealth health{};
     bool composition_checked=true,composition_matches=true,dirty=false,brightness_known=false;
     uint16_t supported=0,brightness=0;int8_t on=-1,automatic=-1;
     uint8_t output_failures{0},failures{0};uint32_t retry_at{0};

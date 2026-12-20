@@ -24,7 +24,7 @@ constexpr uint32_t ESP_BLE_MESH_MODEL_OP_SENSOR_DESCRIPTOR_STATUS = 0x51;
 constexpr uint32_t ESP_BLE_MESH_MODEL_OP_SENSOR_STATUS = 0x52;
 using esp_ble_mesh_sensor_client_cb_event_t = int;
 struct Buffer { uint8_t *data; uint16_t len; };
-struct Params { struct { uint32_t recv_op; uint16_t addr; } ctx; };
+struct Params { struct { uint32_t recv_op; uint16_t addr; int8_t recv_rssi{-70}; } ctx; };
 struct esp_ble_mesh_sensor_client_cb_param_t {
   Params *params; int error_code{0};
   struct {
@@ -38,6 +38,7 @@ class SteinelMesh {
   template<class P>bool diagnostic_reply_(const P*,uint32_t,bool,uint16_t=0){return false;}
   void record_diagnostic_(uint16_t,protocol::DeviceDiagnostics::Event,uint32_t,uint16_t=0,const uint8_t * =nullptr,size_t=0,int32_t=0){}
   struct State {
+    protocol::ReadHealth health{};
     bool composition_checked{true},composition_matches{true}, dirty{false};
     protocol::SensorReadings sensors{};
     bool lux_property{false};

@@ -86,6 +86,12 @@ def install_build_hook() -> None:
     def copy_src_tree():
         copy_sources()
         patch_build(Path(CORE.relative_src_path("esphome/components/api/api_pb2.cpp")))
+        # Digest authentication and status serialization share the HTTP task.
+        http = Path(CORE.relative_src_path("esphome/components/web_server_idf/web_server_idf.cpp"))
+        source = http.read_text()
+        if source.count("config.stack_size = 4512;") != 1:
+            raise RuntimeError("Review HTTP task stack size for this ESPHome version")
+        http.write_text(source.replace("config.stack_size = 4512;", "config.stack_size = 6048;"))
         application = Path(CORE.relative_src_path("esphome/core/application.h"))
         original = application.read_text()
         updated = patch_application(original)

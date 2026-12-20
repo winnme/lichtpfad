@@ -305,6 +305,7 @@ class SteinelMesh final : public PollingComponent, public AsyncWebHandler {
     uint16_t company{0}, product{0}, composition_version{0};
     uint16_t supported{0};
     uint16_t output_rtt_ms{0};
+    protocol::ReadHealth health{};
     char firmware[17]{}, hardware[17]{};
     uint8_t sensor_probes[protocol::MAX_ELEMENTS]{};
     uint8_t lux_probes[protocol::MAX_ELEMENTS]{};

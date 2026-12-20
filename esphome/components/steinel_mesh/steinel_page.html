@@ -664,8 +664,18 @@ async function overview(){
   try{
     const [health,data,{events}]=await Promise.all(['health','groups','events'].map(x=>controlFetch('/api/'+x,{cache:'no-store'})));
     item(box,'p',t('Devices')+' · '+garageNodes.filter(n=>n.available).length+' / '+garageNodes.length+' · '+t('Groups')+' · '+data.groups.filter(g=>g[1]).map(g=>g[0]).join(', '));
-    for(const m of data.members)item(box,'div',hexGroup(m.address)+' · '+t('Scene')+' '+(m.current>=0?'#'+m.current:'?')+' · '+m.ms+' ms · '+t('Timeouts')+' '+m.loss);
+    for(const m of data.members)item(box,'div',hexGroup(m.address)+' · '+t('Scene')+' '+(m.current>=0?'#'+m.current:'?')+' · '+m.ms+' ms · '+t('Timeouts')+' '+(m.timeouts??m.loss));
     item(box,'p','RAM '+health.heap+' B · '+t('Fragmentation')+' '+health.fragmentationPct+'% · '+t('Queue')+' '+health.queue+'/'+health.capacity);
+    if(Number.isFinite(health.heapFreeMin))item(box,'p',`RAM min ${health.heapFreeMin} B · HTTP min ${health.httpStackFreeMin} B · Loop min ${health.loopStackFreeMin} B · ⚠ ${health.allocationFailures}`);
+    for(const node of garageNodes){
+      const h=node.read_health;if(!h)continue;
+      const panel=item(box,'details'),r=h.rssi;
+      item(panel,'summary',hexGroup(node.address)+' · RSSI '+(r.length?r.at(-1)+' dBm':'—')+' · '+(h.samples?`P50 / P95 / Max (${h.samples}) · ${h.p50_ms} / ${h.p95_ms} / ${h.max_ms} ms`:'—'));
+      if(r.length)item(panel,'p','RSSI · '+r.join(' → ')+' dBm');
+      h.counts.forEach(([ok,miss],i)=>{
+        if(ok+miss)item(panel,'div',['Composition','OnOff','Lightness','LC Mode','LC 0x002B','LC 0x003C','Sensor','Metadata'][i]+' · ✓ '+ok+' · ✗ '+miss);
+      });
+    }
     const history=item(box,'details');item(history,'summary',t('Events'));
     const steps=['Device','Motion sensor','Sensor publication','LC','OnOff','Lightness','Scene','Scene Setup','Time Server','Time Setup','Scheduler','Scheduler Setup','Scenes','Scene','LC','Occupancy','Brightness','Output','Apply','Scene','Mode','Output'];
     for(const [ms,node,step,result] of events.reverse()){

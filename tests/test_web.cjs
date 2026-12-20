@@ -17,6 +17,7 @@ const nodes = [
     uuid:'01020304050607080910111213141516',firmware:'1.2.3',hardware:'',
     composition_vid:0x0883,capabilities:15,functions:127,elements:3,selected:true,
     available:true,verified:true,output:1,automatic:1,motion:0,lux:2500,
+    read_health:{counts:[[0,0],[11,2]],samples:11,p50_ms:92,p95_ms:132,max_ms:132,rssi:[-93,-78]},
     threshold:2500,run_time:30000,brightness:65535,mode:-1,
     sensors:[{element:2,address:4,property:0x8123,length:2,raw:'AABB',age_seconds:5,available:true,truncated:false},
              {element:3,address:5,property:0x8123,length:10,raw:'0102030405060708',age_seconds:200,available:false,truncated:true}]},
@@ -130,6 +131,10 @@ const cards = test => [...test.document.querySelectorAll('#deviceList > .mainten
     };
     await window.overview();
     assert.match(document.querySelector('#overview').textContent,/20000/);
+    const dashboard=document.querySelector('#overview').textContent;
+    assert.match(dashboard,/-93 → -78 dBm/);
+    assert.match(dashboard,/92 \/ 132 \/ 132 ms/);
+    assert.match(dashboard,/OnOff · ✓ 11 · ✗ 2/);
     await window.loadSchedules();
     const add=document.querySelector('#week button');
     assert.equal(add.textContent,label);

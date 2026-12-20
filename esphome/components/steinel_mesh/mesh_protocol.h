@@ -9,6 +9,36 @@
 #include <cstring>
 
 namespace esphome::steinel_mesh::protocol {
+// Only completed, ordinary reads. Writes are unacknowledged, so counting
+// their local SDK result as a lamp response would overstate reliability.
+struct ReadHealth {
+  struct Counts { uint16_t ok{}, missed{}; };
+  std::array<Counts, 8> counts{};
+  std::array<uint16_t, 16> latency{};
+  std::array<int8_t, 8> signal{};
+  uint32_t started{};
+  uint8_t cursor{}, samples{}, signal_cursor{}, signal_count{};
+
+  void observe_signal(int rssi) {
+    if (rssi >= 0 || rssi < -127) return;
+    signal[signal_cursor] = rssi;
+    signal_cursor = (signal_cursor + 1) % signal.size();
+    if (signal_count < signal.size()) ++signal_count;
+  }
+  void complete(unsigned kind, bool success, uint32_t now) {
+    auto &c = counts[kind <= 6 ? kind : 7];
+    if (c.ok == UINT16_MAX || c.missed == UINT16_MAX) {
+      c.ok /= 2;
+      c.missed /= 2;
+    }
+    if (!success) { ++c.missed; return; }
+    ++c.ok;
+    latency[cursor] = std::min<uint32_t>(now - started, UINT16_MAX);
+    cursor = (cursor + 1) % latency.size();
+    if (samples < latency.size()) ++samples;
+  }
+};
+
 inline uint32_t crc32(const void* data, size_t size, uint32_t crc = 0) {
   auto bytes = static_cast<const uint8_t*>(data);
   crc = ~crc;

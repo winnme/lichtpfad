@@ -771,6 +771,7 @@ bool SteinelMesh::node_generic_event_(esp_ble_mesh_generic_client_cb_event_t eve
       state.last_seen = millis(); state.dirty = true;
       state.failures = 0; state.retry_at = 0;
       this->mesh_rx_messages_.fetch_add(1);
+      state.health.observe_signal(param->params->ctx.recv_rssi);
       this->mesh_generic_rx_.fetch_add(1); this->record_mesh_rssi_(param->params->ctx);
     }
     uint8_t bytes[3]{}; size_t length = 0;
@@ -908,6 +909,7 @@ bool SteinelMesh::node_light_event_(esp_ble_mesh_light_client_cb_event_t event,
           before_on, before_auto, state.on, state.automatic, bytes, length);
     }
     state.last_seen = millis(); state.dirty = true; this->mesh_rx_messages_.fetch_add(1);
+    state.health.observe_signal(param->params->ctx.recv_rssi);
     state.failures = 0; state.retry_at = 0;
     this->record_mesh_rssi_(param->params->ctx);
     uint32_t confirmed = 0;
@@ -1000,6 +1002,7 @@ bool SteinelMesh::node_sensor_event_(esp_ble_mesh_sensor_client_cb_event_t event
         if (record.property == 0x0010) protocol::revision_string(record.value, record.length, state.hardware);
       });
       state.last_seen = millis(); state.dirty = true; this->mesh_rx_messages_.fetch_add(1);
+      state.health.observe_signal(param->params->ctx.recv_rssi);
       this->mesh_sensor_rx_.fetch_add(1); this->record_mesh_rssi_(param->params->ctx);
     }
     this->node_event_(param->params, received, valid, response_property);
@@ -1238,6 +1241,7 @@ void SteinelMesh::advance_nodes_(uint32_t now) {
       std::lock_guard<std::mutex> lock(this->node_mutex_);
       auto &state = this->node_states_[request.node];
       now = millis();
+      if (!writing && !is_write(request.kind)) state.health.complete(request.kind, success, now);
       const bool optional = request.kind == DESCRIPTORS || request.kind == SENSOR_PROPERTY ||
           request.kind == THRESHOLD || request.kind == RUN ||
           request.kind == COMPOSITION;
@@ -1587,8 +1591,13 @@ void SteinelMesh::poll_nodes_(uint32_t now) {
           now - state.value_poll_at[field] < 2 * POLL_INTERVAL) continue;
       if (!(state.supported & (1U << field)) && state.value_seen[field] == 0) {
         auto &attempts = state.lc_probes[kind - THRESHOLD];
-        // Five discovery attempts, then one attempt per ten passes.
-        if (attempts >= 5 && attempts < 14) { ++attempts; continue; }
+        // A received companion LC property proves the model is reachable.
+        // Keep probing an unknown sibling, with at least one minute between reads.
+        const bool sibling = state.value_seen[field == 3 ? 4 : 3] != 0;
+        if (sibling && state.value_poll_at[field] &&
+            now - state.value_poll_at[field] < 2 * POLL_INTERVAL) continue;
+        // Five discovery attempts, then one attempt per ten passes on silent models.
+        if (!sibling && attempts >= 5 && attempts < 14) { ++attempts; continue; }
         if (state.metadata_sent) continue;
         attempts = attempts < 5 ? attempts + 1 : 5;
         state.metadata_sent = true;
@@ -1607,6 +1616,7 @@ void SteinelMesh::dispatch_node_request_(const NodeRequest &request, uint32_t no
     now = millis();
     auto &state = this->node_states_[request.node];
     const auto &node = this->catalog_.nodes[request.node];
+    if (!request.diagnostic && !is_write(request.kind)) state.health.started = now;
     if (request.kind >= ON && request.kind <= RUN) state.value_poll_at[request.kind - ON] = now;
     if (request.kind == COMPOSITION)
       state.composition_at = now + (state.composition_checked ? IDENTITY_INTERVAL : 60000);

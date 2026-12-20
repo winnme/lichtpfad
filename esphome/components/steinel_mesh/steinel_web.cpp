@@ -1920,6 +1920,28 @@ void SteinelMesh::handle_nodes_(AsyncWebServerRequest *request) {
     json.number(",\"threshold\":", state.threshold);
     json.number(",\"run_time\":", state.run_time);
     json.signed_number(",\"brightness\":", state.brightness_known ? state.brightness : -1);
+    if (node.selected) {
+      auto &health = state.health;
+      json.append(",\"read_health\":{\"counts\":[");
+      for (size_t j = 0; j < health.counts.size(); ++j) {
+        json.number(j ? ",[" : "[", health.counts[j].ok);
+        json.number(",", health.counts[j].missed);
+        json.append("]");
+      }
+      json.append("],\"rssi\":[");
+      for (size_t j = 0; j < health.signal_count; ++j) {
+        size_t pos = (health.signal_cursor + health.signal.size() - health.signal_count + j) % health.signal.size();
+        json.signed_number(j ? "," : "", health.signal[pos]);
+      }
+      json.number("],\"samples\":", health.samples);
+      if (health.samples) {
+        std::sort(health.latency.begin(), health.latency.begin() + health.samples);
+        json.number(",\"p50_ms\":", health.latency[(health.samples - 1) / 2]);
+        json.number(",\"p95_ms\":", health.latency[(95 * health.samples - 1) / 100]);
+        json.number(",\"max_ms\":", health.latency[health.samples - 1]);
+      }
+      json.append("}");
+    }
     json.number(",\"threshold_seen_ms\":", state.value_seen[3]);
     json.number(",\"run_time_seen_ms\":", state.value_seen[4]);
     json.number(",\"uptime_ms\":", now);

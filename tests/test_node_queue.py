@@ -34,7 +34,7 @@ class SteinelMesh {
   struct NodeRequest { uint8_t node, element, kind, attempts, tid; uint32_t value; uint8_t step{0}; bool diagnostic{false},verification{false}; };
   std::atomic<uint16_t> node_destination_{0};
   std::atomic<uint32_t> node_expected_status_{0};
-  struct NodeState { bool composition_matches{true},composition_checked{true}; uint32_t last_seen{1000},stale_after{180000}; uint16_t supported{255},output_rtt_ms{0}; uint8_t failures{0},output_failures{0}; bool output_lightness_next{false}; uint32_t retry_at{0},poll_at{0}; uint8_t poll_step{0}; bool discovery_complete{false},force_poll{false},dirty{false}; int8_t on{-1},automatic{-1}; protocol::ConfirmedMode mode{}; protocol::PendingControls controls{}; uint8_t verify_fields{0},verify_next{0}; std::array<uint8_t,5> verify_attempts{}; std::array<uint32_t,7> value_seen{},value_poll_at{}; };
+  struct NodeState { protocol::ReadHealth health{}; bool composition_matches{true},composition_checked{true}; uint32_t last_seen{1000},stale_after{180000}; uint16_t supported{255},output_rtt_ms{0}; uint8_t failures{0},output_failures{0}; bool output_lightness_next{false}; uint32_t retry_at{0},poll_at{0}; uint8_t poll_step{0}; bool discovery_complete{false},force_poll{false},dirty{false}; int8_t on{-1},automatic{-1}; protocol::ConfirmedMode mode{}; protocol::PendingControls controls{}; uint8_t verify_fields{0},verify_next{0}; std::array<uint8_t,5> verify_attempts{}; std::array<uint32_t,7> value_seen{},value_poll_at{}; };
   struct Config { uint16_t onoff_address{1}; } config_;
   static constexpr size_t NODE_QUEUE_SIZE = 16;
   bool catalog_valid_{true}, legacy_profile_{false};

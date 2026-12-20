@@ -193,10 +193,13 @@ int main() {
     app_path = directory / "application.h"
     app_source = (api_dir.parents[1] / "core/application.h").read_text()
     app_path.write_text(app_source)
+    http = directory / "web_server_idf.cpp"
+    http_source = (api_dir.parent / "web_server_idf/web_server_idf.cpp").read_text()
     copies = []
 
     def copy_sources():
         copies.append(True)
+        http.write_text(http_source)
         target.write_text(source)
 
     with patch.object(writer, "copy_src_tree", copy_sources), \
@@ -209,6 +212,7 @@ int main() {
         assert target.read_text() == patched
         writer.copy_src_tree()
         assert target.read_text() == patched and len(copies) == 2
+    assert "config.stack_size = 6048;" in http.read_text()
     assert app_path.read_text() == adapter.patch_application(app_source)
     assert app_path.read_text() != app_source
     assert (api_dir.parents[1] / "core/application.h").read_text() == app_source

@@ -25,7 +25,7 @@ constexpr uint32_t MESSAGE_TIMEOUT_MS = 3000;
 struct Model { uint16_t keys[1]{}; };
 struct Buffer { uint8_t *data{}, *__buf{}; size_t size{}, len{}; };
 struct esp_ble_mesh_client_common_param_t {
-  struct { uint16_t net_idx{}, app_idx{}, addr{}; uint8_t send_ttl{}; uint32_t recv_op{}; } ctx;
+  struct { uint16_t net_idx{}, app_idx{}, addr{}; uint8_t send_ttl{}; uint32_t recv_op{}; int8_t recv_rssi{-70}; } ctx;
   uint32_t opcode{}, msg_timeout{}; Model *model{};
 };
 using esp_err_t = int;

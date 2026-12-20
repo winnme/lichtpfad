@@ -76,6 +76,12 @@ New installations use `winnme.lichtpfad`. For an existing installation, read the
 - **Firmware** — Open **System → Firmware update**. The updater checks release metadata and uses the board-specific OTA image. For manual upload, select the matching OTA file. Keep power connected until restart and verify the installed version.
 - **Recovery** — The browser export covers local configuration. Keep a separate copy of the original Steinel export. For encrypted offline handover follow the [USB recovery procedure](esp32-2.9.0.md). A factory reset deletes Wi-Fi, administrator and Mesh settings.
 
+## Mesh diagnostics
+
+Open the dashboard and refresh it to see the last eight RSSI readings per selected device. A relayed packet can reflect the last hop. The response time summary uses the last 16 successful ordinary reads, including discovery, measured from dispatch to completion in the main loop. With 16 samples the nearest-rank P95 is the maximum. These times differ from physical switching latency.
+
+`/api/nodes` returns `read_health` for selected devices. Each pair in `counts` holds successful and unsuccessful reads. The order is composition, OnOff, Lightness, LC mode, LC threshold, LC run time, sensor and metadata. Failures include invalid replies and local failures. The pairs halve on saturation and reset on reboot. Writes and diagnostic probes are excluded. The separate gateway timeout count includes more operations and cannot measure packet loss.
+
 ## Home Assistant
 
 Use Home Assistant 2025.7 or newer for separate devices. In **Settings → Devices & services** add **ESPHome** using the gateway IP. Assign the selected devices to areas. Check each device's **Available** entity in automations. Individual readings can expire while other values remain valid.

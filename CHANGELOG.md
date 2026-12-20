@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented in this file.
 
+## 2.12.0 - Unreleased
+
+- Add per-device read results, response times and signal history. Reserve more stack for the web server and retry missing LC properties independently.
+
 ## 2.11.0 - Unreleased
 
 - Add ESP32-S3 (4 MB), C5, C6, C61 and S31 (8 MB) to builds, releases, USB, OTA and offline recovery. Check the target chip and slot size before manual OTA uploads.

@@ -12,6 +12,21 @@ using namespace esphome::steinel_mesh::protocol;
 
 int main() {
   {
+    ReadHealth h;
+    h.started = UINT32_MAX-9;
+    h.complete(4,true,20);
+    assert(h.latency[0]==30 && h.samples==1);
+    h.complete(4,false,21);
+    h.complete(13,false,21);
+    assert(h.counts[4].ok==1 && h.counts[4].missed==1 && h.counts[7].missed==1);
+    h.counts[4].ok=UINT16_MAX;
+    h.complete(4,true,22);
+    assert(h.counts[4].ok==32768);
+    h.observe_signal(127);
+    for(int i=1;i<=20;i++){h.observe_signal(-i);h.complete(1,true,i);}
+    assert(h.samples==16 && h.signal_count==8 && h.signal[h.signal_cursor]==-13);
+  }
+  {
     using J = ModelJob;
     J j{};
     j.token = 7;
