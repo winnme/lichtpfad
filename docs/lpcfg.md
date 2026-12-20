@@ -102,5 +102,5 @@ this context. Send the lowercase SHA-256 digest of the complete file in
 X-LP-SHA256 on import. X-LP-Proof is lowercase HMAC-SHA256 under the device
 key over ASCII {action}/{challenge}/{digest}, using import, commit or discard
 as the action. The manager authenticates the AES-GCM envelope separately.
-The ESP never receives the recovery passphrase. See the [decision record](
-decisions/ADR-20261220-gateway-archive.md) for limitations.
+The ESP never receives the recovery passphrase. See the
+[decision record](decisions/ADR-20261220-gateway-archive.md) for limitations.

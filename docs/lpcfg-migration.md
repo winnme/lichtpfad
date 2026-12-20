@@ -45,7 +45,11 @@ corrupted upload failed validation and left revision 1 intact.
 This test covers archive storage on a provisioned network. No production
 lamp settings, active sender identity or cloud data were changed. The read
 comparison intentionally excludes stale LC properties. Some properties
-could not be confirmed on each poll. The account flow used mock responses.
+could not be confirmed on each poll. Both products reported 20 lx and
+120 seconds during the test, but the final comparison rejected a stale
+threshold for product 0002. Offline simulation moved the reference from
+element 0005 to 0009 while preserving C001 and both motion elements.
+The account flow used mock responses.
 
 ## Gates before switching the gateway
 
