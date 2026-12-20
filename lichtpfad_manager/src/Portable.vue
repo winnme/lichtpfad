@@ -102,7 +102,10 @@ async function gatewayAction(action: string) {
     } else {
       const result = await res.json();
       transfer.value = result;
-      if (result.view) preview.value = result.view;
+      if (result.view) {
+        simulated.value = false;
+        preview.value = result.view;
+      }
     }
   } catch {
     failed.value = true;
@@ -134,7 +137,18 @@ const areas = computed(() => {
     }))
     .filter((area) => area.id !== null || area.products.length);
 });
+const simulated = ref(false);
+const simulationLabel = computed(
+  () =>
+    ({
+      de: "Sensorwechsel simulieren · Nur Vorschau, Original und Export bleiben unverändert",
+      en: "Simulate sensor change · Preview only, original and export stay unchanged",
+      fr: "Simuler le changement de capteur · Aperçu seul, original et export inchangés",
+      pl: "Symulacja zmiany czujnika · Tylko podgląd, oryginał i eksport bez zmian",
+    })[props.lang],
+);
 function select(next?: File) {
+  simulated.value = false;
   file.value = next;
   preview.value = null;
   failed.value = false;
@@ -198,7 +212,8 @@ async function run(action: string, id = "") {
       networks.value = await response.json();
       return;
     }
-    if (action === "preview") {
+    if (action === "preview" || action.startsWith("leader-")) {
+      simulated.value = action !== "preview";
       preview.value = (await response.json()).view;
       return;
     }
@@ -349,6 +364,10 @@ async function run(action: string, id = "") {
     </fieldset>
     <template v-if="preview">
       <h3>{{ preview.network }}</h3>
+      <p>{{ simulationLabel }}</p>
+      <button v-if="simulated" :disabled="busy" @click="run('preview')">
+        ↶ {{ t[0] }}
+      </button>
       <h4>{{ t[11] }}</h4>
       <section v-for="area in areas" :key="area.id">
         <strong>{{ area.name }}</strong> · {{ t[12] }}
@@ -368,7 +387,19 @@ async function run(action: string, id = "") {
                 ><input
                   v-if="sensor.kind === 'lux'"
                   type="radio"
-                  disabled
+                  :disabled="
+                    !file ||
+                    busy ||
+                    simulated ||
+                    !!transfer?.token ||
+                    !preview.functions.some(
+                      (f: any) =>
+                        f.group === product.group &&
+                        f.leader &&
+                        f.leader !== sensor.element,
+                    )
+                  "
+                  @click.prevent="run('leader-' + sensor.element)"
                   :name="'lux-' + product.group"
                   :checked="
                     preview.functions.some(

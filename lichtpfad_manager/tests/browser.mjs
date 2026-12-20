@@ -71,7 +71,8 @@ try {
           json: { revision: 4, bytes: 970, verified: false },
         });
       }
-      if (path === "api/portable/preview") {
+      if (path === "api/portable/preview" || path === "api/portable/leader-9") {
+        const simulated = path.endsWith("-9");
         assert.deepEqual(
           request.postDataBuffer(),
           Buffer.from([0, 0, 123, 125]),
@@ -88,12 +89,16 @@ try {
               subscenes: [],
               areas: [{ id: "a", name: "North" }],
               zones: [{ id: "z", area: "a" }],
-              products: [{ address: 2, zone: "z", name: "Lamp", group: 49152 }],
+              products: [
+                { address: 2, zone: "z", name: "Lamp", group: 49152 },
+                { address: 6, zone: "z", name: "Second", group: 49152 },
+              ],
               sensors: [
                 { kind: "motion", node: 2, element: 4, enabled: true },
-                { kind: "lux", node: 2, element: 5, enabled: true },
+                { kind: "lux", node: 2, element: 5, enabled: !simulated },
+                { kind: "lux", node: 6, element: 9, enabled: simulated },
               ],
-              functions: [{ group: 49152, leader: 5 }],
+              functions: [{ group: 49152, leader: simulated ? 9 : 5 }],
               profiles: [],
               scenes: [{ name: "Evening scene" }],
             },
@@ -259,6 +264,20 @@ try {
       .getByRole("checkbox", { name: /Motion detector.*0004/ })
       .isChecked(),
   );
+  const alternate = page.getByRole("radio", {
+    name: /Group brightness sensor.*0009/,
+  });
+  await alternate.click();
+  await page.getByText(/↶ Preview/).waitFor();
+  assert.ok(await alternate.isChecked());
+  assert.ok(
+    await page
+      .getByRole("checkbox", { name: /Motion detector.*0004/ })
+      .isChecked(),
+  );
+  await page.getByText(/↶ Preview/).click();
+  await page.getByText(/↶ Preview/).waitFor({ state: "hidden" });
+  assert.ok(!(await alternate.isChecked()));
   await page
     .getByPlaceholder("Backup passphrase", { exact: false })
     .fill("local example only");

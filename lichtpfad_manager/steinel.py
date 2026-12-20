@@ -481,3 +481,79 @@ def reconcile(base_raw, latest_raw, devices, rows=()):
     return {"fields": report, "mergeable": mergeable, "cloudWrite": False}, updated(
         latest_raw, approved
     ) if mergeable else None
+
+
+def preview_leader(raw, element):
+    """Simulate one reassignment on a fresh parse. Return no deployable bytes."""
+    data = parse(raw)
+    before = project(data)
+    vendor = data["steinel"]
+    sensors = indexed(vendor["presentAmbientLightLevelSensors"], "elementAddress")
+    target = sensors[element]
+    infos = indexed(vendor["nodeInfos"], "nodeAddress")
+    group = infos[target["nodeAddress"]]["groupAddress"]
+    members = [i for i in infos.values() if i.get("groupAddress") == group]
+    row = indexed(vendor["groupInfos"], "groupAddress")[group]
+    function = indexed(before["functions"], "group")[group]
+    old = sensors[function["leader"]]
+    require(
+        old is not target
+        and not target["enabled"]
+        and not target.get("publicationGroupAddress")
+    )
+    require(
+        all(
+            s is old or not s["enabled"]
+            for s in sensors.values()
+            if infos[s["nodeAddress"]].get("groupAddress") == group
+        )
+    )
+    require(
+        all(
+            s["elementAddress"] not in (element, old["elementAddress"])
+            for s in vendor.get("occupancySensors", [])
+        )
+    )
+    (destination,) = function["lux"]
+    require(
+        0xC000 <= destination <= 0xFEFF
+        and destination in function["control"]
+        and destination == old["publicationGroupAddress"]
+    )
+    nodes = {address(n["unicastAddress"]): n for n in data["nodes"]}
+
+    def server(s):
+        node = s["nodeAddress"]
+        models = nodes[node]["elements"][s["elementAddress"] - node]["models"]
+        (model,) = [m for m in models if m["modelId"].upper() == "1100"]
+        return model
+
+    source, receiver = server(old), server(target)
+    key = source["publish"]["index"]
+    require(
+        not receiver.get("publish")
+        and key in source["bind"]
+        and key in receiver["bind"]
+        and key in indexed(data["appKeys"], "index")
+    )
+    ref = "presentAmbientLightLevelSensorId"
+    require(
+        all(
+            i.get(ref) != old["id"]
+            for i in [*infos.values(), *vendor["groupInfos"]]
+            if i.get("groupAddress") != group
+        )
+    )
+    for item in [row, *members]:
+        if item.get(ref) == old["id"]:
+            item[ref] = target["id"]
+    receiver["publish"] = source.pop("publish")
+    target["publicationGroupAddress"] = old.pop("publicationGroupAddress")
+    old["enabled"], target["enabled"] = False, True
+    after = project(data)
+    function["leader"] = element
+    for s in before["sensors"]:
+        if s["kind"] == "lux" and s["element"] in (element, old["elementAddress"]):
+            s["enabled"] = s["element"] == element
+    require(before == after)
+    return after

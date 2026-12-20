@@ -56,6 +56,14 @@ def test_project_conflicting_reference_rejected(network):
 def test_project_reference_resolves_roles():
     data = steinel.parse(Path(os.environ["LICHTPFAD_REFERENCE"]).read_bytes())
     p = steinel.project(data)
+    raw = Path(os.environ["LICHTPFAD_REFERENCE"]).read_bytes()
+    proposed = steinel.preview_leader(raw, 9)
+    assert proposed["functions"] == [dict(p["functions"][0], leader=9)]
+    assert sorted(s["element"] for s in proposed["sensors"] if s["enabled"]) == [
+        4,
+        8,
+        9,
+    ]
     assert len(data["steinel"]) == 38
     assert [
         len(p[k])
@@ -480,3 +488,40 @@ def test_reconcile_independent_changes_conflict_and_stale_device(network):
     incoming["meshUUID"] = "03" * 16
     with pytest.raises(ValueError):
         compare()
+
+
+def test_preview_leader_rejects_shared_or_unbound_targets(network):
+    import json
+    from copy import deepcopy
+
+    vendor = network["steinel"]
+    vendor["presentAmbientLightLevelSensors"][0]["publicationGroupAddress"] = 49153
+    vendor["presentAmbientLightLevelSensors"].append(
+        {"nodeAddress": 6, "elementAddress": 6, "id": "two", "enabled": False}
+    )
+    vendor["nodeInfos"].append({"nodeAddress": 6, "groupAddress": 49152})
+    models = network["nodes"][0]["elements"][0]["models"]
+    models[0]["bind"] = [1]
+    models[0]["publish"]["index"] = 1
+    models.append({"modelId": "130F", "subscribe": ["C001"]})
+    second = deepcopy(network["nodes"][0])
+    second["unicastAddress"] = "0006"
+    network["nodes"].append(second)
+    target = second["elements"][0]["models"][0]
+
+    def preview():
+        return steinel.preview_leader(json.dumps(network).encode(), 6)
+
+    with pytest.raises(ValueError):
+        preview()
+    del target["publish"]
+    target["bind"] = []
+    with pytest.raises(ValueError):
+        preview()
+    target["bind"] = [1]
+    assert preview()["functions"][0]["leader"] == 6
+    vendor["occupancySensors"] = [
+        {"nodeAddress": 6, "elementAddress": 6, "enabled": True}
+    ]
+    with pytest.raises(ValueError):
+        preview()

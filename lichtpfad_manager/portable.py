@@ -76,6 +76,11 @@ def convert(action, password, body, rows):
         raw, revision, optional = lpcfg.decode(body, password)
     else:
         raw, revision, optional = body, 1, []
+    if re.fullmatch(r"leader-[0-9]{1,5}", action):
+        return {
+            "revision": revision,
+            "view": steinel.preview_leader(raw, int(action[7:])),
+        }
     data = steinel.parse(raw)
     if action == "preview":
         return {"revision": revision, "view": steinel.project(data)}

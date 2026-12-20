@@ -111,3 +111,13 @@ encrypted file before selecting it for preview or original export. This
 works without the gateway or cloud. Copies include previous gateway exports
 and staged files, even after discard. Only gateway readback establishes
 which copy is active. Selecting a file does not start a transfer.
+
+### Brightness sensor simulation
+
+Select the alternative radio button in the file preview to simulate a single
+group change. The Manager checks group membership, existing references,
+Sensor Server bindings, publication destination and light control subscription.
+It rejects shared motion elements and occupied targets. It verifies the
+resulting projection against the original and returns only a preview.
+Return to the original with the preview button before another simulation.
+No file, export, Mesh publication or cloud setting is modified.
