@@ -648,26 +648,29 @@ onMounted(() => load(0));
             :index="index"
             :lang="lang"
           />
-          <button
-            v-if="data.mode === 'empty'"
-            @click="commission('create', 'CREATE_LOCAL_NETWORK')"
-          >
-            {{ t[32] }}
-          </button>
-          <button
-            v-if="data.pending"
-            @click="commission('resume', data.pending)"
-          >
-            {{ t[34] }} {{ data.pending }}
-          </button>
-          <template v-else
-            ><article v-for="candidate in data.candidates">
-              {{ candidate.uuid }} · {{ candidate.rssi }} dBm
-              <button @click="commission('provision', candidate.uuid)">
-                {{ t[33] }}
-              </button>
-            </article></template
-          >
+          <p v-if="!data.lab">{{ translate(lang, "betaScope") }}</p>
+          <template v-else>
+            <button
+              v-if="data.mode === 'empty'"
+              @click="commission('create', 'CREATE_LOCAL_NETWORK')"
+            >
+              {{ t[32] }}
+            </button>
+            <button
+              v-if="data.pending"
+              @click="commission('resume', data.pending)"
+            >
+              {{ t[34] }} {{ data.pending }}
+            </button>
+            <template v-else
+              ><article v-for="candidate in data.candidates">
+                {{ candidate.uuid }} · {{ candidate.rssi }} dBm
+                <button @click="commission('provision', candidate.uuid)">
+                  {{ t[33] }}
+                </button>
+              </article></template
+            >
+          </template>
         </template>
         <button v-if="section === 8" @click="catalog">
           connectapp.steinel.de · {{ t[10] }}

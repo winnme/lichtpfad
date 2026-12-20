@@ -161,7 +161,11 @@ function open() {
       }
       select();
     }
-    if (p.page === 7 && (await call("commission")).mode === "local")
+    if (
+      info.value.lab &&
+      p.page === 7 &&
+      (await call("commission")).mode === "local"
+    )
       devices.value = await call("devices");
   });
 }
@@ -488,7 +492,7 @@ function toggleRole(id: number, bit: number) {
             {{ t("Check gateway update") }}
           </button>
         </template>
-        <template v-if="page === 7">
+        <template v-if="page === 7 && info.lab">
           <p v-if="devices.length">
             {{
               t(

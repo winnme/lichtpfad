@@ -1,6 +1,6 @@
 # Lichtpfad Manager
 
-Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.26 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 3.2.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
+Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-beta.1 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 3.2.0. This restricted beta covers existing networks. Direct commissioning, physical reset and lamp firmware installation are disabled in the add-on. Do not rely on the add-on for recovery of Mesh keys.
 
 For an existing installation, [export the previous manager configuration](../docs/migration.md) before changing the add-on ID.
 
@@ -39,6 +39,8 @@ The adapter selector reads local BlueZ adapters through the host system bus. The
 The add-on requests host D-Bus access and Home Assistant Core API access for persistent notifications. Only confirmed upgrade paths qualify. The same lamp and release generate one notification, which is dismissed once the update no longer applies. No hardware path has passed acceptance yet. The current gateway does not report a verified lamp bootloader. The Manager therefore shows candidates for review and keeps installation locked. The optional **DFU rehearsal** accepts the reference SFU in memory and sends the payload to a virtual receiver. No lamp receives data. See the [lab procedure](../docs/dfu-lab.md). See the [validation record](../docs/decisions/ADR-20261220-lamp-firmware.md).
 
 ## Commissioning limits
+
+The following lab workflow requires a separate development server started with `LICHTPFAD_ISOLATED_LAB=1`. No Supervisor option enables it. Existing installations can still compare full exports and edit offline copies.
 
 An empty test gateway can create a network locally and reboot. Opening Commissioning on a locally created network starts collecting PB-ADV advertisements. Refresh to see recent candidates. Confirm the full device UUID only after identifying the device independently. This path supports No OOB devices only. It cannot authenticate physical identity. Use an isolated lab with one test device. Imported networks reject commissioning.
 

@@ -56,6 +56,18 @@ async function scan(device: any, repeat = false) {
   busy.value = true;
   stopped.value = false;
   rows.value = [];
+  if (
+    device.models?.filter(
+      (m: any) =>
+        m.company === (vendor.value ? 0x0563 : null) &&
+        m.model === (vendor.value ? 0x1001 : 0x1310) &&
+        m.imported_app_key != null,
+    ).length !== 1
+  ) {
+    status.value = t("noBinding");
+    busy.value = false;
+    return;
+  }
   status.value = "";
   try {
     const model = vendor.value ? "vendor" : "lc";

@@ -99,3 +99,16 @@ to validated LC properties after a new preview.
 Pairing media and full NVS have the same size. Authenticate the envelope
 before classifying either, and check handover evidence offline. A successful
 Manager envelope check alone cannot prove the nested LPCFG password.
+
+## Limit the first beta to existing networks
+
+**Id:** e086d96f-6872-4414-9860-74872360179f
+**Type:** decision
+**Status:** active
+**Evidence:** confirmed
+**Revisit when:** a separate lamp is available for destructive acceptance
+
+Simulator results do not prove physical recovery from reset or interrupted
+firmware transfer. Keep lab commissioning and reset unavailable on the
+installed add-on, including direct API calls. Keep offline comparison
+available without requiring a second lamp.

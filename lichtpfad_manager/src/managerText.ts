@@ -1,4 +1,16 @@
 export const messages: Record<string, [string, string, string, string]> = {
+  betaScope: [
+    "Beta für bestehende Netze. Provisionierung, Geräte-Reset und Lampen-DFU sind gesperrt.",
+    "Existing networks beta. Provisioning, device reset and lamp DFU are disabled.",
+    "Bêta pour réseaux existants. Ajout, réinitialisation et DFU des lampes désactivés.",
+    "Beta dla istniejących sieci. Dodawanie, reset i DFU lamp są wyłączone.",
+  ],
+  noBinding: [
+    "Keine eindeutige Modellbindung",
+    "No unique model binding",
+    "Liaison de modèle ambiguë ou absente",
+    "Brak jednoznacznego powiązania modelu",
+  ],
   resilience: [
     "Betrieb und Sicherungen prüfen",
     "Check operation and backups",

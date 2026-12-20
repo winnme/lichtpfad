@@ -41,6 +41,7 @@ import steinel
 from bluez_probe import local_adapters
 
 DATA = Path("/data")
+LAB = os.environ.get("LICHTPFAD_ISOLATED_LAB") == "1"
 LIVE_READONLY = os.environ.get("LICHTPFAD_LIVE_READONLY") == "1"
 
 
@@ -484,6 +485,8 @@ class Commission(BaseModel, extra="forbid"):
 
 @app.post("/api/{index}/commission")
 def commission(index: int, command: Commission):
+    if not LAB:
+        raise HTTPException(409, "Isolated lab required")
     item, net = gateway(index)
     state = fetch(item, "/api/v2/commission")
     if command.action == "create":
@@ -1566,6 +1569,7 @@ def admin(index: int, request: Request):
     result = {
         "settings": settings,
         "role": request.state.role,
+        "lab": LAB,
         "identified": bool(request.headers.get("x-remote-user-id")),
         "paired": bool(item.get("archive_pairing")),
         "access": bool(item.get("service")),
@@ -1676,6 +1680,8 @@ def scan(index: int):
 
 @app.post("/api/{index}/edit")
 def edit(index: int, change: administration.Edit, request: Request):
+    if change.resource == "remove" and not LAB:
+        raise HTTPException(409, "Isolated lab required")
     item, net = gateway(index)
     with administration.LOCK:
         return administration.preview(
@@ -1794,6 +1800,8 @@ def diagnostics(index: int, view: str):
     if view not in routes:
         raise HTTPException(404)
     result = fetch(item, routes[view])
+    if view == "commission":
+        result["lab"] = LAB
     if view == "groups":
         with database() as db:
             db.execute("DELETE FROM groups WHERE net=?", (net,))

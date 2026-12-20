@@ -173,6 +173,8 @@ def test_catalog_no_download_links(setup):
 
 @pytest.mark.anyio
 async def test_commission_imported_no_writes(setup, monkeypatch):
+    monkeypatch.setattr(server, "LAB", True)
+
     def radio(item, path, values=None):
         assert values is None
         return {"mode": "imported"}
@@ -660,3 +662,24 @@ async def test_profile_review_requires_opt_in_and_binds_one_field(
             history[1]["rows"][0]["before"] == 1800 and history[1]["id"] == result["id"]
         )
         assert "token" not in json.dumps(history)
+
+
+@pytest.mark.anyio
+async def test_beta_refuses_physical_changes_before_radio_access(setup, monkeypatch):
+    monkeypatch.setattr(server, "LAB", False)
+    monkeypatch.setattr(
+        server, "fetch", lambda *_: pytest.fail("Unexpected radio access")
+    )
+    async with client() as c:
+        c.headers["x-steinel"] = "1"
+        for action in ("create", "resume", "provision"):
+            assert (
+                await c.post(
+                    "/api/0/commission", json={"action": action, "confirm": "test"}
+                )
+            ).status_code == 409
+        assert (
+            await c.post(
+                "/api/0/edit", json={"resource": "remove", "fields": {"address": 2}}
+            )
+        ).status_code == 409
