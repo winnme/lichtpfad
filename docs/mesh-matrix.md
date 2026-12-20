@@ -114,8 +114,8 @@ company, model, status and index list in `steinel_groups.cpp` and
 
 In a two-lamp sample, both complete exports listed a binding for SIG
 `1310` and vendor `0563:1001` on element index 1 of each lamp. The gateway
-confirmed both SIG bindings and one vendor binding. The other vendor
-binding remained unknown. Export data describes saved configuration.
+initially confirmed both SIG bindings and one vendor binding. The fourth
+result was unknown. Export data describes saved configuration.
 Composition confirms model presence. Neither establishes current acceptance
 of a particular key. A matching list from a fresh read-only configuration
 query can resolve this without a Bind. A valid list omitting the key is
@@ -124,9 +124,15 @@ negative evidence.
 The read-only `/api/events` ring uses step 12 for LC Setup and step 13
 for the vendor LC model. Result 2 means timeout, 0 means failure and 1
 means completion. Completion alone does not say whether the key was
-present. The retained 32 events included 16 timeouts but neither step,
-so the cause of the unknown binding remains unresolved. A property write
-and verified restoration still need an isolated hardware test.
+present. The original 32 retained events included 16 timeouts but neither
+step. The cause of the original unknown result remains unresolved.
+
+A later full scan followed by three partial retries confirmed all four
+bindings (`live_bound=true`) without changing a binding. On the first lamp,
+step 12 succeeded after three timeouts and step 13 after two. Those later
+timeouts show why an unanswered request must remain unknown. They cannot
+explain the earlier result retrospectively. Testing a property write and
+verified restoration still requires isolated hardware.
 
 ## Vendor properties v1
 
@@ -302,13 +308,20 @@ represent recorded radio exchanges.
 `kge.A` builds the brightness settings choices from `uj7` at 0x070–0x08B
 and constructs `rs2` at 0x153. The UI reads the mode and choices in
 `nne.h` at 0x0F2–0x0F4. `uj7.b` checks product support, including
-`DIM_NM_SUPPORTED` for PWM and both voltage options. `hn0.k` resolves the
-effective profile choice before `sm4.l` maps it to a `mu6` byte.
+`DIM_NM_SUPPORTED` for PWM and both voltage options.
+
+First check the lighting operating mode. On `0563:1001`, `nx6.s` at
+0x0DF–0x0EE compares `kw5.d` with `OperatingMode.NIGHTMATIC`. At
+0x159–0x16A and 0x19C–0x1A8 it skips the property if the product
+lacks support (`em8.X0`) and selects `mu6.Y` (`INACTIVE`) for other
+operating modes, including `FULL`. Only the NightMatic branch resolves
+the brightness preference with `hn0.k` and converts it with `sm4.l`.
+An unchanged effective mode can suppress the command at 0x18D–0x199.
 `lu6.<clinit>` and `mu6.<clinit>` give the following mapping.
 
 | Effective choice | SET enum | ID |
 |---|---|---|
-| No effective mode (`null`) | `INACTIVE` | 0 |
+| Other operating mode or no effective choice (`null`) | `INACTIVE` | 0 |
 | `NIGHTMATIC`, `SENSOR_NIGHTMATIC` | `ACTIVE` | 1 |
 | `PWM` | `DIMMING_MODE_PWM` | 2 |
 | `ZERO_TO_TEN_V`, `ONE_TO_TEN_V` | `DIMMING_MODE_VOLTAGE` | 3 |
@@ -336,6 +349,53 @@ calls `i26.k` with the enum. The `y06` registration in `pz6.g` at
 which delegates the value to `iq3.o` at 0x03E. The UI choice and the two
 response paths cannot establish a distinct lamp response for every ID.
 Keep typed writes and restore disabled.
+
+### Comparing profile expectations with read-only observations
+
+Both local exports agree on the default profiles assigned to the two
+lamps and their group. Each stores `brightnessSettings.nightmaticMode`
+as `NIGHTMATIC` while `lightingSettings.operatingMode` is `FULL`.
+The corresponding inactive mode has ID 0. The stored preference alone
+would incorrectly predict ID 1.
+
+Each profile specifies `neighborLevel` 40. The product shared by both
+lamps is absent from the 30-entry correction list assembled in
+`wf1.<clinit>` at 0x042–0x0AB. The `nx6.b` membership check at
+0x00A–0x012 therefore leaves 40 unchanged. The resulting integer
+is 26214 (`66 66`). Separately, `neighborBacklight` is false, which maps
+to `00 00` for 0x000B if supported (`nx6.x` at 0x10F–0x156).
+
+Neither export has a directed neighbour edge. The group also has
+`brightnessIndependentNeighborGroupFunction` set to false. These facts
+do not establish the stored level. `nx6.o` at 0x640–0x6AB passes current
+and optional earlier neighbour settings from `ku8.a()` to `nx6.x`.
+The level comparison at 0x0BB–0x102 can skip an unchanged setting.
+The code inspected does not substitute zero when the edge list is empty.
+Enabling neighbours uses 0x0006 through `xm6.h` at 0x0AB (`et5.o`).
+Brightness independence uses 0x0036 through `xm6.a` at 0x0F3 (`et5.V`).
+Neither path writes neighbour lightness (`et5.p`).
+
+The following read-only jobs used gateway 3.2.2. Lamps are ordered by
+ascending primary address. Both were available at the final check, with
+30 models per lamp, both relevant bindings confirmed on each lamp and
+an empty queue. Each cell gives successful values / attempts and the
+payload bytes after the property ID. A dash means no value was received.
+
+| Property | First lamp | Second lamp | Comparison |
+|---|---|---|---|
+| `0x0006` Neighbours enabled | 0/2 · — | 1/1 · `00` | Disabled on the second lamp at that read. |
+| `0x0007` Neighbour lightness | 1/3 · `00 00` | 2/4 · `00 00` | All three values differ from the profile-derived `66 66`. Cause unresolved. |
+| `0x0016` NightMatic | 0/6 · — | 2/3 · `00` | Both values on the second lamp agree with inactive mode. |
+| `0x0036` Brightness independence | 0/2 · — | 0/2 · — | Neither lamp confirmed the exported group flag. |
+
+Of 23 attempts, six returned `value` and 17 timed out after `sent`.
+None returned `empty`. The gateway's `PropertyRead::status` distinguishes a
+matching ID without payload (`empty`) from an explicit zero (`value`).
+A timeout supplies neither. The disabled neighbour feature on one lamp
+does not establish why both lamps returned zero. These observations cannot
+establish how active NightMatic modes are encoded in replies or whether a
+SET was sent, accepted or retained. The field checks used no property
+writes or restoration.
 
 ## Reproducing the Connect 4.2.3-101 comparison
 

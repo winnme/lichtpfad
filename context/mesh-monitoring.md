@@ -119,6 +119,14 @@ would overstate the evidence. Keep model presence, exported bindings
 and fresh AppKey confirmation separate. An unknown binding justifies a
 read-only list query. It does not justify a configuration write.
 
+The gateway 3.2.2 read-only sample in `docs/mesh-matrix.md` confirmed
+all four model bindings after retries. Only six of 23 property requests
+returned values. Three neighbour lightness reads across two lamps gave
+zero despite the 40% profile level. Two NightMatic reads on one lamp
+agreed with inactive mode under full automation. This checks only one
+mode. Preserve raw bytes and separate timeouts from empty or zero values.
+Never use the exported level as a restore point for either lamp.
+
 For the other 50 fields the offline simulator uses a reversible subset.
 Require exact integer scales and canonical list padding. Reject fractional
 responses and unknown sentinels to prevent a rounded or missing value
