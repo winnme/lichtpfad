@@ -57,6 +57,35 @@ try {
           },
         });
       }
+      if (path === "api/portable/gateway/0/status")
+        return route.fulfill({
+          json: { revision: 4, bytes: 970, areaFormat: 1 },
+        });
+      if (path === "api/portable/gateway/0/area-preview")
+        return route.fulfill({
+          json: {
+            revision: 4,
+            bytes: 970,
+            token: "area-token",
+            areas: [
+              { group: 49152, name: "North", leader: 5, motion: 2, members: 2 },
+            ],
+          },
+        });
+      if (path === "api/portable/gateway/0/area-save") {
+        assert.deepEqual(
+          request.postDataBuffer(),
+          Buffer.from("\0\0area-token"),
+        );
+        return route.fulfill({
+          json: {
+            revision: 4,
+            bytes: 970,
+            savedAreas: 1,
+            restartRequired: true,
+          },
+        });
+      }
       if (path === "api/portable/gateway/0/stage") {
         return route.fulfill({
           json: { token: "preview-id", revision: 5, bytes: 1024 },
@@ -291,6 +320,13 @@ try {
   await page.getByText(/Revision 5/).waitFor();
   await page.getByRole("button", { name: "Discard", exact: true }).click();
   await page.getByText(/Revision 4/).waitFor();
+  await page.getByRole("button", { name: "Check status", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Preview area sensors from gateway backup" })
+    .click();
+  await page.getByText(/North.*C000.*0005.*Motion detector 2/).waitFor();
+  await page.getByRole("button", { name: "Save area sensors" }).click();
+  await page.getByText(/Restart required to load/).waitFor();
   await page.getByText("Local copies including drafts").click();
   await page
     .locator("details")

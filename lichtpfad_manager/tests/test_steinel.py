@@ -525,3 +525,265 @@ def test_preview_leader_rejects_shared_or_unbound_targets(network):
     ]
     with pytest.raises(ValueError):
         preview()
+
+
+def test_area_preview_bound_to_active_archive(network, tmp_path):
+    import hashlib
+    import hmac
+    import json
+    import subprocess
+    from copy import deepcopy
+    from uuid import UUID
+
+    import httpx
+    from cryptography.exceptions import InvalidTag
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    from fastapi import HTTPException
+
+    import gateway_config as gw
+    import lpcfg
+
+    vendor = network["steinel"]
+    vendor["areas"] = [{"id": "a", "name": "Example"}]
+    vendor["zones"] = [{"id": "z", "areaId": "a", "groupAddress": 49152}]
+    vendor["nodeInfos"] = []
+    vendor["occupancySensors"] = []
+    vendor["presentAmbientLightLevelSensors"][0]["elementAddress"] = 5
+    template = network["nodes"][0]
+    network["nodes"] = []
+    for address in (2, 6):
+        vendor["nodeInfos"].append(
+            {"nodeAddress": address, "zoneId": "z", "groupAddress": 49152}
+        )
+        vendor["occupancySensors"].append(
+            {"nodeAddress": address, "elementAddress": address + 2, "enabled": True}
+        )
+        node = deepcopy(template)
+        node.update(
+            unicastAddress=f"{address:04x}",
+            UUID=os.urandom(16).hex(),
+            elements=[{"index": i, "models": []} for i in range(4)],
+        )
+        node["elements"][2]["models"] = [
+            {"modelId": "1100", "subscribe": [], "publish": {"address": "C000"}}
+        ]
+        if address == 2:
+            node["elements"][3]["models"] = template["elements"][0]["models"]
+        network["nodes"].append(node)
+    plain, preview = gw.area_plan(network)
+    assert preview[0]["leader"] == 5 and preview[0]["motion"] == 2
+    vendor["zones"].append({"id": "other", "areaId": "a", "groupAddress": 49152})
+    with pytest.raises(ValueError):
+        gw.area_plan(network)
+    vendor["zones"].pop()
+    root = Path(__file__).resolve().parents[2]
+    binary = tmp_path / "areas"
+    subprocess.run(
+        [
+            "c++",
+            "-std=c++17",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-I",
+            root / "esphome/components/steinel_mesh",
+            root / "tests/lpcfg/areas.cpp",
+            "-o",
+            binary,
+        ],
+        check=True,
+    )
+
+    def verify(data, body):
+        nodes = {steinel.address(n["unicastAddress"]): n for n in data["nodes"]}
+        identities = b"".join(UUID(nodes[a]["UUID"]).bytes for a in (2, 6))
+        subprocess.run([binary], input=identities + body, check=True)
+
+    verify(network, plain)
+    if os.getenv("LICHTPFAD_REFERENCE"):
+        data = steinel.parse(Path(os.environ["LICHTPFAD_REFERENCE"]).read_bytes())
+        verify(data, gw.area_plan(data)[0])
+    secret = os.urandom(24)
+    blob = lpcfg.encode(json.dumps(network).encode(), secret, 3)
+    challenge = os.urandom(16)
+    device = "001122334455"
+    identity = network["meshUUID"]
+    info = {
+        "phase": 0,
+        "device": device,
+        "revision": 3,
+        "network": identity,
+        "appIndex": 1,
+        "challenge": challenge.hex(),
+        "areaFormat": 1,
+        "bytes": len(blob),
+    }
+    saved = []
+
+    def respond(req):
+        action = req.url.path.split("/")[-1]
+        if action == "info":
+            return httpx.Response(200, json=info)
+        if action == "export":
+            return httpx.Response(200, content=blob)
+        assert action == "areas" and req.method == "POST"
+        body = req.content
+        assert body[:16] == challenge and plain not in body and secret not in body
+        context = (
+            f"LPA1/{device}/{identity}/{hashlib.sha256(blob).hexdigest()}".encode()
+        )
+        key = hmac.digest(
+            bytes.fromhex(network["appKeys"][0]["key"]), context, "sha256"
+        )
+        saved.append(AESGCM(key).decrypt(body[16:28], body[28:], challenge))
+        if os.getenv("LICHTPFAD_PSA_ROOT"):
+            psa = Path(os.environ["LICHTPFAD_PSA_ROOT"])
+            component = root / "esphome/components/steinel_mesh"
+            source = (component / "steinel_config.cpp").read_text()
+            code = source[
+                source.index("using Digest =") : source.index("bool read_digest(")
+            ]
+            code += source[source.index("bool mac(") : source.index("// All calls run")]
+            code += source[
+                source.index("using Sealed =") : source.index("}  // namespace\n")
+            ]
+            harness = (
+                (root / "tests/lpcfg/psa.cpp")
+                .read_text()
+                .replace("// PRODUCTION_AREA_CODE", code)
+            )
+            executable = tmp_path / "psa"
+            lib = next((psa / "lib").glob("*/libmbedcrypto.a"))
+            subprocess.run(
+                [
+                    "c++",
+                    "-std=c++17",
+                    "-Wall",
+                    "-Wextra",
+                    "-Werror",
+                    "-I",
+                    psa / "include",
+                    "-I",
+                    root / "tests/lpcfg",
+                    "-I",
+                    component,
+                    "-x",
+                    "c++",
+                    "-",
+                    "-x",
+                    "none",
+                    lib,
+                    "-o",
+                    executable,
+                ],
+                input=harness.encode(),
+                check=True,
+            )
+            uuids = b"".join(UUID(n["UUID"]).bytes for n in network["nodes"])
+            subprocess.run(
+                [executable],
+                input=uuids + len(blob).to_bytes(4, "little") + blob + body,
+                check=True,
+            )
+        with pytest.raises(InvalidTag):
+            AESGCM(key).decrypt(body[16:28], body[28:], os.urandom(16))
+        return httpx.Response(
+            200,
+            json={
+                "savedAreas": 1,
+                "revision": 3,
+                "restartRequired": True,
+                "bytes": len(blob),
+            },
+        )
+
+    with httpx.Client(
+        base_url="http://gateway", transport=httpx.MockTransport(respond)
+    ) as client:
+
+        def save(token):
+            return gw.area_exchange(client, "test", "area-save", token, b"")
+
+        with pytest.raises(ValueError):
+            gw.area_exchange(client, "test", "area-preview", b"", os.urandom(24))
+        result = gw.area_exchange(client, "test", "area-preview", b"", secret)
+        assert result["areas"] == preview and not saved
+        with pytest.raises(HTTPException):
+            save(b"bad")
+        token = result["token"].encode()
+        assert save(token)["restartRequired"] and saved == [plain]
+        with pytest.raises(HTTPException):
+            save(token)
+
+
+@pytest.mark.skipif(not os.getenv("LICHTPFAD_REFERENCE"), reason="private reference")
+def test_area_reference_matches_esp_import_and_selection(tmp_path):
+    import runpy
+    import subprocess
+
+    import gateway_config as gw
+
+    root = Path(__file__).resolve().parents[2]
+    imports = runpy.run_path(str(root / "tests/test_backup_import.py"))
+    parser = imports["parser"]
+    program = (
+        parser["PREFIX"]
+        + parser["PARSER"]
+        + imports["stub"]
+        + imports["method"]
+        + r"""
+#include "lpcfg_areas.h"
+int main() {
+  std::string input((std::istreambuf_iterator<char>(std::cin)),{});
+  auto split=input.find('\0');
+  assert(split!=std::string::npos);
+  std::string raw=input.substr(0,split);
+  esp_partition_t partition{&raw};
+  CloudBody body{true,&partition,raw.size()};
+  SteinelMesh gateway;
+  SteinelMesh::StoredConfig config;
+  SteinelMesh::StoredAddressPolicy policy;
+  protocol::Catalog catalog;
+  std::array<uint8_t,16> key{};
+  std::string error;
+  auto import = [&] {return gateway.parse_backup_(body,0,0,config,key,policy,catalog,error);};
+  if (!import()) { std::cerr << error << std::endl; return 2; }
+  gateway.catalog_=catalog;
+  gateway.catalog_valid_=true;
+  for (size_t i=0;i<catalog.count;++i) {
+    auto &node=gateway.catalog_.nodes[i];
+    node.selected=node.address==2 || node.address==6;
+  }
+  catalog = protocol::Catalog{};  // A fresh staging catalog for each import.
+  if (!import()) { std::cerr << error << std::endl; return 2; }
+  areas::Plan plan;
+  assert(areas::decode(reinterpret_cast<const uint8_t *>(input.data()+split+1),
+                       input.size()-split-1,catalog,plan));
+  assert(plan.count==1 && plan.entries[0].group==0xc000);
+  const auto &area=plan.entries[0];
+  assert(area.lux_node<catalog.count);
+  assert(catalog.nodes[area.lux_node].address+area.lux_offset==5);
+  assert(area.motion_group==0xc000 && area.lux_group==0xc001);
+}
+"""
+    )
+    executable = tmp_path / "reimport"
+    subprocess.run(
+        [
+            "c++",
+            "-std=c++17",
+            "-fsanitize=address,undefined",
+            "-I",
+            root / "esphome/components/steinel_mesh",
+            "-x",
+            "c++",
+            "-",
+            "-o",
+            executable,
+        ],
+        input=program.encode(),
+        check=True,
+    )
+    raw = Path(os.environ["LICHTPFAD_REFERENCE"]).read_bytes()
+    plain, _ = gw.area_plan(steinel.parse(raw))
+    subprocess.run([executable], input=raw + b"\0" + plain, check=True)

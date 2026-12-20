@@ -14,6 +14,15 @@ const transfer = ref<{
   bytes: number;
   verified?: boolean;
   capacity?: number;
+  areaFormat?: number;
+  areas?: {
+    name: string;
+    group: number;
+    leader: number | null;
+    motion: number;
+    members: number;
+  }[];
+  savedAreas?: number;
 }>();
 const archiveLabels = computed(() =>
   ({
@@ -34,6 +43,14 @@ const comparison = ref<{
     actual?: number;
   }[];
 }>();
+const areaText = computed(() =>
+  ({
+    de: "Bereichssensoren aus Gateway-Sicherung prüfen|Bereichssensoren speichern|Nur Anzeige in Home Assistant. Die Zuordnung gilt für diese Sicherung und wird beim nächsten Neustart geladen.|Gespeichert. Neustart zum Laden erforderlich.|Nach Austausch der Sicherung Bereichssensoren erneut prüfen und speichern.",
+    en: "Preview area sensors from gateway backup|Save area sensors|Read-only in Home Assistant. The mapping applies to this backup and loads on the next restart.|Saved. Restart required to load.|After replacing the backup, preview and save area sensors again.",
+    fr: "Vérifier les capteurs de la sauvegarde de la passerelle|Enregistrer les capteurs de zone|Lecture seule dans Home Assistant. Cette affectation dépend de la sauvegarde et sera chargée au prochain démarrage.|Enregistré. Redémarrage requis.|Après remplacement de la sauvegarde, vérifiez et enregistrez à nouveau les capteurs.",
+    pl: "Sprawdź czujniki z kopii bramki|Zapisz czujniki obszaru|Tylko odczyt w Home Assistant. Przypisanie dotyczy tej kopii i zostanie wczytane po ponownym uruchomieniu.|Zapisano. Wymagane ponowne uruchomienie.|Po zmianie kopii ponownie sprawdź i zapisz czujniki.",
+  })[props.lang]!.split("|"),
+);
 const compareText = computed(() =>
   ({
     de: "Mit Gateway vergleichen|Zusammengeführtes JSON (enthält Schlüssel)|Basis|Import|Gerät|Gleich|Nur Import geändert|Bestätigt|Konflikt|Unbestätigt|Zuordnung prüfen",
@@ -61,7 +78,7 @@ async function gatewayAction(action: string) {
   failed.value = false;
   try {
     const secret = new TextEncoder().encode(
-      ["stage", "export", "compare", "merge"].includes(action)
+      ["stage", "export", "compare", "merge", "area-preview"].includes(action)
         ? pass.value
         : "",
     );
@@ -316,7 +333,19 @@ async function run(action: string, id = "") {
     <fieldset :disabled="busy">
       <legend>{{ archiveLabels[0] }}</legend>
       <p>{{ archiveLabels[7] }}</p>
-      <template v-if="transfer?.token">
+      <template v-if="transfer?.areas">
+        <p>{{ areaText[2] }}</p>
+        <p v-for="area in transfer.areas" :key="area.group">
+          {{ area.name }} · {{ hex(area.group) }} · {{ t[12] }}
+          {{ area.members }} · {{ t[16] }}
+          {{ area.leader ? hex(area.leader) : "–" }} · {{ t[21] }}
+          {{ area.motion }}
+        </p>
+        <button @click="gatewayAction('area-save')">{{ areaText[1] }}</button>
+        <button @click="transfer = undefined">{{ archiveLabels[4] }}</button>
+      </template>
+      <template v-else-if="transfer?.token">
+        <p>{{ areaText[4] }}</p>
         <button @click="gatewayAction('commit')">{{ archiveLabels[3] }}</button>
         <button @click="gatewayAction('discard')">
           {{ archiveLabels[4] }}
@@ -349,6 +378,13 @@ async function run(action: string, id = "") {
           </button>
         </div>
         <button @click="gatewayAction('status')">{{ archiveLabels[1] }}</button>
+        <button
+          v-if="transfer?.areaFormat === 1 && transfer.bytes"
+          :disabled="!pass"
+          @click="gatewayAction('area-preview')"
+        >
+          {{ areaText[0] }}
+        </button>
         <button :disabled="!file || !pass" @click="gatewayAction('stage')">
           {{ archiveLabels[2] }}
         </button>
@@ -358,6 +394,7 @@ async function run(action: string, id = "") {
       </template>
       <p v-if="transfer">
         Revision {{ transfer.revision }} · {{ transfer.bytes }} B
+        <span v-if="transfer.savedAreas"> · {{ areaText[3] }}</span>
         <span v-if="transfer.verified"> · {{ archiveLabels[6] }}</span>
       </p>
       <p v-if="failed" role="alert">{{ t[5] }}</p>

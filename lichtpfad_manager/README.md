@@ -1,6 +1,6 @@
 # Lichtpfad Manager
 
-Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.1 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 2.10.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
+Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.2 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 2.10.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
 
 For an existing installation, [export the previous manager configuration](../docs/migration.md) before changing the add-on ID.
 
@@ -121,3 +121,27 @@ It rejects shared motion elements and occupied targets. It verifies the
 resulting projection against the original and returns only a preview.
 Return to the original with the preview button before another simulation.
 No file, export, Mesh publication or cloud setting is modified.
+
+### Area sensors in Home Assistant
+
+Requires firmware 3.0.0-rc.2 or newer with area support and a verified
+gateway archive. Open **Steinel Connect · LPCFG**, enter the passphrase
+of that archive and use **Check status** under **Gateway backup**.
+Select **Preview area sensors from gateway backup**, check the members and
+leader, then select **Save area sensors**. This uses the active archive,
+independently of any file selected in the browser or sensor simulation.
+The manager does not restart the gateway.
+
+On the next restart each accepted area gets a reachability sensor. Motion
+and illuminance are added only where configured. A stale or missing leader
+makes illuminance unknown. Motion stays on if any fresh member reports
+motion. An off reading requires fresh negative readings from all assigned
+motion detectors. These entities are read-only.
+
+This version accepts a single zone per area. Each area member must match a
+selected catalog device. Save the mapping again after replacing the archive.
+See the [protocol and limits](../docs/lpcfg.md#read-only-area-transfer-lpa1).
+
+For the optional host PSA interoperability test on Debian, install
+`libmbedtls-dev` and run `LICHTPFAD_PSA_ROOT=/usr make manager-check`.
+CI enables this test. The add-on itself needs no extra runtime library.

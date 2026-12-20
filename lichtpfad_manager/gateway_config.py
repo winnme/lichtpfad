@@ -4,12 +4,14 @@ import hashlib
 import hmac
 import os
 import secrets
+import struct
 import threading
 import time
 from pathlib import Path
 from uuid import UUID
 
 import httpx
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from fastapi import HTTPException
 
 import lpcfg
@@ -155,6 +157,8 @@ def exchange(item, net, directory, action, body, password, rows=None):
             base_url="http://" + item["host"], auth=auth, timeout=15, trust_env=False
         ) as client,
     ):
+        if action in ("area-preview", "area-save"):
+            return area_exchange(client, net, action, body, password)
         if action in ("compare", "merge"):
             base, _, _ = lpcfg.decode(export(client), password)
             latest = (
@@ -181,3 +185,141 @@ def exchange(item, net, directory, action, body, password, rows=None):
         if action == "status":
             return request(client, "status")
         raise HTTPException(404)
+
+
+AREA_PREVIEWS = {}
+
+
+def area_plan(data):
+    """Compile explicit physical sensor roles for the read-only ESP area devices."""
+    view = steinel.project(data)
+    nodes = {steinel.address(n["unicastAddress"]): n for n in data["nodes"]}
+    functions = steinel.indexed(view["functions"], "group")
+    areas = steinel.indexed(view["areas"], "id")
+    steinel.require(0 < len(areas) <= 16 and len(view["products"]) <= 16)
+    steinel.require(all(z["area"] in areas for z in view["zones"]))
+    result = bytearray(b"LPA1")
+    result.append(len(areas))
+    preview = []
+    seen = set()
+    for area in areas.values():
+        (zone,) = [z for z in view["zones"] if z["area"] == area["id"]]
+        group = zone["group"]
+        role = functions[group]
+        members = [p for p in view["products"] if p["zone"] == zone["id"]]
+        name = area["name"].encode()
+        steinel.require(
+            group not in seen
+            and 0xC000 <= group <= 0xFEFF
+            and members
+            and 0 < len(name) <= 32
+            and all(c >= 32 and c not in (34, 92) for c in name)
+        )
+        seen.add(group)
+        (lux,) = role["lux"] or [0]
+        (motion,) = role["motion"] or [0]
+        steinel.require(all(not g or 0xC000 <= g <= 0xFEFF for g in (motion, lux)))
+        result.extend(
+            struct.pack("<HHHBB", group, motion, lux, len(name), len(members))
+        )
+        result.extend(name)
+        leaders = motions = 0
+        for product in members:
+            address = product["address"]
+            node = nodes[address]
+            identity = UUID(node["UUID"])
+            steinel.require(identity.int and product["group"] == group)
+            offsets = []
+            for kind in ("lux", "motion"):
+                enabled = [
+                    s["element"]
+                    for s in view["sensors"]
+                    if s["node"] == address and s["kind"] == kind and s["enabled"]
+                ]
+                if kind == "lux":
+                    enabled = [e for e in enabled if e == role["leader"]]
+                if not enabled:
+                    offsets.append(255)
+                    continue
+                (element,) = enabled
+                offset = element - address
+                steinel.require(0 <= offset < 255)
+                offsets.append(offset)
+            leaders += int(offsets[0] != 255)
+            motions += int(offsets[1] != 255)
+            result.extend(struct.pack("<H16sBB", address, identity.bytes, *offsets))
+        steinel.require(
+            leaders == int(bool(lux))
+            and bool(motions) == bool(motion)
+            and bool(role["leader"]) == bool(lux)
+        )
+        preview.append(
+            {
+                "name": area["name"],
+                "group": group,
+                "leader": role["leader"],
+                "motion": motions,
+                "members": len(members),
+            }
+        )
+    return bytes(result), preview
+
+
+def area_exchange(client, net, action, body, password):
+    if action == "area-preview":
+        AREA_PREVIEWS.pop(net, None)
+        info = request(client, "info")
+        if info.get("areaFormat") != 1 or info["phase"] or not info["bytes"]:
+            raise HTTPException(
+                409, "An idle gateway with area support and a backup is required"
+            )
+        blob = export(client)
+        raw, revision, _ = lpcfg.decode(blob, password)
+        data = steinel.parse(raw)
+        network = UUID(data["meshUUID"]).hex
+        device = info["device"]
+        challenge = bytes.fromhex(info["challenge"])
+        steinel.require(
+            info["network"] == network
+            and revision == info["revision"]
+            and len(challenge) == 16
+            and len(bytes.fromhex(device)) == 6
+        )
+        (app,) = [a for a in data["appKeys"] if a["index"] == info["appIndex"]]
+        payload, preview = area_plan(data)
+        context = f"LPA1/{device}/{network}/{hashlib.sha256(blob).hexdigest()}".encode()
+        key = hmac.digest(lpcfg.mesh_key(app["key"]), context, "sha256")
+        nonce = os.urandom(12)
+        sealed = challenge + nonce + AESGCM(key).encrypt(nonce, payload, challenge)
+        token = secrets.token_urlsafe(24)
+        AREA_PREVIEWS[net] = (
+            token,
+            time.monotonic() + 270,
+            sealed,
+            revision,
+            len(preview),
+        )
+        return {
+            "token": token,
+            "areas": preview,
+            "revision": revision,
+            "bytes": len(blob),
+        }
+    staged = AREA_PREVIEWS.get(net)
+    if (
+        not staged
+        or not secrets.compare_digest(staged[0].encode(), body)
+        or time.monotonic() > staged[1]
+    ):
+        raise HTTPException(409, "Area preview expired")
+    del AREA_PREVIEWS[net]
+    _, _, sealed, revision, count = staged
+    result = request(
+        client, "areas", sealed, {"Content-Type": "application/octet-stream"}
+    )
+    steinel.require(
+        result["savedAreas"] == count
+        and result["revision"] == revision
+        and result["restartRequired"] is True
+    )
+    return result
