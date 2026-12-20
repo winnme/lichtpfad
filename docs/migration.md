@@ -25,7 +25,7 @@ git fetch origin
 3. **Auf Lichtpfad wechseln** — Verwende die passende neue Konfiguration oder das entsprechende Lichtpfad-Release. Alte Updateprüfungen erwarten den bisherigen Downloadpfad und Dateinamen. Installiere deshalb das erste Update manuell unter **System → Firmware-Update**. Prüfe vorher Board und SHA-256. Verwende im Browser ausschließlich die passende `-ota.bin`. Die `-factory.bin` dient der USB-Installation.
 4. Öffne das Gateway nach dem Neustart über seine IP-Adresse. Prüfe Version, Mesh-Status und Geräteauswahl. Aktualisiere bei Bedarf die Hostadresse im vorhandenen ESPHome-Eintrag, in DNS und in Automationen. Prüfe die Zuordnung der Entitäten vor einer Änderung am Produktivsystem.
 
-Die lokalen API-Pfade, persistenten Speicherschlüssel, Diagnoseschemata und vorhandenen Home-Assistant-IDs bleiben erhalten. Die Skripte für USB und OTA verwenden standardmäßig das neue C3-Profil. Für WROOM-32 gib als zweites Argument `wroom-32` an. Die Skripte wählen das Board nicht automatisch.
+Die lokalen API-Pfade, persistenten Speicherschlüssel, Diagnoseschemata und vorhandenen Home-Assistant-IDs bleiben erhalten. Die Skripte für USB und OTA verwenden standardmäßig das neue C3-Profil. Als zweites Argument sind `c3`, `wroom-32`, `s3`, `c6`, `c5`, `c61` und `s31` möglich. Beachte die [Flash-Größen](guide.md#pick-a-board-and-an-image). OTA setzt denselben Chip und dasselbe Partitionslayout voraus. Die Skripte wählen das Board nicht automatisch.
 
 ## Lichtpfad Manager
 

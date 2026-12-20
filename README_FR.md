@@ -16,7 +16,7 @@ Avec Node.js 24, exécutez `node demo/serve.cjs` à la racine du dépôt. Ouvrez
 
 ## Installer la passerelle
 
-Prévoyez un **ESP32-C3 ou ESP32-WROOM-32 avec 4 Mo de mémoire flash**, un câble USB de données, un réseau Wi-Fi 2,4 GHz et un accès à votre réseau Steinel Connect. Chaque passerelle gère un réseau de 16 appareils importés au maximum.
+Prévoyez un **ESP32-C3, ESP32-WROOM-32 ou ESP32-S3 avec au moins 4 Mo de mémoire flash ou un ESP32-C5, C6, C61 ou S31 avec au moins 8 Mo**, un câble USB de données, un réseau Wi-Fi 2,4 GHz et un accès à votre réseau Steinel Connect. Chaque passerelle gère un réseau de 16 appareils importés au maximum.
 
 Vous utilisez une version antérieure ? Consultez le [guide de migration](docs/migration.md) avant la mise à jour.
 
@@ -38,7 +38,7 @@ Utilisez un réseau local de confiance. Les échanges HTTP et l’API ESPHome pa
 
 ## État du projet
 
-Le micrologiciel **2.10.0** est en développement. La [validation sur le matériel](docs/esp32-2.9.0.md) reste à terminer. Testez l’ajout de nouveaux appareils sur un réseau distinct. Consultez [l’API Mesh](docs/mesh-api-v2.md), [les fonctions implémentées](docs/mesh-matrix.md) et [le journal des modifications](CHANGELOG.md).
+Le micrologiciel **2.11.0** est en développement. La [validation sur le matériel](docs/esp32-2.9.0.md) reste à terminer. Testez l’ajout de nouveaux appareils sur un réseau distinct. Consultez [l’API Mesh](docs/mesh-api-v2.md), [les fonctions implémentées](docs/mesh-matrix.md) et [le journal des modifications](CHANGELOG.md).
 
 ## Remerciements et licence
 

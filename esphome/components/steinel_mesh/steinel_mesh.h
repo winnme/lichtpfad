@@ -115,7 +115,7 @@ class SteinelMesh final : public PollingComponent, public AsyncWebHandler {
                              esp_ble_mesh_time_scene_client_cb_param_t *param);
  protected:
   static constexpr uint32_t CONFIG_MAGIC = 0x4E4D5131U;  // "NMQ1"
-  static constexpr uint16_t CONFIG_VERSION = 2;
+  static constexpr uint16_t MESH_CONFIG_VERSION = 2;
   static constexpr uint32_t DEVICE_KEY_MAGIC = 0x4E4D514BU;  // "NMQK"
   static constexpr uint16_t DEVICE_KEY_VERSION = 1;
   static constexpr uint32_t RETIRED_ADDRESS_MAGIC = 0x4E4D5141U;  // "NMQA"
@@ -155,7 +155,7 @@ class SteinelMesh final : public PollingComponent, public AsyncWebHandler {
 
   struct StoredConfig {
     uint32_t magic{CONFIG_MAGIC};
-    uint16_t version{CONFIG_VERSION};
+    uint16_t version{MESH_CONFIG_VERSION};
     uint16_t net_key_index{0};
     uint16_t app_key_index{0};
     uint16_t local_address{0};

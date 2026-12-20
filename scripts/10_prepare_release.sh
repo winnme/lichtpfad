@@ -6,7 +6,9 @@ ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 source "$ROOT_DIR/scripts/lib.sh"
 CONFIG="$ROOT_DIR/esphome/lichtpfad-c3.yaml"
 ESPHOME_BIN="$(find_esphome)"
-[[ $# -le 1 ]] || { echo 'Usage: 10_prepare_release.sh [version]' >&2; exit 1; }
+clean=true
+if [[ ${1:-} == --incremental ]]; then clean=false; shift; fi
+[[ $# -le 1 ]] || { echo 'Usage: 10_prepare_release.sh [--incremental] [version]' >&2; exit 1; }
 DEFAULT_VERSION="$(sed -n 's/^[[:space:]]*project_version:[[:space:]]*"\([^"]*\)"/\1/p' "$CONFIG")"
 VERSION="${1:-$DEFAULT_VERSION}"
 [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.[1-9][0-9]*)?$ && ${#VERSION} -le 23 ]] || {
@@ -20,15 +22,14 @@ bash "$ROOT_DIR/scripts/00_self_test.sh"
 RELEASE_DIR="$ROOT_DIR/output/v$VERSION"
 mkdir -p "$RELEASE_DIR"
 files=()
-for board in c3 wroom-32; do
+for board in "${LICHTPFAD_BOARDS[@]}"; do
   select_lichtpfad_board "$board"
-  if [[ "$board" == c3 ]]; then
-    BASE_NAME="lichtpfad-esp32-c3-gateway-v$VERSION"
-  else
-    BASE_NAME="lichtpfad-esp32-wroom-32-gateway-v$VERSION"
+  BASE_NAME="lichtpfad-esp32-$board-gateway-v$VERSION"
+  if "$clean"; then
+    env -u IDF_PATH -u IDF_TOOLS_PATH -u IDF_PYTHON_ENV_PATH "$ESPHOME_BIN" -s project_version "$VERSION" clean "$BOARD_CONFIG"
   fi
-  env -u IDF_PATH -u IDF_TOOLS_PATH -u IDF_PYTHON_ENV_PATH "$ESPHOME_BIN" -s project_version "$VERSION" clean "$BOARD_CONFIG"
   env -u IDF_PATH -u IDF_TOOLS_PATH -u IDF_PYTHON_ENV_PATH "$ESPHOME_BIN" -s project_version "$VERSION" compile "$BOARD_CONFIG"
+  python3 "$ROOT_DIR/scripts/boards.py" "$board"
   cp "$BUILD_DIR/firmware.factory.bin" "$RELEASE_DIR/$BASE_NAME-factory.bin"
   cp "$BUILD_DIR/firmware.ota.bin" "$RELEASE_DIR/$BASE_NAME-ota.bin"
   files+=("$BASE_NAME-factory.bin" "$BASE_NAME-ota.bin")

@@ -1,0 +1,12 @@
+packages:
+  gateway: !include lichtpfad-c3.yaml
+
+substitutions:
+  device_description: "Lichtpfad Gateway for Steinel Bluetooth Mesh on ESP32-S31"
+
+esphome:
+  build_path: build/lichtpfad-s31
+
+esp32:
+  variant: esp32s31
+  flash_size: 8MB

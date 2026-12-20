@@ -14,12 +14,15 @@ const api = `https://api.github.com/repos/${repository}/releases/latest`;
 assert.ok(fs.readFileSync(path.join(root, 'demo/serve.cjs'), 'utf8').includes(api));
 assert.ok(fs.readFileSync(path.join(root, 'repository.yaml'), 'utf8').includes(`url: https://github.com/${repository}\n`));
 const downloadPrefix = web.match(/RELEASE_DOWNLOAD_PREFIX\s*=\s*"([^"]+)"/)[1];
-const [assetPrefix, wroomPrefix] = Array.from(web.matchAll(/RELEASE_ASSET_PREFIX\s*=\s*"([^"]+)"/g), match => match[1]);
-assert.equal(wroomPrefix, 'lichtpfad-esp32-wroom-32-gateway-v');
-assert.ok(packager.includes('BASE_NAME="' + wroomPrefix + '$VERSION"'));
+const boards = fs.readFileSync(path.join(root,'scripts/boards.txt'),'utf8').trim().split(/\r?\n/).map(line => {
+  const [board, , id, , flash] = line.split(/\s+/);
+  return {prefix:`lichtpfad-esp32-${board}-gateway-v`, chip:Number(id), slot:(Number(flash)*0x100000-0x80000)/2};
+});
+const prefixes = Array.from(web.matchAll(/RELEASE_ASSET_PREFIX\s*=\s*"([^"]+)"/g), match => match[1]);
+assert.deepEqual(prefixes, boards.map(b => b.prefix));
+const [assetPrefix, wroomPrefix] = prefixes;
 assert.equal(downloadPrefix, `https://github.com/${repository}/releases/download/v`);
-assert.equal(assetPrefix, 'lichtpfad-esp32-c3-gateway-v');
-assert.ok(packager.includes('BASE_NAME="' + assetPrefix + '$VERSION"'));
+assert.ok(packager.includes('BASE_NAME="lichtpfad-esp32-$board-gateway-v$VERSION"'));
 assert.ok(!packager.includes('LEGACY_NAME'));
 assert.equal((packager.match(/^  cp /gm) || []).length, 2);
 for (const file of ['README.md', 'README_PL.md', 'README_DE.md', 'README_FR.md']) {
@@ -40,7 +43,8 @@ async function boot(release, installedVersion = '1.9.2', prefix = assetPrefix) {
         calls.push({url, options});
         let data;
         if (url === '/steinel/status') data = {configured:true, enabled:true, mesh_ready:true,
-          gateway_version:installedVersion, release_asset_prefix:prefix, networks:[], local_address:'7000'};
+          firmware_chip_id:boards.find(b => b.prefix === prefix)?.chip,
+          ota_slot_size:boards.find(b => b.prefix === prefix)?.slot, gateway_version:installedVersion, release_asset_prefix:prefix, networks:[], local_address:'7000'};
         else if (url === '/api/nodes') data = {nodes:[]};
         else if (url === api) data = release;
         else if (url === '/steinel/update') data = {message:'Update scheduled'};
@@ -58,6 +62,38 @@ async function boot(release, installedVersion = '1.9.2', prefix = assetPrefix) {
     digest:'sha256:' + 'ab'.repeat(32),
     browser_download_url:`${downloadPrefix}${version}/${assetPrefix}${version}-ota.bin`};
   const release = {tag_name:`v${version}`, assets:[asset]};
+  const assets = boards.map(({prefix}) => ({...asset, name:asset.name.replace(assetPrefix,prefix),
+    browser_download_url:asset.browser_download_url.replace(assetPrefix,prefix)}));
+  for (const {prefix,chip,slot} of boards) {
+    const {dom,document,calls,errors} = await boot({...release,assets}, '1.9.2', prefix);
+    let confirmations = 0;
+    dom.window.confirm = () => { confirmations++; return false; };
+    const header = new DataView(new ArrayBuffer(36));
+    header.setUint8(0,0xe9);
+    header.setUint32(32,0xabcd5432,true);
+    const file = {name:'firmware.ota.bin',size:slot,slice:() => ({arrayBuffer:async () => header.buffer})};
+    Object.defineProperty(document.getElementById('firmware'),'files',{value:[file]});
+    const upload = document.getElementById('otaUpdate');
+    header.setUint16(12,chip+1,true);
+    await upload.onclick();
+    header.setUint16(12,chip,true);
+    file.size++;
+    await upload.onclick();
+    file.size--;
+    header.setUint32(32,0,true);
+    await upload.onclick();
+    assert.equal(confirmations,0,prefix);
+    header.setUint32(32,0xabcd5432,true);
+    await upload.onclick();
+    assert.equal(confirmations,1,prefix);
+    dom.window.confirm = () => true;
+    document.getElementById('installAvailableUpdate').click();
+    await wait(20);
+    assert.equal(calls.find(c => c.url === '/steinel/update').options.body.get('url'),
+      asset.browser_download_url.replace(assetPrefix,prefix));
+    assert.deepEqual(errors,[]);
+    dom.window.close();
+  }
   let t = await boot(release);
   assert.ok(t.calls.some(call => call.url === api));
   const install = t.document.getElementById('installAvailableUpdate');
@@ -89,6 +125,7 @@ async function boot(release, installedVersion = '1.9.2', prefix = assetPrefix) {
     wroomAsset,
     {...asset, digest:''},
     {...asset, size:0},
+    {...asset, size:boards[0].slot+1},
     {...asset, name:`${assetPrefix}${version}-factory.bin`},
   ]) {
     t = await boot({...release, assets:[invalid]});

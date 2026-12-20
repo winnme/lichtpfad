@@ -1,0 +1,7 @@
+c3 esp32c3 5 lichtpfad-gateway 4
+wroom-32 esp32 0 lichtpfad-wroom-32 4
+s3 esp32s3 9 lichtpfad-s3 4
+c6 esp32c6 13 lichtpfad-c6 8
+c5 esp32c5 23 lichtpfad-c5 8
+c61 esp32c61 20 lichtpfad-c61 8
+s31 esp32s31 32 lichtpfad-s31 8

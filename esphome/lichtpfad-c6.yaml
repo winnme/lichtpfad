@@ -1,0 +1,12 @@
+packages:
+  gateway: !include lichtpfad-c3.yaml
+
+substitutions:
+  device_description: "Lichtpfad Gateway for Steinel Bluetooth Mesh on ESP32-C6"
+
+esphome:
+  build_path: build/lichtpfad-c6
+
+esp32:
+  variant: esp32c6
+  flash_size: 8MB

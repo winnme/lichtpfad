@@ -1,6 +1,7 @@
 (() => {
   const languages = ['en', 'pl', 'de', 'fr'];
   const entries = {
+    'Invalid OTA image or wrong ESP32 variant.': ['Nieprawidłowy obraz OTA lub niewłaściwy wariant ESP32.', 'Ungültiges OTA-Image oder falsche ESP32-Variante.', 'Image OTA invalide ou variante ESP32 incorrecte.'],
     "Lamp firmware":["Firmware lampy","Leuchten-Firmware","Micrologiciel du luminaire"],
     "Check package":["Sprawdź pakiet","Paket prüfen","Vérifier le paquet"],
     "Checking package":["Sprawdzanie pakietu","Paket wird geprüft","Vérification en cours"],

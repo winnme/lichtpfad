@@ -9,8 +9,14 @@ source "$ROOT_DIR/scripts/lib.sh"
 ESPHOME_BIN="$(find_esphome)"
 
 cd "$ROOT_DIR/esphome"
-"$ESPHOME_BIN" config lichtpfad-c3.yaml
-echo 'Lichtpfad ESPHome configuration passed validation.'
+for board in "${LICHTPFAD_BOARDS[@]}"; do
+  select_lichtpfad_board "$board"
+  resolved="$("$ESPHOME_BIN" config "$BOARD_CONFIG")"
+  variant="$(printf '%s' "$BOARD_TARGET" | tr '[:lower:]' '[:upper:]')"
+  grep -Fxq "  variant: $variant" <<< "$resolved"
+  grep -Fxq "  flash_size: $BOARD_FLASH" <<< "$resolved"
+  echo "Validated $BOARD_CONFIG ($variant)"
+done
 
 # Compatibility entry points must still resolve to their original board.
 for legacy in steinel-c3.yaml nightmatiq-c3.yaml steinel-wroom-32.yaml; do

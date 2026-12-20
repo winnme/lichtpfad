@@ -16,7 +16,7 @@ W katalogu projektu uruchom `node demo/serve.cjs` za pomocą Node.js 24. Otwórz
 
 ## Skonfiguruj bramkę
 
-Przygotuj **ESP32-C3 lub ESP32-WROOM-32 z 4 MB pamięci flash**, kabel USB do transmisji danych, Wi-Fi 2,4 GHz i dostęp do swojej sieci Steinel Connect. Jedna bramka obsługuje jedną sieć i do 16 zaimportowanych urządzeń.
+Przygotuj **ESP32-C3, ESP32-WROOM-32 lub ESP32-S3 z co najmniej 4 MB pamięci flash albo ESP32-C5, C6, C61 lub S31 z co najmniej 8 MB**, kabel USB do transmisji danych, Wi-Fi 2,4 GHz i dostęp do swojej sieci Steinel Connect. Jedna bramka obsługuje jedną sieć i do 16 zaimportowanych urządzeń.
 
 Masz już starszą wersję? Przed aktualizacją przeczytaj [instrukcję migracji](docs/migration.md).
 
@@ -38,7 +38,7 @@ Korzystaj z zaufanej sieci lokalnej. Połączenie HTTP i domyślne połączenie 
 
 ## Stan projektu
 
-Wersja **2.10.0** jest w trakcie rozwoju. Trwa [weryfikacja na sprzęcie](docs/esp32-2.9.0.md). Dodawanie nowych urządzeń testuj w osobnej sieci. Więcej informacji znajdziesz w [dokumentacji API Mesh](docs/mesh-api-v2.md), [zestawieniu funkcji](docs/mesh-matrix.md) i [historii zmian](CHANGELOG.md).
+Wersja **2.11.0** jest w trakcie rozwoju. Trwa [weryfikacja na sprzęcie](docs/esp32-2.9.0.md). Dodawanie nowych urządzeń testuj w osobnej sieci. Więcej informacji znajdziesz w [dokumentacji API Mesh](docs/mesh-api-v2.md), [zestawieniu funkcji](docs/mesh-matrix.md) i [historii zmian](CHANGELOG.md).
 
 ## Podziękowania i licencja
 

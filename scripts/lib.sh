@@ -15,12 +15,25 @@ find_esphome() {
   return 1
 }
 
-# Keep the selected YAML and the directory used for uploads together.
+# Columns: CLI name, IDF target, ESP image chip ID, ESPHome build folder, flash MiB.
+BOARD_LIST="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/boards.txt"
+LICHTPFAD_BOARDS=()
+while read -r board _; do
+  LICHTPFAD_BOARDS+=("$board")
+done < "$BOARD_LIST"
+[[ ${#LICHTPFAD_BOARDS[@]} -gt 0 ]] || { echo "Empty board list" >&2; exit 1; }
+
 select_lichtpfad_board() {
-  case "$1" in
-    c3) BOARD_CONFIG=lichtpfad-c3.yaml; BUILD_NAME=lichtpfad-gateway ;;
-    wroom-32) BOARD_CONFIG=lichtpfad-wroom-32.yaml; BUILD_NAME=lichtpfad-wroom-32 ;;
-    *) echo 'Expected board c3 or wroom-32' >&2; return 1 ;;
-  esac
-  BUILD_DIR=".esphome/build/$BUILD_NAME/build"
+  local name target chip folder flash
+  while read -r name target chip folder flash; do
+    if [[ "$1" == "$name" ]]; then
+      BOARD_CONFIG="lichtpfad-$name.yaml"
+      BOARD_FLASH="${flash}MB"
+      BOARD_TARGET="$target"
+      BUILD_DIR=".esphome/build/$folder/build"
+      return 0
+    fi
+  done < "$BOARD_LIST"
+  echo "Expected board: ${LICHTPFAD_BOARDS[*]}" >&2
+  return 1
 }

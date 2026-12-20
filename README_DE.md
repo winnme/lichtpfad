@@ -16,7 +16,7 @@ Starte mit Node.js 24 im Projektverzeichnis `node demo/serve.cjs`. Öffne die [l
 
 ## Gateway einrichten
 
-Du brauchst einen **ESP32-C3 oder ESP32-WROOM-32 mit 4 MB Flash**, ein USB-Datenkabel, 2,4-GHz-WLAN und Zugriff auf dein Steinel-Connect-Netz. Ein Gateway verwaltet ein Netz mit bis zu 16 importierten Geräten.
+Du brauchst einen **ESP32-C3, ESP32-WROOM-32 oder ESP32-S3 mit mindestens 4 MB Flash oder einen ESP32-C5, C6, C61 oder S31 mit mindestens 8 MB**, ein USB-Datenkabel, 2,4-GHz-WLAN und Zugriff auf dein Steinel-Connect-Netz. Ein Gateway verwaltet ein Netz mit bis zu 16 importierten Geräten.
 
 Du nutzt bereits eine ältere Version? Lies vor dem Update die [Anleitung zum Umstieg](docs/migration.md).
 
@@ -38,7 +38,7 @@ Nutze dafür ein vertrauenswürdiges lokales Netz. HTTP und die ESPHome-API übe
 
 ## Entwicklungsstand
 
-Die Firmware **2.10.0** ist eine Entwicklungsversion. Die [Abnahme auf Hardware](docs/esp32-2.9.0.md) steht noch aus. Teste die Aufnahme neuer Geräte in einem separaten Netz. Weitere Details findest du in der [Mesh-API](docs/mesh-api-v2.md), der [Funktionsübersicht](docs/mesh-matrix.md) und im [Änderungsprotokoll](CHANGELOG.md).
+Die Firmware **2.11.0** ist eine Entwicklungsversion. Die [Abnahme auf Hardware](docs/esp32-2.9.0.md) steht noch aus. Teste die Aufnahme neuer Geräte in einem separaten Netz. Weitere Details findest du in der [Mesh-API](docs/mesh-api-v2.md), der [Funktionsübersicht](docs/mesh-matrix.md) und im [Änderungsprotokoll](CHANGELOG.md).
 
 ## Dank und Lizenz
 

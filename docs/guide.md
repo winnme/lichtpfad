@@ -4,12 +4,17 @@
 
 ## Pick a board and an image
 
-Both targets need 4 MB flash. Use a USB cable that carries data. For an existing installation, keep the original network export and a copy of the running firmware before updating.
+Check the chip marking and installed flash capacity before choosing a profile. Larger flash chips keep the profile’s partition sizes. The five new targets have build and simulation coverage. Radio performance, USB wiring, reboot and rollback still need verification on physical boards. Use a USB cable that carries data. For an existing installation, keep the original network export and a copy of the running firmware before updating.
 
-| Board | ESPHome configuration | USB connection | Release filename prefix |
+| Board and minimum flash | ESPHome configuration | USB connection | Release filename prefix |
 |---|---|---|---|
-| ESP32-C3 | [lichtpfad-c3.yaml](../esphome/lichtpfad-c3.yaml) | Native USB/JTAG on the Super Mini, often `303a:1001` | `lichtpfad-esp32-c3-gateway-v` |
-| ESP32-WROOM-32 | [lichtpfad-wroom-32.yaml](../esphome/lichtpfad-wroom-32.yaml) | USB-to-UART | `lichtpfad-esp32-wroom-32-gateway-v` |
+| ESP32-C3, 4 MB | [lichtpfad-c3.yaml](../esphome/lichtpfad-c3.yaml) | Native USB/JTAG on the Super Mini, often `303a:1001` | `lichtpfad-esp32-c3-gateway-v` |
+| ESP32-WROOM-32, 4 MB | [lichtpfad-wroom-32.yaml](../esphome/lichtpfad-wroom-32.yaml) | USB-to-UART | `lichtpfad-esp32-wroom-32-gateway-v` |
+| ESP32-S3, 4 MB | [lichtpfad-s3.yaml](../esphome/lichtpfad-s3.yaml) | Board-specific serial port | `lichtpfad-esp32-s3-gateway-v` |
+| ESP32-C6, 8 MB | [lichtpfad-c6.yaml](../esphome/lichtpfad-c6.yaml) | Board-specific serial port | `lichtpfad-esp32-c6-gateway-v` |
+| ESP32-C5, 8 MB | [lichtpfad-c5.yaml](../esphome/lichtpfad-c5.yaml) | Board-specific serial port | `lichtpfad-esp32-c5-gateway-v` |
+| ESP32-C61, 8 MB | [lichtpfad-c61.yaml](../esphome/lichtpfad-c61.yaml) | Board-specific serial port | `lichtpfad-esp32-c61-gateway-v` |
+| ESP32-S31, 8 MB | [lichtpfad-s31.yaml](../esphome/lichtpfad-s31.yaml) | Board-specific serial port | `lichtpfad-esp32-s31-gateway-v` |
 
 ![ESP32-C3 Super Mini](images/esp32-c3-super-mini.jpg)
 
@@ -32,14 +37,25 @@ make build size-report
 
 For a quick configuration check run `make lint`. Run `npm --prefix tests test` to exercise the web interface and the simulated installation. The local component lives in [esphome/components/steinel_mesh/](../esphome/components/steinel_mesh/). After editing its HTML or translations, regenerate the embedded page with `python3 scripts/generate_steinel_page.py` before validation.
 
+ESPHome 2026.12.1 skips the C5 RAM summary because ESP-IDF labels its memory region `HP SRAM`. Use `make size-report` to see the C5 RAM count alongside the other targets.
+
 To compile a single target, use the matching command below.
 
 ```sh
 esphome compile esphome/lichtpfad-c3.yaml
 esphome compile esphome/lichtpfad-wroom-32.yaml
+esphome compile esphome/lichtpfad-s3.yaml
+esphome compile esphome/lichtpfad-c6.yaml
+esphome compile esphome/lichtpfad-c5.yaml
+esphome compile esphome/lichtpfad-c61.yaml
+esphome compile esphome/lichtpfad-s31.yaml
 ```
 
-For release packaging, `bash scripts/10_prepare_release.sh` cleans and rebuilds both targets and writes their images and checksums to the versioned output directory.
+Run `make release` to compile all seven profiles incrementally and prepare 14 images plus `SHA256SUMS` under `output/v<version>/`. Run `bash scripts/10_prepare_release.sh` for clean builds. Neither command publishes files. The [board list](../scripts/boards.txt) records the script argument, IDF target, decimal chip ID, build directory and flash size in MiB.
+
+Pass the board name as the second argument to both upload scripts. For example, use `bash scripts/09_upload_usb.sh /dev/ttyACM0 c6` for installation and `bash scripts/05_upload_ota.sh gateway.local c6` for a later update. Both scripts default to `c3`. OTA checks the gateway’s release channel before transferring the image. Keep the same chip and partition layout across updates. A factory installation can erase settings.
+
+The gateway requires Wi-Fi and ESP-BLE-MESH with Bluedroid on the same chip. ESP-IDF 6.1.1 disables BLE Mesh on C2. S2 lacks Bluetooth, H-series chips lack Wi-Fi and P4 needs external radios. See the [profile decision](decisions/ADR-20261220-esp32-targets.md).
 
 ## Install and connect
 

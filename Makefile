@@ -1,18 +1,20 @@
 ESPHOME ?= esphome
 .PHONY: help lint test check build size-report
 help:
-	@echo 'make lint | test | check | build | size-report | dfu-test SFU=path | manager-check | manager-audit (ESPHome 2026.12.1, Node 24, npm ci in tests/)'
+	@echo 'make lint | test | check | build | release | size-report | dfu-test SFU=path | manager-check | manager-audit (ESPHome 2026.12.1, Node 24, npm ci in tests/)'
 lint:
 	ESPHOME="$(ESPHOME)" scripts/03_validate_all.sh
-	$(ESPHOME) config esphome/lichtpfad-wroom-32.yaml
 test:
 	bash scripts/11_test_mesh.sh
 	npm --prefix tests test
 	TEST_EMBEDDED=1 node tests/test_web.cjs
 check: lint test
 build:
-	$(ESPHOME) compile esphome/lichtpfad-c3.yaml
-	$(ESPHOME) compile esphome/lichtpfad-wroom-32.yaml
+	ESPHOME="$(ESPHOME)" bash scripts/04_build_all.sh
+
+.PHONY: release
+release:
+	ESPHOME="$(ESPHOME)" bash scripts/10_prepare_release.sh --incremental
 
 size-report: build
 	python3 tests/test_cloud_discovery.py

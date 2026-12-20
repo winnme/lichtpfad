@@ -9,12 +9,17 @@ import struct
 import zlib
 from pathlib import Path
 
+from boards import BOARDS
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 
 TABLE = "45e2c4086233cc7a1167262b7ad6d44288e6b131e7b7f0061ddd2438997b807d"
-CHIPS = {"ESP32-C3": 5, "ESP32": 0}
+LARGE_TABLE = "6664b08a14a9cdc170e322823db29fbe485d87db9c4ec42759d9372028953dca"
+CHIPS = {
+    "ESP32" if board.target == "esp32" else f"ESP32-{board.name.upper()}": board
+    for board in BOARDS.values()
+}
 BASE, SIZE = 0x390000, 0x70000
 EMPTY = b"\xff" * SIZE
 MAGIC = b"SMNVS001"
@@ -46,15 +51,18 @@ def active_slot(read):
 
 def fingerprint(chip, read):
     require(chip in CHIPS, "Unsupported chip")
-    require(hashlib.sha256(read(0x8000, 3072)).hexdigest() == TABLE, "Layout mismatch")
-    offset = 0x10000 + active_slot(read) * 0x1C0000
-    image = read(offset, 0x1C0000)
+    board = CHIPS[chip]
+    table = LARGE_TABLE if board.flash_mb == 8 else TABLE
+    require(hashlib.sha256(read(0x8000, 3072)).hexdigest() == table, "Layout mismatch")
+    offset = 0x10000 + active_slot(read) * board.slot
+    image = read(offset, board.slot)
     require(
-        len(image) == 0x1C0000
+        len(image) == board.slot
         and image[0] == 0xE9
         and image[32:36] == bytes.fromhex("3254cdab")
-        and image[80:112].split(b"\0")[0] in (b"lichtpfad-gateway", b"nightmatiq-gateway")
-        and int.from_bytes(image[12:14], "little") == CHIPS[chip]
+        and image[80:112].split(b"\0")[0]
+        in (b"lichtpfad-gateway", b"nightmatiq-gateway")
+        and int.from_bytes(image[12:14], "little") == board.chip_id
         and image[23] == 1
         and 1 <= image[1] <= 16,
         "Wrong gateway image",
@@ -96,14 +104,14 @@ def unseal(password, blob):
     return (*PAYLOAD.unpack_from(plain), plain[PAYLOAD.size :])
 
 
-def restore(snapshot, firmware, read, write, confirm):
+def restore(snapshot, firmware, read, write, confirm, base=BASE):
     source, expected, data = snapshot
     require(expected == firmware, "Firmware slot differs from source")
-    require(read(BASE, SIZE) == EMPTY, "Destination NVS is occupied")
+    require(read(base, SIZE) == EMPTY, "Destination NVS is occupied")
     phrase = f"RESTORE LATEST {source.hex()} SOURCE OFFLINE"
     require(confirm(phrase) == phrase, "Restore cancelled")
-    write(BASE, data)
-    require(read(BASE, SIZE) == data, "Verification failed. Keep gateway offline")
+    write(base, data)
+    require(read(base, SIZE) == data, "Verification failed. Keep gateway offline")
 
 
 def main():
@@ -140,8 +148,9 @@ def main():
             return esptool.read_flash(esp, offset, length, no_progress=True)
 
         firmware = fingerprint(esp.CHIP_NAME, read)
+        base = CHIPS[esp.CHIP_NAME].nvs_offset
         if args.action == "backup":
-            blob = seal(password, bytes(esp.read_mac()), firmware, read(BASE, SIZE))
+            blob = seal(password, bytes(esp.read_mac()), firmware, read(base, SIZE))
             with os.fdopen(
                 os.open(args.file, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb"
             ) as stream:
@@ -159,6 +168,7 @@ def main():
                 lambda phrase: input(
                     f"Only if the source has never run since backup, type {phrase}\n"
                 ),
+                base=base,
             )
             print("NVS verified. Retire the source before starting this gateway.")
     finally:

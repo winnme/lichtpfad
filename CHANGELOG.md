@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented in this file.
 
+## 2.11.0 - Unreleased
+
+- Add ESP32-S3 (4 MB), C5, C6, C61 and S31 (8 MB) to builds, releases, USB, OTA and offline recovery. Check the target chip and slot size before manual OTA uploads.
+
 ## 2.10.0 - Unreleased
 
 - Add read-only lamp package checks and scheduled firmware discovery in Manager 1.4.0. Add an [offline DFU rehearsal](docs/dfu-lab.md) and BlueZ diagnostics for Spot ONE SC. Lamp installation remains locked.

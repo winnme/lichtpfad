@@ -58,6 +58,16 @@ static const char *const RELEASE_DOWNLOAD_PREFIX =
 static const char *const RELEASE_ASSET_PREFIX = "lichtpfad-esp32-c3-gateway-v";
 #elif CONFIG_IDF_TARGET_ESP32
 static const char *const RELEASE_ASSET_PREFIX = "lichtpfad-esp32-wroom-32-gateway-v";
+#elif CONFIG_IDF_TARGET_ESP32S3
+static const char *const RELEASE_ASSET_PREFIX = "lichtpfad-esp32-s3-gateway-v";
+#elif CONFIG_IDF_TARGET_ESP32C6
+static const char *const RELEASE_ASSET_PREFIX = "lichtpfad-esp32-c6-gateway-v";
+#elif CONFIG_IDF_TARGET_ESP32C5
+static const char *const RELEASE_ASSET_PREFIX = "lichtpfad-esp32-c5-gateway-v";
+#elif CONFIG_IDF_TARGET_ESP32C61
+static const char *const RELEASE_ASSET_PREFIX = "lichtpfad-esp32-c61-gateway-v";
+#elif CONFIG_IDF_TARGET_ESP32S31
+static const char *const RELEASE_ASSET_PREFIX = "lichtpfad-esp32-s31-gateway-v";
 #else
 #error "Missing firmware release target"
 #endif
@@ -836,7 +846,7 @@ esp_err_t SteinelMesh::cloud_http_event_(esp_http_client_event_t *event) {
 bool SteinelMesh::load_config_() {
   StoredConfig loaded{};
   if (!this->config_preference_.load(&loaded) || loaded.magic != CONFIG_MAGIC ||
-      loaded.version != CONFIG_VERSION || loaded.local_address == 0 ||
+      loaded.version != MESH_CONFIG_VERSION || loaded.local_address == 0 ||
       loaded.onoff_address == 0 || loaded.lc_address == 0 || loaded.sensor_address == 0) {
     this->configured_ = false;
     return false;
@@ -2335,7 +2345,11 @@ void SteinelMesh::handle_status_(AsyncWebServerRequest *request) {
   body.append(ESPHOME_PROJECT_VERSION);
   body.append("\",\"release_asset_prefix\":\"");
   body.append(RELEASE_ASSET_PREFIX);
-  body.append("\",\"web_revision\":\"");
+  body.append("\"");
+  body.number(",\"firmware_chip_id\":", CONFIG_IDF_FIRMWARE_CHIP_ID);
+  const auto *ota_slot = esp_ota_get_next_update_partition(nullptr);
+  body.number(",\"ota_slot_size\":", ota_slot ? ota_slot->size : 0);
+  body.append(",\"web_revision\":\"");
   body.append(STEINEL_PAGE_REVISION);
   body.append("\",\"restarting\":");
   body.append(this->reboot_pending_.load() ? "true" : "false");

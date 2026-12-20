@@ -16,7 +16,7 @@ Run `node demo/serve.cjs` with Node.js 24 from the repository root. Open [the lo
 
 ## Set up a gateway
 
-You need an **ESP32-C3 or ESP32-WROOM-32 with 4 MB flash**, a USB data cable, 2.4 GHz Wi-Fi and access to your existing Steinel Connect network. Each gateway handles one network with up to 16 imported devices.
+You need an **ESP32-C3, ESP32-WROOM-32 or ESP32-S3 with at least 4 MB flash, or an ESP32-C5, C6, C61 or S31 with at least 8 MB**, a USB data cable, 2.4 GHz Wi-Fi and access to your existing Steinel Connect network. Each gateway handles one network with up to 16 imported devices.
 
 Already running an earlier version? [Read the migration guide](docs/migration.md) before updating.
 
@@ -38,7 +38,7 @@ Use a trusted LAN. HTTP traffic and the default ESPHome API are unencrypted. For
 
 ## Development status
 
-Firmware **2.10.0** is a development build. [Hardware acceptance and recovery](docs/esp32-2.9.0.md) remain part of the release process. Test commissioning on a separate network. See the [Mesh API](docs/mesh-api-v2.md), [implementation matrix](docs/mesh-matrix.md) and [changelog](CHANGELOG.md).
+Firmware **2.11.0** is a development build. [Hardware acceptance and recovery](docs/esp32-2.9.0.md) remain part of the release process. Test commissioning on a separate network. See the [Mesh API](docs/mesh-api-v2.md), [implementation matrix](docs/mesh-matrix.md) and [changelog](CHANGELOG.md).
 
 ## Credits
 

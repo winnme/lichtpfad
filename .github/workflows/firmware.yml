@@ -30,7 +30,7 @@ jobs:
           python -m venv "$RUNNER_TEMP/snapshot"
           source "$RUNNER_TEMP/snapshot/bin/activate"
           python -m pip install -r scripts/requirements-snapshot.txt pip-audit
-          python tests/test_network_snapshot.py
+          CHECK_FACTORY_IMAGES=1 python tests/test_network_snapshot.py
           pip-audit -r scripts/requirements-snapshot.txt
   manager:
     runs-on: ubuntu-latest
