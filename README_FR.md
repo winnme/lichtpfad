@@ -22,7 +22,7 @@ Vous utilisez une version antérieure ? Consultez le [guide de migration](docs/m
 
 1. Téléchargez le fichier `-factory.bin` de votre carte dans les [versions publiées](https://github.com/winnme/lichtpfad/releases/latest). Installez-le par USB avec [ESPHome Web](https://web.esphome.io/). Si le fichier manque, [compilez le micrologiciel](docs/guide.md).
 2. Connectez-vous au point d’accès de la passerelle avec `12345678`, puis sélectionnez votre Wi-Fi. Ouvrez l’adresse IP attribuée par le routeur. Identifiez-vous avec `admin` et `12345678`. Changez immédiatement le mot de passe dans **Système → Accès administrateur**.
-3. Dans **Réseau Mesh**, importez le fichier JSON exporté par l’application Steinel ou connectez-vous au cloud Steinel. Conservez la sauvegarde originale en lieu sûr.
+3. Dans **Réseau Mesh**, importez la sauvegarde JSON locale de l’application Steinel. À partir du firmware 3.0.0-rc.6, utilisez Lichtpfad Manager pour accéder au cloud Steinel. Conservez la sauvegarde originale en lieu sûr.
 4. Dans **Appareils → Sélectionner**, choisissez les appareils et confirmez le redémarrage. Ouvrez un appareil par son nom pour consulter les mesures et les réglages.
 
 Utilisez un réseau local de confiance. Les échanges HTTP et l’API ESPHome par défaut ne sont pas chiffrés. Pour les mises à jour suivantes, utilisez le fichier `-ota.bin` de votre carte dans **Système → Mise à jour du micrologiciel**.
@@ -30,7 +30,7 @@ Utilisez un réseau local de confiance. Les échanges HTTP et l’API ESPHome pa
 ## Piloter l’éclairage
 
 | Objectif | Marche à suivre |
-|---|---|
+| --- | --- |
 | Allumer ensemble les lampes de l’allée | Ouvrez **Groupes** dans Lichtpfad Gateway |
 | Rappeler l’éclairage du soir au coucher du soleil | Créez une scène dans **Scènes**, puis ouvrez **Programmes** |
 | Automatiser les appareils dans Home Assistant | Ajoutez **ESPHome** avec l’adresse IP de la passerelle |

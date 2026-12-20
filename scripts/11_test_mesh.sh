@@ -19,6 +19,7 @@ trap 'rm -f "$TEST_DIR/protocol"; rmdir "$TEST_DIR"' EXIT
 "${PYTHON:-python3}" "$ROOT_DIR/tests/test_network_snapshot.py"
 "${PYTHON:-python3}" "$ROOT_DIR/tests/test_mesh_soak.py"
 "${PYTHON:-python3}" "$ROOT_DIR/tests/test_release_guard.py"
+"${PYTHON:-python3}" "$ROOT_DIR/tests/test_cloud_discovery.py" --source-only
 "${PYTHON:-python3}" "$ROOT_DIR/tests/test_private_profile.py"
 "${PYTHON:-python3}" "$ROOT_DIR/tests/test_lamp_profiles.py"
 "${PYTHON:-python3}" "$ROOT_DIR/tests/test_property_api.py"

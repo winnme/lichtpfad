@@ -58,8 +58,8 @@ for path in \
 done
 
 for marker in \
-  'project_version: "3.0.0-rc.5"' \
-  '## 3.0.0-rc.5'; do
+  'project_version: "3.0.0-rc.6"' \
+  '## 3.0.0-rc.6'; do
   if grep -Fq "$marker" "$CONFIG" "$ROOT_DIR/CHANGELOG.md"; then
     ok "release marker: $marker"
   else
@@ -240,14 +240,6 @@ for source, marker in (
     (web_source, "mesh_last_rssi_age_seconds"),
     (page_source, "Last Mesh RSSI"),
     (page_source, "meshRssi"),
-    (web_source, "retryable_transport_error"),
-    (web_source, "http_status <= 0"),
-    (web_source, "CLOUD_ERROR_REBOOT_DELAY_MS"),
-    (web_source, "CLOUD_DISCOVER_SESSION_TIMEOUT_MS"),
-    (web_source, "schedule_cloud_session_reboot_"),
-    (web_source, "api::global_api_server->on_shutdown()"),
-    (web_source, "api::global_api_server->teardown()"),
-    (mesh, "cloud_session_reboot_pending_"),
     (header_source, "web_refresh_pending_"),
     (mesh, "this->request_refresh()"),
     (web_source, '"/steinel/mode"'),
@@ -390,7 +382,7 @@ for forbidden_source_marker in (
         errors.append(f"obsolete Mesh address interface remains public: {forbidden_source_marker}")
 
 control_handlers = web_source.split("void SteinelMesh::handle_mode_", 1)[1].split(
-    "bool SteinelMesh::cloud_get_", 1
+    "bool SteinelMesh::parse_backup_", 1
 )[0]
 if "send_json_(request, 202" in control_handlers:
     errors.append("Mesh web controls must use an HTTP status supported by web_server_idf")

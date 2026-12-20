@@ -13,7 +13,6 @@
 #include <string_view>
 #include <utility>
 
-#include <ArduinoJson.h>
 #include "esp_bt.h"
 #include "nvs.h"
 #include "esp_bt_main.h"
@@ -40,11 +39,7 @@
 namespace esphome::steinel_mesh {
 
 static const char *const WEB_TAG = "steinel_web";
-static const char *const API_BASE = "https://connectapp.steinel.de/api";
-static constexpr uint32_t CLOUD_TASK_STACK_BYTES = 8192;
-static constexpr uint32_t CLOUD_ERROR_REBOOT_DELAY_MS = 20000;
-static constexpr uint32_t CLOUD_DISCOVER_SESSION_TIMEOUT_MS = 300000;
-static constexpr uint32_t CLOUD_API_SHUTDOWN_TIMEOUT_MS = 5000;
+static constexpr uint32_t IMPORT_STACK_BYTES = 8192;
 static constexpr uint32_t AUTO_UPDATE_TASK_STACK_BYTES = 10240;
 static const char *const RELEASE_ASSET_REDIRECT_PREFIX =
     "https://release-assets.githubusercontent.com/";
@@ -101,38 +96,19 @@ struct SteinelMesh::AutoUpdateContext {
   bool accept_firmware_data{false};
 };
 
-struct SteinelMesh::CloudTaskArgs {
-  SteinelMesh *owner;
-  CloudJob job;
-  std::string email;
-  std::string password;
-  std::string network_id;
-  uint32_t iv_index;
-  uint16_t node_address;
-};
-
-struct SteinelMesh::CloudBody {
-  bool use_flash{false};
-  uint8_t *memory{nullptr};
-  size_t capacity{0};
+struct SteinelMesh::BackupBody {
   size_t length{0};
   const esp_partition_t *partition{nullptr};
   size_t erased_bytes{0};
   size_t wipe_bytes{0};
   esp_err_t sink_error{ESP_OK};
 
-  ~CloudBody() {
-    if (this->memory != nullptr) {
-      std::memset(this->memory, 0, this->capacity);
-      heap_caps_free(this->memory);
-    }
-    if (this->use_flash && this->partition != nullptr && this->wipe_bytes != 0)
+  ~BackupBody() {
+    if (this->partition != nullptr && this->wipe_bytes != 0)
       esp_partition_erase_range(this->partition, 0, this->wipe_bytes);
   }
 
-  bool prepare(bool flash, std::string &error) {
-    this->use_flash = flash;
-    if (!flash) return true;
+  bool prepare(std::string &error) {
     this->partition = esp_ota_get_next_update_partition(nullptr);
     const esp_partition_t *running = esp_ota_get_running_partition();
     if (this->partition == nullptr || this->partition == running || this->partition->size < 64 * 1024) {
@@ -142,18 +118,10 @@ struct SteinelMesh::CloudBody {
     return true;
   }
 
-  void reset_for_retry() {
-    this->length = 0;
-    this->sink_error = ESP_OK;
-    if (this->memory != nullptr && this->capacity != 0) std::memset(this->memory, 0, this->capacity);
-    // Erase reused sectors on every retry: flash cannot program 0 back to 1.
-    this->erased_bytes = 0;
-  }
-
   size_t limit() const {
-    return this->use_flash && this->partition != nullptr
+    return this->partition != nullptr
                ? this->partition->size
-               : SteinelMesh::MAX_DISCOVERY_RESPONSE_BYTES;
+               : 0;
   }
 
   bool append(const uint8_t *data, size_t size) {
@@ -163,35 +131,18 @@ struct SteinelMesh::CloudBody {
       return false;
     }
     const size_t required = this->length + size;
-    if (this->use_flash) {
-      constexpr size_t SECTOR_SIZE = 4096;
-      const size_t erase_target = std::min<size_t>(this->partition->size,
-                                           (required + SECTOR_SIZE - 1) & ~(SECTOR_SIZE - 1));
-      if (erase_target > this->erased_bytes) {
-        this->sink_error = esp_partition_erase_range(this->partition, this->erased_bytes,
-                                                     erase_target - this->erased_bytes);
-        if (this->sink_error != ESP_OK) return false;
-        this->erased_bytes = erase_target;
-        this->wipe_bytes = std::max(this->wipe_bytes, erase_target);
-      }
-      this->sink_error = esp_partition_write(this->partition, this->length, data, size);
+    constexpr size_t SECTOR_SIZE = 4096;
+    const size_t erase_target = std::min<size_t>(this->partition->size,
+                                         (required + SECTOR_SIZE - 1) & ~(SECTOR_SIZE - 1));
+    if (erase_target > this->erased_bytes) {
+      this->sink_error = esp_partition_erase_range(this->partition, this->erased_bytes,
+                                                   erase_target - this->erased_bytes);
       if (this->sink_error != ESP_OK) return false;
-    } else {
-      const size_t required_with_terminator = required + 1;
-      if (required_with_terminator > this->capacity) {
-        const size_t wanted = std::min(this->limit() + 1,
-                                       (required_with_terminator + 2047U) & ~static_cast<size_t>(2047U));
-        void *resized = heap_caps_realloc(this->memory, wanted, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-        if (resized == nullptr) {
-          this->sink_error = ESP_ERR_NO_MEM;
-          return false;
-        }
-        this->memory = static_cast<uint8_t *>(resized);
-        this->capacity = wanted;
-      }
-      std::memcpy(this->memory + this->length, data, size);
-      this->memory[required] = 0;
+      this->erased_bytes = erase_target;
+      this->wipe_bytes = std::max(this->wipe_bytes, erase_target);
     }
+    this->sink_error = esp_partition_write(this->partition, this->length, data, size);
+    if (this->sink_error != ESP_OK) return false;
     this->length = required;
     return true;
   }
@@ -833,15 +784,6 @@ bool read_backup(FlashJsonReader &reader, BackupSummary &summary, uint16_t selec
 }
 
 }  // namespace
-
-esp_err_t SteinelMesh::cloud_http_event_(esp_http_client_event_t *event) {
-  if (event->event_id != HTTP_EVENT_ON_DATA || event->data == nullptr || event->data_len <= 0)
-    return ESP_OK;
-  auto *body = static_cast<CloudBody *>(event->user_data);
-  return body != nullptr && body->append(static_cast<const uint8_t *>(event->data), event->data_len)
-             ? ESP_OK
-             : ESP_FAIL;
-}
 
 bool SteinelMesh::load_config_() {
   StoredConfig loaded{};
@@ -1523,8 +1465,6 @@ enum class Route : uint8_t {
   STEINEL_SELECTION,
   STEINEL_NODE,
   STEINEL_IMPORT,
-  STEINEL_DISCOVER,
-  STEINEL_INSTALL,
   STEINEL_ENABLE,
   STEINEL_DISABLE,
   STEINEL_REMOVE,
@@ -1577,8 +1517,6 @@ static Route find_route(AsyncWebServerRequest *request) {
       {"/steinel/selection", Route::STEINEL_SELECTION, WRITE},
       {"/steinel/node", Route::STEINEL_NODE, WRITE},
       {"/steinel/import", Route::STEINEL_IMPORT, WRITE},
-      {"/steinel/discover", Route::STEINEL_DISCOVER, WRITE},
-      {"/steinel/install", Route::STEINEL_INSTALL, WRITE},
       {"/steinel/enable", Route::STEINEL_ENABLE, WRITE},
       {"/steinel/disable", Route::STEINEL_DISABLE, WRITE},
       {"/steinel/remove", Route::STEINEL_REMOVE, WRITE},
@@ -1768,8 +1706,6 @@ void SteinelMesh::handleRequest(AsyncWebServerRequest *request) {
     case Route::STEINEL_SELECTION: return this->handle_selection_(request);
     case Route::STEINEL_NODE: return this->handle_node_control_(request);
     case Route::STEINEL_IMPORT: return this->handle_local_import_(request);
-    case Route::STEINEL_DISCOVER: return this->handle_discover_(request);
-    case Route::STEINEL_INSTALL: return this->handle_install_(request);
     case Route::STEINEL_ENABLE: return this->handle_enable_(request);
     case Route::STEINEL_DISABLE: return this->handle_disable_(request);
     case Route::STEINEL_REMOVE: return this->handle_remove_(request);
@@ -2284,10 +2220,10 @@ void SteinelMesh::handleBody(AsyncWebServerRequest *request, uint8_t *data, size
     bool expected = false;
     if (!this->cloud_busy_.compare_exchange_strong(expected, true)) return;
     this->upload_error_.clear();
-    this->upload_body_ = new (std::nothrow) CloudBody{};
+    this->upload_body_ = new (std::nothrow) BackupBody{};
     this->upload_request_ = request;
     this->upload_receiving_ = true;
-    if (this->upload_body_ == nullptr || !this->upload_body_->prepare(true, this->upload_error_))
+    if (this->upload_body_ == nullptr || !this->upload_body_->prepare(this->upload_error_))
       this->upload_error_ = "Could not prepare backup workspace";
     else if (total == 0 || total > this->upload_body_->limit()) this->upload_error_ = "Backup is too large";
   }
@@ -2307,7 +2243,7 @@ void SteinelMesh::handle_local_import_(AsyncWebServerRequest *request) {
     return send_json_(request, 400, "{\"message\":\"Backup upload failed or exceeds workspace\"}");
   }
   // Parsing on a worker keeps its stack off the small HTTP server stack.
-  if (xTaskCreate(local_import_task_, "mesh_import", CLOUD_TASK_STACK_BYTES, this, 1, nullptr) != pdPASS) {
+  if (xTaskCreate(local_import_task_, "mesh_import", IMPORT_STACK_BYTES, this, 1, nullptr) != pdPASS) {
     delete this->upload_body_; this->upload_body_ = nullptr; this->cloud_busy_.store(false);
     return send_json_(request, 503, "{\"message\":\"Not enough memory for backup import\"}");
   }
@@ -2342,11 +2278,9 @@ void SteinelMesh::handle_status_(AsyncWebServerRequest *request) {
   httpd_resp_set_hdr(raw_request, "Pragma", "no-cache");
 
   std::string status;
-  std::vector<NetworkChoice> networks;
   {
     std::lock_guard<std::mutex> lock(this->state_mutex_);
     status = this->status_;
-    networks = this->networks_;
   }
   StatusJsonWriter body(raw_request);
   body.append("{\"configured\":");
@@ -2499,19 +2433,6 @@ void SteinelMesh::handle_status_(AsyncWebServerRequest *request) {
     body.append(values);
   }
   body.append(",\"networks\":[");
-  bool first = true;
-  for (const auto &network : networks) {
-    if (!first) body.append(",");
-    first = false;
-    body.append("{\"id\":\"");
-    body.escaped(network.id.c_str());
-    body.append("\",\"name\":\"");
-    body.escaped(network.name.c_str());
-    body.number("\",\"nodes\":", network.nodes);
-    body.append(",\"last_update\":\"");
-    body.escaped(network.last_update.c_str());
-    body.append("\"}");
-  }
   body.append("]}");
   if (!body.finish())
     ESP_LOGW(WEB_TAG, "Could not send gateway status response");
@@ -2522,56 +2443,8 @@ bool SteinelMesh::parse_u32_(const std::string &value, uint32_t minimum, uint32_
   return protocol::decimal_u32(value.data(), value.size(), minimum, maximum, output);
 }
 
-bool SteinelMesh::parse_hex_u16_(const std::string &value, uint16_t &output) {
-  if (value.empty()) { output = 0; return true; }
-  return parse_hex_address(value, output);
-}
-
-bool SteinelMesh::is_safe_uuid_(const std::string &value) {
-  return value.size() >= 32 && value.size() <= 40 &&
-         std::all_of(value.begin(), value.end(), [](char c) {
-           return std::isxdigit(static_cast<unsigned char>(c)) || c == '-';
-         });
-}
-
-void SteinelMesh::handle_discover_(AsyncWebServerRequest *request) {
-  if (this->cloud_busy_.load()) return send_json_(request, 409, "{\"message\":\"Another cloud request is running\"}");
-  if (this->mesh_mode_enabled_)
-    return send_json_(request, 409, "{\"message\":\"Disable or remove Mesh before cloud setup\"}");
-  if (this->reboot_pending_.load())
-    return send_json_(request, 409, "{\"message\":\"Gateway restart is pending\"}");
-  const std::string email = request->arg("email").c_str();
-  const std::string password = request->arg("password").c_str();
-  if (email.empty() || password.empty()) return send_json_(request, 400, "{\"message\":\"Email and password are required\"}");
-  if (!this->start_cloud_job_(CloudJob::DISCOVER, email, password))
-    return send_json_(request, 503, "{\"message\":\"Not enough memory to start Steinel Cloud request\"}");
-  // web_server_idf supports HTTP 200, not 202, for asynchronous jobs.
-  send_json_(request, 200, "{\"message\":\"Downloading Steinel networks\"}");
-}
-
-void SteinelMesh::handle_install_(AsyncWebServerRequest *request) {
-  if (this->cloud_busy_.load()) return send_json_(request, 409, "{\"message\":\"Another cloud request is running\"}");
-  if (this->reboot_pending_.load())
-    return send_json_(request, 409, "{\"message\":\"Gateway restart is pending\"}");
-  if (this->mesh_mode_enabled_)
-    return send_json_(request, 409, "{\"message\":\"Disable Mesh before importing a backup\"}");
-  const std::string email = request->arg("email").c_str();
-  const std::string password = request->arg("password").c_str();
-  const std::string network_id = request->arg("network_id").c_str();
-  uint32_t iv_index = 0;
-  uint16_t node_address = 0;
-  if (email.empty() || password.empty() || !is_safe_uuid_(network_id))
-    return send_json_(request, 400, "{\"message\":\"Valid credentials and network are required\"}");
-  if (!parse_u32_(request->arg("iv_index").c_str(), 0, UINT32_MAX, iv_index) ||
-      !parse_hex_u16_(request->arg("node_address").c_str(), node_address))
-    return send_json_(request, 400, "{\"message\":\"Invalid IV Index or node address\"}");
-  if (!this->start_cloud_job_(CloudJob::INSTALL, email, password, network_id, iv_index, node_address))
-    return send_json_(request, 503, "{\"message\":\"Not enough memory to start Steinel Cloud request\"}");
-  send_json_(request, 200, "{\"message\":\"Downloading and validating the selected backup\"}");
-}
-
 void SteinelMesh::handle_enable_(AsyncWebServerRequest *request) {
-  if (this->cloud_busy_.load()) return send_json_(request, 409, "{\"message\":\"Cloud request in progress\"}");
+  if (this->cloud_busy_.load()) return send_json_(request, 409, "{\"message\":\"Local import in progress\"}");
   if (!this->configured_) return send_json_(request, 409, "{\"message\":\"Import a Mesh network first\"}");
   if (this->catalog_valid_ && std::none_of(this->catalog_.nodes.begin(),
       this->catalog_.nodes.begin() + this->catalog_.count, [](const auto &node) { return node.selected; }))
@@ -2587,7 +2460,7 @@ void SteinelMesh::handle_enable_(AsyncWebServerRequest *request) {
 }
 
 void SteinelMesh::handle_disable_(AsyncWebServerRequest *request) {
-  if (this->cloud_busy_.load()) return send_json_(request, 409, "{\"message\":\"Cloud request in progress\"}");
+  if (this->cloud_busy_.load()) return send_json_(request, 409, "{\"message\":\"Local import in progress\"}");
   if (!this->configured_) return send_json_(request, 409, "{\"message\":\"No Mesh configuration is installed\"}");
   if ((this->config_.flags & FLAG_REMOVE_PENDING) != 0)
     return send_json_(request, 409, "{\"message\":\"Configuration removal is already in progress\"}");
@@ -2601,7 +2474,7 @@ void SteinelMesh::handle_disable_(AsyncWebServerRequest *request) {
 }
 
 void SteinelMesh::handle_remove_(AsyncWebServerRequest *request) {
-  if (this->cloud_busy_.load()) return send_json_(request, 409, "{\"message\":\"Cloud request in progress\"}");
+  if (this->cloud_busy_.load()) return send_json_(request, 409, "{\"message\":\"Local import in progress\"}");
   this->force_actual_output_unavailable_();
   if (this->configured_ && this->mesh_started_) {
     if (this->mesh_remove_pending_.exchange(true))
@@ -2789,122 +2662,12 @@ void SteinelMesh::handle_auto_update_(AsyncWebServerRequest *request) {
              "{\"message\":\"Update scheduled; the gateway will download and verify it after restart\"}");
 }
 
-bool SteinelMesh::cloud_get_(const std::string &path, const std::string &email, const std::string &password,
-                                bool use_ota_workspace, CloudBody &body, int &http_status, std::string &error) {
-  if (!body.prepare(use_ota_workspace, error)) return false;
-  const std::string url = std::string(API_BASE) + path;
-  std::string credentials = email + ':' + password;
-  size_t encoded_size = 0;
-  mbedtls_base64_encode(nullptr, 0, &encoded_size, reinterpret_cast<const uint8_t *>(credentials.data()),
-                        credentials.size());
-  std::vector<uint8_t> encoded(encoded_size + 1, 0);
-  if (mbedtls_base64_encode(encoded.data(), encoded.size(), &encoded_size,
-                            reinterpret_cast<const uint8_t *>(credentials.data()), credentials.size()) != 0) {
-    error = "Could not prepare authorization";
-    return false;
-  }
-  std::string authorization = "Basic " + std::string(reinterpret_cast<char *>(encoded.data()), encoded_size);
-  uint8_t mac[6]{};
-  esp_read_mac(mac, ESP_MAC_WIFI_STA);
-  char device[32];
-  std::snprintf(device, sizeof(device), "NMQ-C3-%02x%02x%02x%02x%02x%02x",
-                mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
-
-  esp_err_t result = ESP_FAIL;
-  constexpr unsigned MAX_ATTEMPTS = 2;
-  for (unsigned attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-    esp_http_client_config_t http_config{};
-    http_config.url = url.c_str();
-    http_config.method = HTTP_METHOD_GET;
-    http_config.timeout_ms = use_ota_workspace ? 60000 : 20000;
-    http_config.buffer_size = 1024;
-    http_config.buffer_size_tx = 512;
-    http_config.event_handler = cloud_http_event_;
-    http_config.user_data = &body;
-    http_config.crt_bundle_attach = esp_crt_bundle_attach;
-    http_config.keep_alive_enable = false;
-    esp_http_client_handle_t client = esp_http_client_init(&http_config);
-    if (client == nullptr) {
-      error = "HTTPS client initialization failed";
-      break;
-    }
-    esp_http_client_set_header(client, "Authorization", authorization.c_str());
-    esp_http_client_set_header(client, "X-Accept-Version", "2.4");
-    esp_http_client_set_header(client, "User-Agent", "A4.1-62");
-    esp_http_client_set_header(client, "Device", device);
-    esp_http_client_set_header(client, "Accept-Language", "en");
-    esp_http_client_set_header(client, "Connection", "close");
-    result = esp_http_client_perform(client);
-    http_status = esp_http_client_get_status_code(client);
-    esp_http_client_cleanup(client);
-    const bool retryable_transport_error =
-        result == ESP_ERR_HTTP_INCOMPLETE_DATA || (result != ESP_OK && http_status <= 0);
-    if (!retryable_transport_error || attempt == MAX_ATTEMPTS || body.sink_error != ESP_OK) break;
-
-    ESP_LOGW(WEB_TAG, "Steinel HTTPS transport error %s after %u bytes; retrying once with a fresh connection",
-             esp_err_to_name(result), static_cast<unsigned>(body.length));
-    body.reset_for_retry();
-    vTaskDelay(pdMS_TO_TICKS(500));
-  }
-  std::fill(credentials.begin(), credentials.end(), '\0');
-  std::fill(authorization.begin(), authorization.end(), '\0');
-  std::fill(encoded.begin(), encoded.end(), 0);
-  this->cloud_response_bytes_.store(static_cast<uint32_t>(std::min<size_t>(body.length, UINT32_MAX)));
-  if (!error.empty()) return false;
-  if (body.sink_error != ESP_OK) {
-    if (body.sink_error == ESP_ERR_INVALID_SIZE)
-      error = use_ota_workspace ? "Network backup exceeds inactive OTA workspace" : "Cloud response is too large";
-    else if (body.sink_error == ESP_ERR_NO_MEM)
-      error = "Not enough memory for the Steinel network list";
-    else
-      error = std::string("Cloud storage error: ") + esp_err_to_name(body.sink_error);
-    return false;
-  }
-  if (result != ESP_OK) { error = std::string("HTTPS error: ") + esp_err_to_name(result); return false; }
-  if (http_status != 200) { error = "Steinel returned HTTP " + std::to_string(http_status); return false; }
-  if (body.length == 0 || body.length > body.limit()) { error = "Invalid cloud response size"; return false; }
-  ESP_LOGD(WEB_TAG, "Steinel response stored in %s: %u bytes",
-           use_ota_workspace ? "inactive OTA workspace" : "RAM",
-           static_cast<unsigned>(body.length));
-  return true;
-}
-
-bool SteinelMesh::discover_networks_(const std::string &email, const std::string &password, std::string &error) {
-  CloudBody body;
-  int status = 0;
-  // Skip translation sync while fetching all owned networks.
-  if (!this->cloud_get_("/changes?since=4102444800&force_full_personal_sync=true&force_full_translation_sync=false",
-                        email, password, false, body, status, error)) return false;
-  JsonDocument root;
-  if (deserializeJson(root, body.memory, body.length) ||
-      !root["networks"]["changed"].is<JsonArray>()) {
-    error = "Cloud response contains no networks";
-    return false;
-  }
-  std::vector<NetworkChoice> choices;
-  const auto changed = root["networks"]["changed"].as<JsonArrayConst>();
-  for (JsonObjectConst item : changed) {
-    NetworkChoice choice;
-    choice.id = item["id"] | "";
-    choice.name = item["name"] | "";
-    choice.last_update = item["lastUpdate"] | "";
-    choice.nodes = static_cast<uint16_t>(std::min<uint32_t>(item["nodes"] | 0U, UINT16_MAX));
-    if (is_safe_uuid_(choice.id) && choice.nodes > 0) choices.push_back(std::move(choice));
-  }
-  if (choices.empty()) { error = "No usable Steinel network was found"; return false; }
-  {
-    std::lock_guard<std::mutex> lock(this->state_mutex_);
-    this->networks_ = std::move(choices);
-  }
-  return true;
-}
-
-bool SteinelMesh::parse_backup_(const CloudBody &body, uint32_t requested_iv_index,
+bool SteinelMesh::parse_backup_(const BackupBody &body, uint32_t requested_iv_index,
                                    uint16_t requested_node_address, StoredConfig &config,
                                    std::array<uint8_t, 16> &device_key,
                                    StoredAddressPolicy &address_policy, protocol::Catalog &output_catalog,
                                    std::string &error) {
-  if (!body.use_flash || body.partition == nullptr || body.length == 0) {
+  if (body.partition == nullptr || body.length == 0) {
     error = "Network backup workspace is not available";
     return false;
   }
@@ -3118,18 +2881,7 @@ bool SteinelMesh::parse_backup_(const CloudBody &body, uint32_t requested_iv_ind
   return true;
 }
 
-bool SteinelMesh::install_network_(const std::string &email, const std::string &password,
-                                      const std::string &network_id, uint32_t iv_index,
-                                      uint16_t node_address, std::string &error) {
-  CloudBody body;
-  int status = 0;
-  if (!this->cloud_get_("/project/network/" + network_id + "/backup", email, password,
-                        true, body, status, error))
-    return false;
-  return this->install_backup_(body, iv_index, node_address, error);
-}
-
-bool SteinelMesh::install_backup_(CloudBody &body, uint32_t iv_index,
+bool SteinelMesh::install_backup_(BackupBody &body, uint32_t iv_index,
                                     uint16_t node_address, std::string &error) {
   StoredConfig parsed{};
   std::array<uint8_t, 16> device_key{};
@@ -3170,144 +2922,6 @@ bool SteinelMesh::install_backup_(CloudBody &body, uint32_t iv_index,
   this->address_policy_ = address_policy; this->address_policy_valid_ = true;
   this->remember_iv_index_(parsed);
   return true;
-}
-
-bool SteinelMesh::start_cloud_job_(CloudJob job, const std::string &email, const std::string &password,
-                                      const std::string &network_id, uint32_t iv_index,
-                                      uint16_t node_address) {
-  this->cloud_session_reboot_pending_.store(false);
-  this->cloud_busy_.store(true);
-  this->set_status_(job == CloudJob::DISCOVER ? "Connecting to Steinel Cloud" : "Downloading network backup");
-  auto *args = new (std::nothrow) CloudTaskArgs{this, job, email, password, network_id, iv_index, node_address};
-  if (args == nullptr) {
-    this->cloud_busy_.store(false);
-    this->schedule_cloud_session_reboot_(CLOUD_ERROR_REBOOT_DELAY_MS);
-    this->set_status_("Could not allocate Steinel Cloud request");
-    return false;
-  }
-
-  this->cloud_api_shutdown_started_.store(false);
-  this->cloud_api_shutdown_pending_.store(true);
-  this->cloud_api_shutdown_deadline_.store(millis() + CLOUD_API_SHUTDOWN_TIMEOUT_MS);
-  this->cloud_pending_args_.store(args);
-  this->pause_ble_for_cloud_();
-  ESP_LOGD(WEB_TAG, "Cloud request queued until ESPHome API and Bluetooth release their memory");
-  return true;
-}
-
-void SteinelMesh::advance_cloud_job_() {
-  CloudTaskArgs *pending = this->cloud_pending_args_.load();
-  if (pending == nullptr)
-    return;
-
-  if (this->cloud_api_shutdown_pending_.load()) {
-    if (api::global_api_server != nullptr &&
-        !this->cloud_api_shutdown_started_.exchange(true)) {
-      api::global_api_server->on_shutdown();
-      ESP_LOGD(WEB_TAG, "Closing ESPHome API clients before Steinel HTTPS");
-    }
-
-    const bool api_released =
-        api::global_api_server == nullptr || api::global_api_server->teardown();
-    if (!api_released) {
-      const uint32_t deadline = this->cloud_api_shutdown_deadline_.load();
-      if (static_cast<int32_t>(millis() - deadline) < 0)
-        return;
-      pending = this->cloud_pending_args_.exchange(nullptr);
-      if (pending == nullptr)
-        return;
-      std::fill(pending->email.begin(), pending->email.end(), '\0');
-      std::fill(pending->password.begin(), pending->password.end(), '\0');
-      delete pending;
-      this->cloud_api_shutdown_pending_.store(false);
-      this->cloud_busy_.store(false);
-      this->schedule_cloud_session_reboot_(CLOUD_ERROR_REBOOT_DELAY_MS);
-      this->set_status_("Could not close Home Assistant connection for HTTPS");
-      return;
-    }
-
-    this->cloud_api_shutdown_pending_.store(false);
-    this->cloud_ble_pause_deadline_.store(millis() + 7500);
-    this->cloud_ble_pause_pending_.store(true);
-    ESP_LOGD(WEB_TAG, "ESPHome API stopped; releasing Bluetooth memory");
-    return;
-  }
-
-  const bool bluetooth_released =
-      esp_bt_controller_get_status() == ESP_BT_CONTROLLER_STATUS_IDLE &&
-      esp_bluedroid_get_status() == ESP_BLUEDROID_STATUS_UNINITIALIZED;
-  if (!bluetooth_released) {
-    const uint32_t deadline = this->cloud_ble_pause_deadline_.load();
-    if (static_cast<int32_t>(millis() - deadline) < 0)
-      return;
-    pending = this->cloud_pending_args_.exchange(nullptr);
-    if (pending == nullptr)
-      return;
-    std::fill(pending->email.begin(), pending->email.end(), '\0');
-    std::fill(pending->password.begin(), pending->password.end(), '\0');
-    delete pending;
-    this->cloud_busy_.store(false);
-    this->schedule_cloud_session_reboot_(CLOUD_ERROR_REBOOT_DELAY_MS);
-    this->set_status_("Could not release Bluetooth memory for HTTPS");
-    return;
-  }
-
-  pending = this->cloud_pending_args_.exchange(nullptr);
-  if (pending == nullptr)
-    return;
-  const size_t free_internal = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-  const size_t largest_internal = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-  this->cloud_free_after_ble_.store(free_internal);
-  this->cloud_largest_after_ble_.store(largest_internal);
-  ESP_LOGD(WEB_TAG, "Starting cloud task after Bluetooth release: free internal heap=%u, largest block=%u, stack=%u",
-           static_cast<unsigned>(free_internal), static_cast<unsigned>(largest_internal),
-           static_cast<unsigned>(CLOUD_TASK_STACK_BYTES));
-  if (xTaskCreate(cloud_task_, "steinel_cloud", CLOUD_TASK_STACK_BYTES, pending, 2, nullptr) != pdPASS) {
-    std::fill(pending->email.begin(), pending->email.end(), '\0');
-    std::fill(pending->password.begin(), pending->password.end(), '\0');
-    delete pending;
-    this->cloud_busy_.store(false);
-    this->schedule_cloud_session_reboot_(CLOUD_ERROR_REBOOT_DELAY_MS);
-    this->set_status_("Could not start cloud task after Bluetooth release; largest block " +
-                      std::to_string(largest_internal) + " bytes");
-  }
-}
-
-void SteinelMesh::schedule_cloud_session_reboot_(uint32_t delay_ms) {
-  this->cloud_session_reboot_at_.store(millis() + delay_ms);
-  this->cloud_session_reboot_pending_.store(true);
-}
-
-void SteinelMesh::cloud_task_(void *parameter) {
-  auto *args = static_cast<CloudTaskArgs *>(parameter);
-  std::string error;
-  const bool ok = args->job == CloudJob::DISCOVER
-                      ? args->owner->discover_networks_(args->email, args->password, error)
-                      : args->owner->install_network_(args->email, args->password, args->network_id,
-                                                      args->iv_index, args->node_address, error);
-  if (ok && args->job == CloudJob::DISCOVER) {
-    args->owner->set_status_("Select a Steinel network", false);
-    args->owner->schedule_cloud_session_reboot_(CLOUD_DISCOVER_SESSION_TIMEOUT_MS);
-  }
-  if (ok && args->job == CloudJob::INSTALL) {
-    args->owner->cloud_session_reboot_pending_.store(false);
-    args->owner->set_status_("Configuration saved; rebooting", false);
-    args->owner->reboot_at_ = millis() + 2000;
-    args->owner->reboot_pending_.store(true);
-  }
-  if (!ok) {
-    args->owner->set_status_(error, false);
-    args->owner->schedule_cloud_session_reboot_(CLOUD_ERROR_REBOOT_DELAY_MS);
-  }
-  args->owner->cloud_busy_.store(false);
-  args->owner->cloud_stack_.store(uxTaskGetStackHighWaterMark(nullptr));
-  ESP_LOGD(WEB_TAG, "Cloud task finished: free internal heap=%u, stack high-water=%u",
-           static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
-           static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
-  std::fill(args->email.begin(), args->email.end(), '\0');
-  std::fill(args->password.begin(), args->password.end(), '\0');
-  delete args;
-  vTaskDelete(nullptr);
 }
 
 }  // namespace esphome::steinel_mesh

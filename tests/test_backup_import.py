@@ -12,17 +12,17 @@ source = parser["SOURCE"]
 header = (ROOT / "esphome/components/steinel_mesh/steinel_mesh.h").read_text()
 constants = header[header.index("  static constexpr uint32_t CONFIG_MAGIC"):header.index("  struct StoredConfig")]
 structures = header[header.index("  struct StoredConfig"):header.index("  struct StoredAddressConfirmation")]
-method = source[source.index("bool SteinelMesh::parse_backup_("):source.index("bool SteinelMesh::install_network_(")]
+method = source[source.index("bool SteinelMesh::parse_backup_("):source.index("bool SteinelMesh::install_backup_(")]
 stub = r'''
 #include <new>
 #define ESP_LOGI(...) ((void)0)
 constexpr int ESP_MAC_WIFI_STA=0;
 uint32_t esp_random(){return 1;}
 int esp_read_mac(uint8_t *mac,int){std::memset(mac,1,6);return ESP_OK;}
-struct CloudBody {bool use_flash;const esp_partition_t *partition;size_t length;};
+struct BackupBody {const esp_partition_t *partition;size_t length;};
 class SteinelMesh {public:
 ''' + constants + structures + r'''
-  bool parse_backup_(const CloudBody&,uint32_t,uint16_t,StoredConfig&,std::array<uint8_t,16>&,StoredAddressPolicy&,protocol::Catalog&,std::string&);
+  bool parse_backup_(const BackupBody&,uint32_t,uint16_t,StoredConfig&,std::array<uint8_t,16>&,StoredAddressPolicy&,protocol::Catalog&,std::string&);
   bool load_cached_iv_index_(const std::array<uint8_t,16>&,uint32_t&){return false;}
   bool catalog_valid_=false,configured_=false,address_policy_valid_=false;
   protocol::Catalog catalog_{};StoredConfig config_{};StoredAddressPolicy address_policy_{};
@@ -31,7 +31,7 @@ class SteinelMesh {public:
 main = r'''
 int main(int argc,char **argv){
   std::string input((std::istreambuf_iterator<char>(std::cin)),{});
-  esp_partition_t partition{&input};CloudBody body{true,&partition,input.size()};
+  esp_partition_t partition{&input};BackupBody body{&partition,input.size()};
   SteinelMesh gateway;SteinelMesh::StoredConfig config;SteinelMesh::StoredAddressPolicy policy;
   protocol::Catalog catalog;std::array<uint8_t,16> key{};std::string error;
   const uint16_t requested=argc>1?std::stoul(argv[1]):0;

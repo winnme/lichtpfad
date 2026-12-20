@@ -765,7 +765,7 @@ int main() {
   assert(split!=std::string::npos);
   std::string raw=input.substr(0,split);
   esp_partition_t partition{&raw};
-  CloudBody body{true,&partition,raw.size()};
+  BackupBody body{&partition,raw.size()};
   SteinelMesh gateway;
   SteinelMesh::StoredConfig config;
   SteinelMesh::StoredAddressPolicy policy;

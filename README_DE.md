@@ -22,7 +22,7 @@ Du nutzt bereits eine ältere Version? Lies vor dem Update die [Anleitung zum Um
 
 1. Lade unter [Releases](https://github.com/winnme/lichtpfad/releases/latest) die passende `-factory.bin` für dein Board. Installiere sie per USB über [ESPHome Web](https://web.esphome.io/). Fehlt das passende Abbild, kannst du die [Firmware selbst bauen](docs/guide.md).
 2. Verbinde dich mit dem Zugangspunkt des Gateways über das Passwort `12345678` und wähle dein WLAN. Öffne die vom Router vergebene IP-Adresse. Melde dich mit `admin` und `12345678` an. Ändere das Passwort sofort unter **System → Administratorzugang**.
-3. Importiere unter **Mesh-Netzwerk** die aus der Steinel-App exportierte JSON-Datei oder melde dich bei der Steinel Cloud an. Bewahre die ursprüngliche Sicherung geschützt auf.
+3. Importiere unter **Mesh-Netzwerk** die lokale JSON-Sicherung aus der Steinel-App. Ab Firmware 3.0.0-rc.6 übernimmt der Lichtpfad Manager den Zugriff auf die Steinel Cloud. Bewahre die ursprüngliche Sicherung geschützt auf.
 4. Wähle unter **Geräte → Geräte auswählen** deine Geräte aus und bestätige den Neustart. Ein Klick auf den Gerätenamen öffnet Messwerte und Einstellungen.
 
 Nutze dafür ein vertrauenswürdiges lokales Netz. HTTP und die ESPHome-API übertragen in der Standardkonfiguration unverschlüsselt. Für spätere Updates im Browser verwendest du unter **System → Firmware-Update** die passende `-ota.bin`.
@@ -30,7 +30,7 @@ Nutze dafür ein vertrauenswürdiges lokales Netz. HTTP und die ESPHome-API übe
 ## Licht im Alltag steuern
 
 | Was möchtest du tun? | Wo geht das? |
-|---|---|
+| --- | --- |
 | Alle Leuchten der Einfahrt gemeinsam schalten | **Gruppen** im Lichtpfad Gateway |
 | Abendlicht speichern und bei Sonnenuntergang abrufen | **Szenen**, danach **Zeitpläne** |
 | Geräte in Home Assistant automatisieren | **ESPHome** mit der IP-Adresse des Gateways hinzufügen |

@@ -152,7 +152,6 @@ class SteinelMesh final : public PollingComponent, public AsyncWebHandler {
   // IV Index confirmed by an authenticated beacon update or Access reply.
   static constexpr uint16_t FLAG_IV_INDEX_CONFIRMED = 0x0004;
   static constexpr uint16_t FLAG_DEVICE_CATALOG = 0x0008;
-  static constexpr size_t MAX_DISCOVERY_RESPONSE_BYTES = 32 * 1024;
   static constexpr uint32_t ACTUAL_OUTPUT_STALE_MS = 5UL * 60UL * 1000UL;
   // Confirm mode SET results and retry unanswered GETs within the polling interval.
   static constexpr uint8_t OUTPUT_CONFIRMATION_MAX_ATTEMPTS = 5;
@@ -248,13 +247,6 @@ class SteinelMesh final : public PollingComponent, public AsyncWebHandler {
     uint16_t composition_version_id{0};
   };
 
-  struct NetworkChoice {
-    std::string id;
-    std::string name;
-    std::string last_update;
-    uint16_t nodes{0};
-  };
-
   enum class AccessOperation : uint8_t {
     NONE,
     NODE,
@@ -283,9 +275,7 @@ class SteinelMesh final : public PollingComponent, public AsyncWebHandler {
     THRESHOLD_SEND_SET,
     THRESHOLD_WAIT_SET,
   };
-  enum class CloudJob : uint8_t { DISCOVER, INSTALL };
-  struct CloudBody;
-  struct CloudTaskArgs;
+  struct BackupBody;
   struct AutoUpdateContext;
   struct NodeEntities;
   struct NodeState {
@@ -479,7 +469,7 @@ class SteinelMesh final : public PollingComponent, public AsyncWebHandler {
                                uint32_t received, bool valid, uint16_t property = 0);
   std::array<uint8_t, 3> node_property_storage_{};
   net_buf_simple node_property_buffer_{};
-  CloudBody *upload_body_{nullptr};
+  BackupBody *upload_body_{nullptr};
   std::string upload_error_;
   bool upload_receiving_{false};
   uint32_t upload_last_chunk_at_{0};
@@ -512,7 +502,7 @@ class SteinelMesh final : public PollingComponent, public AsyncWebHandler {
   void handle_node_control_(AsyncWebServerRequest *request);
   void handle_local_import_(AsyncWebServerRequest *request);
   static void local_import_task_(void *parameter);
-  bool install_backup_(CloudBody &body, uint32_t iv_index, uint16_t address, std::string &error);
+  bool install_backup_(BackupBody &body, uint32_t iv_index, uint16_t address, std::string &error);
   static esp_ble_mesh_model_t *node_model_(uint8_t kind);
 
   bool initialize_bluetooth_();
@@ -564,31 +554,15 @@ class SteinelMesh final : public PollingComponent, public AsyncWebHandler {
   bool save_device_key_(const std::array<uint8_t, 16> &device_key);
   bool save_enabled_(bool enabled);
   void clear_config_();
-  bool parse_backup_(const CloudBody &body, uint32_t requested_iv_index,
+  bool parse_backup_(const BackupBody &body, uint32_t requested_iv_index,
                      uint16_t requested_node_address, StoredConfig &config,
                      std::array<uint8_t, 16> &device_key,
                      StoredAddressPolicy &address_policy, protocol::Catalog &catalog, std::string &error);
-  bool cloud_get_(const std::string &path, const std::string &email, const std::string &password,
-                  bool use_ota_workspace, CloudBody &body, int &http_status, std::string &error);
-  bool discover_networks_(const std::string &email, const std::string &password, std::string &error);
-  bool install_network_(const std::string &email, const std::string &password,
-                        const std::string &network_id, uint32_t iv_index,
-                        uint16_t node_address, std::string &error);
-  bool start_cloud_job_(CloudJob job, const std::string &email, const std::string &password,
-                        const std::string &network_id = {}, uint32_t iv_index = 0,
-                        uint16_t node_address = 0);
-  void pause_ble_for_cloud_();
-  void advance_cloud_job_();
   void resume_ble_after_cloud_();
-  void schedule_cloud_session_reboot_(uint32_t delay_ms);
-  static void cloud_task_(void *parameter);
-  static esp_err_t cloud_http_event_(esp_http_client_event_t *event);
 
   bool authenticate_(AsyncWebServerRequest *request) const;
   void handle_index_(AsyncWebServerRequest *request);
   void handle_status_(AsyncWebServerRequest *request);
-  void handle_discover_(AsyncWebServerRequest *request);
-  void handle_install_(AsyncWebServerRequest *request);
   void handle_enable_(AsyncWebServerRequest *request);
   void handle_disable_(AsyncWebServerRequest *request);
   void handle_remove_(AsyncWebServerRequest *request);
@@ -601,8 +575,6 @@ class SteinelMesh final : public PollingComponent, public AsyncWebHandler {
   void handle_auto_update_(AsyncWebServerRequest *request);
   static void send_json_(AsyncWebServerRequest *request, int code, std::string_view body);
   static bool parse_u32_(const std::string &value, uint32_t minimum, uint32_t maximum, uint32_t &output);
-  static bool parse_hex_u16_(const std::string &value, uint16_t &output);
-  static bool is_safe_uuid_(const std::string &value);
   static bool parse_version_(const std::string &value, std::array<uint16_t, 3> &version);
   static bool parse_sha256_(const std::string &value, std::array<uint8_t, 32> &digest);
   void set_status_(const std::string &status, bool publish = true);
@@ -727,20 +699,8 @@ class SteinelMesh final : public PollingComponent, public AsyncWebHandler {
   std::atomic<uint8_t> auto_update_progress_{0};
   std::mutex state_mutex_;
   std::string status_{"Configuration required"};
-  std::vector<NetworkChoice> networks_;
   std::atomic<bool> cloud_busy_{false};
-  std::atomic<CloudTaskArgs *> cloud_pending_args_{nullptr};
-  std::atomic<bool> cloud_api_shutdown_pending_{false};
-  std::atomic<bool> cloud_api_shutdown_started_{false};
-  std::atomic<uint32_t> cloud_api_shutdown_deadline_{0};
-  std::atomic<bool> cloud_ble_pause_pending_{false};
   std::atomic<bool> cloud_ble_resume_pending_{false};
-  std::atomic<uint32_t> cloud_ble_pause_deadline_{0};
-  std::atomic<bool> cloud_session_reboot_pending_{false};
-  std::atomic<uint32_t> cloud_session_reboot_at_{0};
-  std::atomic<uint32_t> cloud_free_after_ble_{0};
-  std::atomic<uint32_t> cloud_largest_after_ble_{0};
-  std::atomic<uint32_t> cloud_response_bytes_{0};
   std::atomic<bool> reboot_pending_{false};
   uint32_t reboot_at_{0};
 

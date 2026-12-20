@@ -64,7 +64,7 @@ code += method(
     "bool SteinelMesh::parse_version_(", "bool SteinelMesh::load_auto_update_("
 )
 code += method(
-    "void SteinelMesh::handle_auto_update_(", "bool SteinelMesh::cloud_get_("
+    "void SteinelMesh::handle_auto_update_(", "bool SteinelMesh::parse_backup_("
 )
 code += r"""
 }

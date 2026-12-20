@@ -19,7 +19,7 @@ button,.button,summary,select,input[type=checkbox],input[type=range]{cursor:poin
 button,.button{display:inline-flex;align-items:center;justify-content:center;gap:8px;font-size:14px;font-weight:600;min-height:42px}
 button:disabled,input:disabled,select:disabled{opacity:.55;cursor:default}
 button:not(:disabled):hover,.button:hover,#shortcuts a:hover{background:#edf4f2;color:#09564d}
-button.primary,.button,#sceneStore,#saveSelection,#week>button,#discover,button[aria-pressed=true]:not(#filters button,#tabs button){background:var(--accent);color:white;border-color:transparent}
+button.primary,.button,#sceneStore,#saveSelection,#week>button,button[aria-pressed=true]:not(#filters button,#tabs button){background:var(--accent);color:white;border-color:transparent}
 .danger,.danger-fill,#remove,#factoryReset{color:#ad352c;border-color:#efcfca}
 input,select{width:100%;margin-top:5px}
 input[type=checkbox]{width:19px;height:19px;accent-color:var(--accent);margin:0;flex:none}
@@ -169,7 +169,7 @@ h1{font-size:21px}
 .tileFoot{margin-top:11px}
 }
 
-#sourcePicker,#networkImport .maintenance-section+.maintenance-section,#createScene,#groupMembers,#week>div:not(:empty){margin:18px 0}
+#networkImport .maintenance-section+.maintenance-section,#createScene,#groupMembers,#week>div:not(:empty){margin:18px 0}
 #sceneList fieldset{margin-top:0}
 #week>div:not(:empty){padding:18px;background:#f4f7f7;border-radius:12px}
 #sceneList fieldset>button,#week>div>button:first-of-type{background:var(--accent);color:white}
@@ -284,13 +284,7 @@ h1{font-size:21px}
 <p id="traceStatus" class="notice">Ready to collect</p></div>
 </details><div class="actions"><button id="disable">DISABLE MESH</button><button id="enable" class="primary">ENABLE MESH</button><button id="remove" class="danger">REMOVE CONFIGURATION</button></div></section><details id="networkImport" class="panel network-import"><summary id="networkImportSummary">Set up a Mesh network</summary>
 <p id="importMeshHelp" class="notice hidden">Disable Mesh before changing or reimporting the network.</p>
-<section class="notice"><b>Disabling Mesh keeps the saved configuration and allows it to be enabled again later.</b> <b>Credentials are never saved.</b> They remain in this browser form only for the two HTTPS requests to Steinel Cloud. This page uses local HTTP, so perform setup and updates only on a trusted LAN.</section>
-<div id="sourcePicker">
-<p>Choose an import method</p>
-<button aria-pressed="true">Steinel Cloud</button> <button aria-pressed="false">Local file</button>
-</div>
-<section id="setup" class="maintenance-section"><h2>1. Steinel Cloud account</h2><div class="grid"><div class="field"><label>Email</label><input id="email" type="email" autocomplete="username"></div><div class="field"><label>Password</label><input id="password" type="password" autocomplete="current-password"></div></div><div class="actions"><button id="discover" class="primary">DOWNLOAD NETWORK LIST</button></div></section>
-<section id="installPanel" class="maintenance-section hidden"><h2>2. Select and install</h2><div class="grid"><div class="field wide"><label>Steinel network</label><select id="network"></select></div><div class="field"><label>Initial device address (optional)</label><input id="node" placeholder="Automatic, e.g. 0002" maxlength="6"></div><div class="field"><label>Known IV Index (optional)</label><input id="iv" type="number" min="0" max="4294967295" value="0"></div></div><div class="actions"><button id="install" class="primary">INSTALL ON GATEWAY</button></div></section>
+<section class="notice"><b>Disabling Mesh keeps the saved configuration and allows it to be enabled again later.</b> Use Lichtpfad Manager to download a backup. Only upload local files on a trusted LAN.</section>
 <section id="localBackup" class="maintenance-section">
 <h2>Import a local backup (optional)</h2>
 <p class="notice">Use the network JSON exported by the Steinel app. Keys are imported automatically; no editing or manual key extraction is needed. Disable Mesh before importing.</p>
@@ -346,13 +340,12 @@ h1{font-size:21px}
 <!-- STEINEL_I18N -->
 <script>
 const PAGE_REVISION='__STEINEL_PAGE_REVISION__';
-const q=s=>document.querySelector(s),message=q('#message'),dot=q('#dot'),state=q('#state'),discover=q('#discover'),install=q('#install'),enable=q('#enable'),disable=q('#disable'),remove=q('#remove'),select=q('#network'),firmware=q('#firmware'),otaUpdate=q('#otaUpdate'),otaProgress=q('#otaProgress'),otaStatus=q('#otaStatus'),checkUpdate=q('#checkUpdate'),installAvailableUpdate=q('#installAvailableUpdate'),gatewayVersion=q('#gatewayVersion'),latestGatewayVersion=q('#latestGatewayVersion'),newPassword=q('#newPassword'),passwordConfirmation=q('#passwordConfirmation'),changePassword=q('#changePassword'),passwordInfo=q('#passwordInfo'),wifiSsid=q('#wifiSsid'),wifiPassword=q('#wifiPassword'),wifiInfo=q('#wifiInfo'),saveWifi=q('#saveWifi'),factoryReset=q('#factoryReset');let lastNetworks='',otaBusy=false,otaTransferred=false,wifiSsidEdited=false,lastStatus=null,availableRelease=null;
+const q=s=>document.querySelector(s),message=q('#message'),dot=q('#dot'),state=q('#state'),enable=q('#enable'),disable=q('#disable'),remove=q('#remove'),firmware=q('#firmware'),otaUpdate=q('#otaUpdate'),otaProgress=q('#otaProgress'),otaStatus=q('#otaStatus'),checkUpdate=q('#checkUpdate'),installAvailableUpdate=q('#installAvailableUpdate'),gatewayVersion=q('#gatewayVersion'),latestGatewayVersion=q('#latestGatewayVersion'),newPassword=q('#newPassword'),passwordConfirmation=q('#passwordConfirmation'),changePassword=q('#changePassword'),passwordInfo=q('#passwordInfo'),wifiSsid=q('#wifiSsid'),wifiPassword=q('#wifiPassword'),wifiInfo=q('#wifiInfo'),saveWifi=q('#saveWifi'),factoryReset=q('#factoryReset');let lastNetworks='',otaBusy=false,otaTransferred=false,wifiSsidEdited=false,lastStatus=null,availableRelease=null;
 const RELEASE_API='https://api.github.com/repos/winnme/lichtpfad/releases/latest';
 let releaseAssetPrefix='',firmwareChipId=null,otaSlotSize=0;
 const otaRestart=()=>{otaProgress.value=100;otaStatus.textContent='Upload received. The gateway is restarting and verifying the new firmware…';message.textContent='Firmware uploaded; waiting for startup verification';dot.className='dot'};
 const versionParts=value=>{const match=String(value).match(/^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-rc\.([1-9]\d*))?$/);if(!match||String(value).replace(/^v/,'').length>23)throw Error('Invalid firmware version');const parts=match.slice(1).map(part=>Number(part||0));if(parts.some(part=>part>65535))throw Error('Invalid firmware version');return parts};
 const compareVersions=(left,right)=>{const a=versionParts(left),b=versionParts(right);for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i]?1:-1}if(a[3]===b[3])return 0;if(a[3]===0)return 1;if(b[3]===0)return -1;return a[3]>b[3]?1:-1};
-const values=()=>{const p=new URLSearchParams;p.set('email',q('#email').value);p.set('password',q('#password').value);return p};
 async function post(url,p){const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:p}),j=await r.json();if(!r.ok)throw Error(j.message||`HTTP ${r.status}`);return j}
 let statusPollPromise=null;
 let lastConfigured=null;
@@ -368,7 +361,7 @@ async function readStatus(){
     if(j.web_revision&&PAGE_REVISION!=='__STEINEL_'+'PAGE_REVISION__'&&j.web_revision!==PAGE_REVISION){location.reload();return}
     message.textContent=pendingControlChanges.size||serverControlsPending?controlWaitMessage:j.message;
     dot.className=`dot ${j.mesh_ready||(!j.enabled&&j.configured)?'ok':j.configured?'':'bad'}`;
-    state.textContent=j.busy?'Cloud operation in progress':j.enabled?(j.mesh_ready?'Bluetooth Mesh ready':j.restarting?'Gateway is restarting':j.starting?'Starting Bluetooth Mesh':'Waiting for Mesh synchronization'):(j.configured?'Mesh disabled · Setup mode':'Setup mode · Mesh not configured');
+    state.textContent=j.busy?'Local import in progress':j.enabled?(j.mesh_ready?'Bluetooth Mesh ready':j.restarting?'Gateway is restarting':j.starting?'Starting Bluetooth Mesh':'Waiting for Mesh synchronization'):(j.configured?'Mesh disabled · Setup mode':'Setup mode · Mesh not configured');
     passwordInfo.innerHTML=j.factory_password?'The factory password is still active. Change it before regular use. Username: <b>admin</b>.':'The same password protects this page and firmware updates. Username: <b>admin</b>.';
     if(!wifiSsidEdited&&document.activeElement!==wifiSsid)wifiSsid.value=j.connected_ssid||'';
     releaseAssetPrefix=j.release_asset_prefix||'';firmwareChipId=j.firmware_chip_id;otaSlotSize=j.ota_slot_size;
@@ -391,7 +384,6 @@ async function readStatus(){
     if(lastConfigured!==j.configured){networkImport.open=!j.configured;lastConfigured=j.configured}
     q('#networkImportSummary').textContent=j.configured?'Change or reimport network':'Set up a Mesh network';
     q('#importMeshHelp').classList.toggle('hidden',!j.enabled);
-    q('#setup').classList.toggle('hidden',j.enabled);
     q('#localBackup').classList.toggle('hidden',j.enabled);
     if(j.configured){
       q('#networkName').textContent=j.network;
@@ -405,15 +397,10 @@ async function readStatus(){
     lastStatus=j;
     syncShell(j);
     q('#refreshDevices').disabled=!j.enabled||!j.mesh_ready||j.busy;
-    const serialized=JSON.stringify(j.networks||[]);
-    if(serialized!==lastNetworks){lastNetworks=serialized;select.replaceChildren(...j.networks.map(n=>new Option(`${n.name} · ${n.nodes} device${n.nodes===1?'':'s'} · ${n.last_update}`,n.id)))}
-    q('#installPanel').classList.toggle('hidden',j.enabled||!j.networks.length);
     await pollDevices(j);
-    [discover,install,enable,disable,remove,factoryReset].forEach(b=>b.disabled=j.busy)
+    [enable,disable,remove,factoryReset].forEach(b=>b.disabled=j.busy)
   }catch(e){message.textContent=e.message;state.textContent='Connection to gateway unavailable';document.body.classList.add('error');dot.className='dot bad'}
 }
-discover.onclick=async()=>{try{discover.disabled=true;await post('/steinel/discover',values());poll()}catch(e){message.textContent=e.message;dot.className='dot bad';discover.disabled=false}};
-install.onclick=async()=>{try{const p=values();p.set('network_id',select.value);p.set('node_address',q('#node').value.trim());p.set('iv_index',q('#iv').value||'0');install.disabled=true;await post('/steinel/install',p);poll()}catch(e){message.textContent=e.message;dot.className='dot bad';install.disabled=false}};
 enable.onclick=async()=>{if(!confirm('Enable Mesh and reboot the gateway into Bluetooth Mesh mode?'))return;try{await post('/steinel/enable',new URLSearchParams);poll()}catch(e){message.textContent=e.message;dot.className='dot bad'}};
 disable.onclick=async()=>{if(!confirm('Disable Mesh, preserve its configuration and reboot the gateway into setup mode?'))return;try{await post('/steinel/disable',new URLSearchParams);poll()}catch(e){message.textContent=e.message;dot.className='dot bad'}};
 remove.onclick=async()=>{if(!confirm('Remove the saved Mesh network configuration?'))return;try{await post('/steinel/remove',new URLSearchParams);poll()}catch(e){message.textContent=e.message;dot.className='dot bad'}};
@@ -481,16 +468,6 @@ function systemTab(index){
   document.querySelectorAll('[data-view=system]>:not(#tabs)').forEach((el,i)=>el.hidden=i!==index);
 }
 systemTab(0);
-const sources=document.querySelectorAll('#sourcePicker button');
-function chooseSource(local){
-  sources.forEach((b,i)=>b.setAttribute('aria-pressed',!!i===local));
-  q('#setup').hidden=local;
-  q('#installPanel').hidden=local;
-  q('#localBackup').hidden=!local;
-}
-sources[0].onclick=()=>chooseSource(false);
-sources[1].onclick=()=>chooseSource(true);
-chooseSource(false);
 function navigate(){
   const target=links.find(a=>a.hash===location.hash)||links[lastStatus&&!lastStatus.configured?4:0];
   const next=target.hash.slice(1);
@@ -534,7 +511,6 @@ function syncShell(j){
   q('#demoTag').hidden=!j.demo;
   q('#secure').hidden=!j.factory_password;
   q('#secure').onclick=()=>systemTab(1);
-  q('#sourcePicker').hidden=!!j.enabled;
   q('#homeTitle').textContent=j.network||'—';
   q('#ssid').textContent=j.connected_ssid||'—';
   q('#buildTag').textContent='Firmware '+(j.gateway_version||'—');
@@ -1432,7 +1408,7 @@ async function readDevices(status){
   q('#noSteinelDevices').classList.toggle('hidden',nodes.some(isSteinel));
   q('#unrecognizedDevices').classList.toggle('hidden',!nodes.some(node=>!isSteinel(node)));
   saveSelection.disabled=status.busy||!nodes.some(node=>node.capabilities&15);
-  q('#deviceHelp').textContent=status.enabled?'Functions are confirmed by device replies or sensor descriptors. Newly discovered functions are synchronized to Home Assistant after a controlled restart.':'Select devices and save to enable local Mesh communication. Cloud import is only needed when network membership or keys change.';
+  q('#deviceHelp').textContent=status.enabled?'Functions are confirmed by device replies or sensor descriptors. Newly discovered functions are synchronized to Home Assistant after a controlled restart.':'Select devices and save to enable local Mesh communication. A local import is only needed when network membership or keys change.';
   const signature=JSON.stringify(nodes.map(n=>[n.address,n.name,n.model,n.company,n.capabilities,n.functions,n.selected]));
   if(signature!==deviceSignature){
     const expanded=new Set(deviceControls.filter(c=>c.details.open).map(c=>c.address));
@@ -1586,8 +1562,7 @@ q('#importBackup').onclick=async()=>{
   const file=q('#backupFile').files[0];if(!file){message.textContent='Select a JSON network backup first.';return}
   try{q('#importBackup').disabled=true;const response=await fetch('/steinel/import',{method:'POST',headers:{'Content-Type':'application/json'},body:file}),result=await response.json();if(!response.ok)throw Error(result.message);message.textContent=result.message;setTimeout(()=>location.reload(),7000)}catch(e){message.textContent=e.message;q('#importBackup').disabled=false}
 };
-enable.textContent='ENABLE MESH';disable.textContent='DISABLE MESH';install.textContent='IMPORT NETWORK';
-q('#node').closest('.field').classList.add('hidden');
+enable.textContent='ENABLE MESH';disable.textContent='DISABLE MESH';
 navigate();
 poll().then(checkForUpdates);setInterval(poll,10000);
 </script></body></html>

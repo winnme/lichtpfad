@@ -22,7 +22,7 @@ Already running an earlier version? [Read the migration guide](docs/migration.md
 
 1. Choose the `-factory.bin` for your board in [Releases](https://github.com/winnme/lichtpfad/releases/latest). Install it over USB with [ESPHome Web](https://web.esphome.io/). If the release has no matching image, [build from source](docs/guide.md).
 2. Join the gateway access point with `12345678` and select your Wi-Fi. Open the IP address assigned by your router. Sign in as `admin` with `12345678` and immediately change the password under **System → Administrator access**.
-3. In **Mesh network**, import the network JSON exported by the Steinel app or sign in to Steinel Cloud. Keep a private copy of the original backup.
+3. In **Mesh network**, import a local JSON backup from the Steinel app. With firmware 3.0.0-rc.6 or later use Lichtpfad Manager for Steinel Cloud access. Keep the original backup private.
 4. Open **Devices → Select devices**, choose the devices you want and confirm the restart. Open a device by name to see its readings and available controls.
 
 Use a trusted LAN. HTTP traffic and the default ESPHome API are unencrypted. For later browser updates use **System → Firmware update** and the matching `-ota.bin`.
@@ -30,7 +30,7 @@ Use a trusted LAN. HTTP traffic and the default ESPHome API are unencrypted. For
 ## Choose how to control your lights
 
 | Task | Where to go |
-|---|---|
+| --- | --- |
 | Turn on the driveway lights together | **Groups** in Lichtpfad Gateway |
 | Save lighting for the evening and recall it at sunset | **Scenes**, then **Schedules** |
 | Use devices in Home Assistant automations | Add the **ESPHome** integration with the gateway IP |

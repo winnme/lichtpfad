@@ -7,7 +7,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = (ROOT / "esphome/components/steinel_mesh/steinel_web.cpp").read_text()
-PARSER = SOURCE[SOURCE.index("bool decode_hex("):SOURCE.index("}  // namespace\n\nesp_err_t SteinelMesh::cloud_http_event_")]
+PARSER = SOURCE[SOURCE.index("bool decode_hex("):SOURCE.index("}  // namespace\n\nbool SteinelMesh::load_config_")]
 PREFIX = r'''
 #include "mesh_protocol.h"
 #include <algorithm>

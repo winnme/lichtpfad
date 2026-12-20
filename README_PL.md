@@ -22,7 +22,7 @@ Masz już starszą wersję? Przed aktualizacją przeczytaj [instrukcję migracji
 
 1. Z [najnowszego wydania](https://github.com/winnme/lichtpfad/releases/latest) pobierz plik `-factory.bin` dla swojej płytki. Zainstaluj go przez USB za pomocą [ESPHome Web](https://web.esphome.io/). Jeśli pliku brakuje, [skompiluj oprogramowanie ze źródeł](docs/guide.md).
 2. Połącz się z punktem dostępowym bramki przy użyciu hasła `12345678` i wybierz swoją sieć Wi-Fi. Otwórz adres IP przydzielony przez router. Zaloguj się jako `admin` z hasłem `12345678`. Od razu zmień hasło w sekcji **System → Dostęp administratora**.
-3. W sekcji **Sieć Mesh** zaimportuj plik JSON wyeksportowany z aplikacji Steinel lub zaloguj się do chmury Steinel. Zachowaj oryginalną kopię zapasową w bezpiecznym miejscu.
+3. W sekcji **Sieć Mesh** zaimportuj lokalny plik JSON z aplikacji Steinel. Od wersji 3.0.0-rc.6 dostęp do chmury Steinel zapewnia Lichtpfad Manager. Zachowaj oryginalną kopię zapasową w bezpiecznym miejscu.
 4. W sekcji **Urządzenia → Wybierz urządzenia** zaznacz urządzenia i potwierdź restart. Kliknij nazwę urządzenia, aby zobaczyć odczyty i ustawienia.
 
 Korzystaj z zaufanej sieci lokalnej. Połączenie HTTP i domyślne połączenie z API ESPHome są nieszyfrowane. Kolejne aktualizacje wykonuj w sekcji **System → Aktualizacja firmware** za pomocą pliku `-ota.bin` dla swojej płytki.
@@ -30,7 +30,7 @@ Korzystaj z zaufanej sieci lokalnej. Połączenie HTTP i domyślne połączenie 
 ## Sterowanie oświetleniem
 
 | Cel | Gdzie zacząć |
-|---|---|
+| --- | --- |
 | Włącz wszystkie lampy na podjeździe | Otwórz **Grupy** w Lichtpfad Gateway |
 | Przywołaj wieczorne oświetlenie o zachodzie słońca | Zapisz scenę w sekcji **Sceny**, a następnie otwórz **Harmonogramy** |
 | Dodaj urządzenia do automatyzacji Home Assistant | Skonfiguruj **ESPHome** z adresem IP bramki |

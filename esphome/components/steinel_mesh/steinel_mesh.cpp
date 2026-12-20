@@ -2466,24 +2466,11 @@ void SteinelMesh::loop() {
   this->advance_mesh_start_();
   this->advance_mesh_remove_();
   this->monitor_iv_index_();
-  if (this->cloud_ble_pause_pending_.exchange(false)) {
-    if (this->identity_scan_pending_.load())
-      esp_ble_gap_stop_scanning();
-    if (esp32_ble::global_ble != nullptr)
-      esp32_ble::global_ble->disable();
-  }
-  this->advance_cloud_job_();
   this->resume_ble_after_cloud_();
 
   const uint32_t now = millis();
   if (this->reboot_pending_.load() && static_cast<int32_t>(now - this->reboot_at_) >= 0) {
     this->reboot_pending_.store(false);
-    reboot_after_confirming_firmware();
-    return;
-  }
-  if (this->cloud_session_reboot_pending_.load() && !this->cloud_busy_.load() &&
-      static_cast<int32_t>(now - this->cloud_session_reboot_at_.load()) >= 0) {
-    this->cloud_session_reboot_pending_.store(false);
     reboot_after_confirming_firmware();
     return;
   }
@@ -2640,12 +2627,6 @@ void SteinelMesh::loop() {
         this->poll_stage_at_ = now + 250;
     }
   }
-}
-
-void SteinelMesh::pause_ble_for_cloud_() {
-  if (this->mesh_mode_enabled_)
-    return;
-  this->cloud_api_shutdown_pending_.store(true);
 }
 
 void SteinelMesh::resume_ble_after_cloud_() {

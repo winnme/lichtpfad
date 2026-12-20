@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented in this file.
 
+## 3.0.0-rc.6 - Unreleased
+
+- Move Steinel Cloud access exclusively to the Manager. Remove gateway sign-in, discovery and remote installation. Keep local file commissioning available.
+
 ## 3.0.0-rc.5 - Unreleased
 
 - Preserve the encrypted gateway configuration alongside the editor backup and verify it across guarded 3.x updates.
