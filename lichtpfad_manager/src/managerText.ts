@@ -5,6 +5,18 @@ export const messages: Record<string, [string, string, string, string]> = {
     "Bêta pour réseaux existants. Ajout, réinitialisation et DFU des lampes désactivés.",
     "Beta dla istniejących sieci. Dodawanie, reset i DFU lamp są wyłączone.",
   ],
+  discover: [
+    "Modellbindungen abfragen",
+    "Scan model bindings",
+    "Rechercher les liaisons",
+    "Sprawdź powiązania",
+  ],
+  scanSent: [
+    "Gruppenscan gestartet. Danach aktualisieren.",
+    "Group scan started. Refresh after completion.",
+    "Analyse lancée. Actualisez ensuite.",
+    "Rozpoczęto skanowanie. Odśwież po zakończeniu.",
+  ],
   noBinding: [
     "Keine eindeutige Modellbindung",
     "No unique model binding",

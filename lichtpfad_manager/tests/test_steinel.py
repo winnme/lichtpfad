@@ -1175,3 +1175,21 @@ def test_roster_transfer_only_reviewed_compatible_individual_profile(network):
     new["netKeys"][0]["key"] = "0a" * 16
     with pytest.raises(ValueError):
         compare()
+
+
+def test_bindings_preserve_key_zero_and_omit_key_material(network):
+    import portable
+
+    model = network["nodes"][0]["elements"][0]["models"][0]
+    model.update(modelId="05631001", bind=[0])
+    row = portable.bindings(network)[0]
+    assert row == {
+        "node": 2,
+        "element": 2,
+        "model": "05631001",
+        "keys": [0],
+        "uuid": None,
+    }
+    model["bind"] = ["bad"]
+    with pytest.raises(ValueError):
+        portable.bindings(network)

@@ -268,6 +268,42 @@ const areas = computed(() => {
     .filter((area) => area.id !== null || area.products.length);
 });
 const model = ref<any>();
+const bindings = ref<any[]>([]);
+const inventory = ref<any[]>([]);
+async function compareBindings() {
+  inventory.value = [];
+  try {
+    const r = await fetch("api/" + props.gateway + "/devices");
+    if (!r.ok) throw Error();
+    inventory.value = await r.json();
+  } catch {
+    inventory.value = [];
+  }
+}
+function liveBinding(b: any) {
+  const device = inventory.value.find(
+    (d) =>
+      b.uuid &&
+      d.address === b.node &&
+      d.uuid === b.uuid &&
+      d.verified &&
+      d.available,
+  );
+  const matches = device?.models?.filter(
+    (m: any) =>
+      m.element === b.element &&
+      m.model === parseInt(b.model.slice(-4), 16) &&
+      m.company ===
+        (b.model.length === 8 ? parseInt(b.model.slice(0, 4), 16) : null),
+  );
+  if (matches?.length !== 1) return "?";
+  const m = matches[0];
+  return (
+    (m.imported_app_key ?? "—") +
+    " · " +
+    (m.live_bound == null ? "?" : m.live_bound ? "✓" : "✗")
+  );
+}
 const canRehearse = ref(false);
 const rehearsal = ref<InstanceType<typeof Rehearsal>["$props"]["result"]>();
 watch([file, pass], () => {
@@ -394,6 +430,8 @@ async function run(action: string, id = "") {
       canRehearse.value = result.canRehearse;
       rehearsal.value = undefined;
       model.value = result.editor;
+      bindings.value = result.bindings ?? [];
+      inventory.value = [];
       differences.value = result.differences;
       preview.value = result.view;
       return;
@@ -695,6 +733,14 @@ async function run(action: string, id = "") {
         :busy="busy || !!transfer?.token"
         @run="run('rehearse')"
       />
+      <details v-if="model && bindings.length">
+        <summary>Steinel Connect · AppKey · {{ bindings.length }}</summary>
+        <button @click="compareBindings">↻ Gateway · Live</button>
+        <p v-for="b in bindings">
+          {{ b.node }} / {{ b.element }} · {{ b.model }} ·
+          {{ b.keys.join(", ") || "—" }} → {{ liveBinding(b) }}
+        </p>
+      </details>
       <Editor
         v-if="model"
         :model="model"

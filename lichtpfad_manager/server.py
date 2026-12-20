@@ -572,16 +572,26 @@ def lc_job(item, element, field, write=None, *, vendor=False):
     raise HTTPException(504)
 
 
+def bound(model):
+    live = model.get("live_bound")
+    return live is True or (live is None and model.get("imported_app_key") is not None)
+
+
 def lc_device(device, field, item):
     targets = [
         m["element"]
         for m in device["models"]
-        if m["company"] is None
-        and m["model"] == 0x1310
-        and m["imported_app_key"] is not None
+        if m["company"] is None and m["model"] == 0x1310 and bound(m)
     ]
     if len(targets) != 1:
         raise HTTPException(409)
+    device["import_bound"] = any(
+        m["element"] == targets[0]
+        and m["company"] is None
+        and m["model"] == 0x1310
+        and m.get("imported_app_key") is not None
+        for m in device["models"]
+    )
     device["element"] = targets[0]
     device[field], device["proof"] = lc_job(item, targets[0], field)
     return device
@@ -696,9 +706,7 @@ def vendor_read(index: int, address: int, field: int):
         targets = [
             m["element"]
             for m in device["models"]
-            if m["company"] == 0x0563
-            and m["model"] == 0x1001
-            and m["imported_app_key"] is not None
+            if m["company"] == 0x0563 and m["model"] == 0x1001 and bound(m)
         ]
         if len(targets) != 1:
             raise HTTPException(409)
@@ -769,7 +777,7 @@ def execute(item, row, *, deadline=None):
     if current[field] == row["desired"]:
         return "unchanged"
     if isinstance(field, int):
-        if current["element"] != row["element"]:
+        if current["element"] != row["element"] or current.get("import_bound") is False:
             return "changed"
         row["actual"], _ = lc_job(
             item,

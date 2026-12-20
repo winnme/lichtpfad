@@ -51,6 +51,17 @@ async function pin(row: any) {
     busy.value = false;
   }
 }
+async function discover() {
+  busy.value = true;
+  try {
+    await p.request(p.base + "scan", {});
+    status.value = t("scanSent");
+  } catch {
+    status.value = t("Read again");
+  } finally {
+    busy.value = false;
+  }
+}
 async function scan(device: any, repeat = false) {
   cancel();
   busy.value = true;
@@ -61,7 +72,7 @@ async function scan(device: any, repeat = false) {
       (m: any) =>
         m.company === (vendor.value ? 0x0563 : null) &&
         m.model === (vendor.value ? 0x1001 : 0x1310) &&
-        m.imported_app_key != null,
+        (m.live_bound ?? m.imported_app_key != null),
     ).length !== 1
   ) {
     status.value = t("noBinding");
@@ -190,6 +201,7 @@ async function send(row: any) {
     >
       {{ d.name }} · {{ d.address }}
     </button>
+    <button :disabled="busy" @click="discover">{{ t("discover") }}</button>
     <button v-if="busy" @click="cancel">Stop</button>
     <p aria-live="polite">
       {{ rows.length }} / {{ vendor ? vendorFields.size : labels.length }}

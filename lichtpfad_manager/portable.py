@@ -89,6 +89,32 @@ def history(directory, action, password, payload):
     return download(digest + ".lpcfg", blob)
 
 
+def bindings(data):
+    result = []
+    for node in data["nodes"]:
+        for element in node["elements"]:
+            for model in element["models"]:
+                code = model["modelId"].upper()
+                steinel.require(re.fullmatch(r"[A-F0-9]{4}(?:[A-F0-9]{4})?", code))
+                keys = model.get("bind", [])
+                steinel.require(
+                    isinstance(keys, list)
+                    and all(type(k) is int and 0 <= k <= 4095 for k in keys)
+                )
+                uid = node.get("UUID", "").replace("-", "").lower()
+                result.append(
+                    {
+                        "node": steinel.address(node["unicastAddress"]),
+                        "uuid": uid if re.fullmatch("[a-f0-9]{32}", uid) else None,
+                        "element": steinel.address(node["unicastAddress"])
+                        + element["index"],
+                        "model": code,
+                        "keys": keys,
+                    }
+                )
+    return result
+
+
 def convert(action, password, body, rows):
     if body.startswith(b"LPCF"):
         raw, revision, optional = lpcfg.decode(body, password)
@@ -105,6 +131,7 @@ def convert(action, password, body, rows):
             "revision": revision,
             "view": steinel.project(data),
             "editor": editor.model(raw, revision),
+            "bindings": bindings(data),
             "canRehearse": os.getenv("LICHTPFAD_SIMULATOR") == "1"
             and revision > 1
             and any(

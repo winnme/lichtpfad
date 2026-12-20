@@ -1,6 +1,6 @@
 # Lichtpfad Manager
 
-Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-beta.1 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 3.2.0. This restricted beta covers existing networks. Direct commissioning, physical reset and lamp firmware installation are disabled in the add-on. Do not rely on the add-on for recovery of Mesh keys.
+Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.1-alpha.27 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 3.2.0. This restricted beta covers existing networks. Direct commissioning, physical reset and lamp firmware installation are disabled in the add-on. Do not rely on the add-on for recovery of Mesh keys.
 
 For an existing installation, [export the previous manager configuration](../docs/migration.md) before changing the add-on ID.
 
@@ -332,7 +332,7 @@ must stay within its maximum. The editor preserves unknown fields.
 
 ### Recover the original after editing
 
-Starting with 2.0.0-alpha.9 a new edited LPCFG includes the first input
+Starting with 2.0.1-alpha.27 a new edited LPCFG includes the first input
 file as an encrypted, compressed original. Further edits retain that
 original. **Download original** returns those exact bytes. Under
 **Differences from original**, the Manager shows the number of structural

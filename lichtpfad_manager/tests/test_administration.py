@@ -458,3 +458,10 @@ def test_monitor_outage_rollover_restart_and_damaged_backup(tmp_path, monkeypatc
     request.state.role = "viewer"
     with pytest.raises(HTTPException):
         server.resilience(0, request)
+
+
+def test_live_binding_precedes_import():
+    assert server.bound({"live_bound": True, "imported_app_key": None})
+    assert not server.bound({"live_bound": False, "imported_app_key": 0})
+    assert server.bound({"imported_app_key": 0})
+    assert not server.bound({})
