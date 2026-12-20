@@ -17,6 +17,8 @@ const transfer = ref<{
   verified?: boolean;
   capacity?: number;
   areaFormat?: number;
+  pairing?: number;
+  archiveOnly?: boolean;
   profileFormat?: number;
   restartRequired?: boolean;
   targets?: {
@@ -62,6 +64,14 @@ const comparison = ref<{
     actual?: number;
   }[];
 }>();
+const pairingText = computed(() =>
+  ({
+    de: "Geräteschlüssel erforderlich|Nur Sicherungen. Mesh ist nicht eingerichtet.",
+    en: "Device key required|Backups only. Mesh is not configured.",
+    fr: "Clé de passerelle requise|Sauvegardes uniquement. Mesh non configuré.",
+    pl: "Wymagany klucz bramki|Tylko kopie. Sieć Mesh nie jest skonfigurowana.",
+  })[props.lang]!.split("|"),
+);
 const areaText = computed(() =>
   ({
     de: "Bereichssensoren aus Gateway-Sicherung prüfen|Bereichssensoren speichern|Ersetzt bisherige Profilzuordnungen. Nur Anzeige in Home Assistant. Die Zuordnung gilt für diese Sicherung und wird beim nächsten Neustart geladen.|Gespeichert. Neustart zum Laden erforderlich.|Nach Austausch der Sicherung Bereichssensoren erneut prüfen und speichern.",
@@ -438,7 +448,10 @@ async function run(action: string, id = "") {
     </fieldset>
     <fieldset :disabled="busy">
       <legend>{{ archiveLabels[0] }}</legend>
-      <p>{{ archiveLabels[7] }}</p>
+      <p v-if="transfer?.pairing === 1">
+        {{ pairingText[0] }} · archive_pairing
+      </p>
+      <p>{{ transfer?.archiveOnly ? pairingText[1] : archiveLabels[7] }}</p>
       <template v-if="transfer?.areas">
         <p>{{ areaText[2] }}</p>
         <p v-for="area in transfer.areas" :key="area.group">
@@ -459,7 +472,7 @@ async function run(action: string, id = "") {
             {{ target.seconds }} s
           </p>
         </template>
-        <p v-else>{{ areaText[4] }}</p>
+        <p v-else-if="!transfer.archiveOnly">{{ areaText[4] }}</p>
         <button @click="gatewayAction('commit')">
           {{ transfer.targets?.length ? profileLabels[3] : archiveLabels[3] }}
         </button>
@@ -468,8 +481,10 @@ async function run(action: string, id = "") {
         </button>
       </template>
       <template v-else>
-        <button @click="readJournal">{{ journalText[0] }}</button>
-        <div v-if="journal">
+        <button v-if="!transfer?.archiveOnly" @click="readJournal">
+          {{ journalText[0] }}
+        </button>
+        <div v-if="journal && !transfer?.archiveOnly">
           <p v-if="!journal.supported">{{ journalText[1] }}</p>
           <template v-else>
             <p>
@@ -490,7 +505,11 @@ async function run(action: string, id = "") {
             </p>
           </template>
         </div>
-        <button :disabled="!file || !pass" @click="gatewayAction('compare')">
+        <button
+          v-if="!transfer?.archiveOnly"
+          :disabled="!file || !pass"
+          @click="gatewayAction('compare')"
+        >
           {{ compareText[0] }}
         </button>
         <div v-if="comparison">

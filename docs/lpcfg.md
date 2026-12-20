@@ -214,3 +214,43 @@ and catalog. It also accepts a matching legacy LPA1 entry. Saving sensors
 alone replaces that slot's profile mapping. Only threshold and run time
 contribute to the area comparison. The gateway never sends the projected
 settings to lamps or changes its sender identity through this endpoint.
+
+### USB archive pairing in 3.0.0-rc.5
+
+A new board can accept encrypted archives before Mesh commissioning. Its
+NVS namespace `lpcfg_v1` contains one binary `pair_v1` value of 42 bytes.
+The installation tool uses a validated factory build and ESP-IDF's NVS
+generator to create this record.
+
+| Offset | Size | Meaning |
+| ---: | ---: | --- |
+| 0 | 4 | ASCII LPP1 |
+| 4 | 6 | Wi-Fi station MAC in display order |
+| 10 | 16 | Mesh UUID from the authenticated LPCFG header |
+| 26 | 16 | Independent random key |
+
+The Manager receives the entire record as 84 hex digits in the gateway's
+`archive_pairing` password option. The device advertises `pairing` 1. Both
+ends use the record key in place of the application key for archive proofs
+and area encryption. The existing message formats remain unchanged. The
+Manager refuses an explicit pairing with a legacy device, a missing key on
+a paired device and mismatched device or network identifiers. A malformed
+record or read failure blocks access. Only an absent record on a configured
+gateway permits the original application-key path.
+
+An unconfigured paired ESP reports `archiveOnly` true. Import, validation,
+discard, commit, status and export work without a device catalog. The
+gateway rejects area and journal operations in this state. No network
+keys are extracted from LPCFG. No sender, address allocation, sequence,
+IV index or replay data is restored. The previous Mesh commissioning path
+remains necessary for actual control. A configured board must match the
+record's network UUID.
+
+The offline USB bundle uses the existing snapshot encryption and payload
+layout with a distinct authenticated magic value `LPPNVS01`. Its passphrase
+is the exact lowercase pairing value. The bundle contains the target MAC,
+firmware digest and a fresh NVS image. An ordinary snapshot cannot be used
+as a pairing bundle. Keep the two generated files private and separate.
+The generated NVS record resides in plaintext on the ESP. Physical access
+to flash can expose the key. Treat the Manager's options backup as secret.
+The separate LPCFG recovery password is still required to recover JSON.

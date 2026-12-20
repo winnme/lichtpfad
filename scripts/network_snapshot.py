@@ -23,6 +23,7 @@ CHIPS = {
 BASE, SIZE = 0x390000, 0x70000
 EMPTY = b"\xff" * SIZE
 MAGIC = b"SMNVS001"
+PAIR_MAGIC = b"LPPNVS01"
 HEADER = struct.Struct("<8s16s12s")
 PAYLOAD = struct.Struct("<6s32s")
 
@@ -86,29 +87,39 @@ def cipher(password, salt):
     )
 
 
-def seal(password, mac, firmware, data):
+def seal(password, mac, firmware, data, *, pairing=False):
     require(len(data) == SIZE and data != EMPTY, "Missing NVS")
     salt, nonce = os.urandom(16), os.urandom(12)
-    header = HEADER.pack(MAGIC, salt, nonce)
+    header = HEADER.pack(PAIR_MAGIC if pairing else MAGIC, salt, nonce)
     return header + cipher(password, salt).encrypt(
         nonce, PAYLOAD.pack(mac, firmware) + data, header
     )
 
 
-def unseal(password, blob):
+def unseal(password, blob, *, pairing=False):
     require(len(blob) == HEADER.size + PAYLOAD.size + SIZE + 16, "Wrong file size")
     header = blob[: HEADER.size]
     magic, salt, nonce = HEADER.unpack(header)
-    require(magic == MAGIC, "Unknown snapshot format")
+    require(magic == (PAIR_MAGIC if pairing else MAGIC), "Unknown snapshot format")
     plain = cipher(password, salt).decrypt(nonce, blob[HEADER.size :], header)
     return (*PAYLOAD.unpack_from(plain), plain[PAYLOAD.size :])
 
 
-def restore(snapshot, firmware, read, write, confirm, base=BASE):
+def restore(
+    snapshot, firmware, read, write, confirm, base=BASE, *, device=None, pairing=False
+):
     source, expected, data = snapshot
     require(expected == firmware, "Firmware slot differs from source")
     require(read(base, SIZE) == EMPTY, "Destination NVS is occupied")
-    phrase = f"RESTORE LATEST {source.hex()} SOURCE OFFLINE"
+    if pairing:
+        require(device == source, "Pairing is for a different station MAC")
+        phrase = f"PAIR BLANK {source.hex()}"
+    else:
+        if b"pair_v1" in data and b"LPP1" in data:
+            require(
+                device == source, "Device-bound archive key requires the original board"
+            )
+        phrase = f"RESTORE LATEST {source.hex()} SOURCE OFFLINE"
     require(confirm(phrase) == phrase, "Restore cancelled")
     write(base, data)
     require(read(base, SIZE) == data, "Verification failed. Keep gateway offline")
@@ -118,7 +129,7 @@ def main():
     import esptool
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["backup", "restore"])
+    parser.add_argument("action", choices=["backup", "restore", "pair"])
     parser.add_argument("port")
     parser.add_argument("file", type=Path)
     args = parser.parse_args()
@@ -127,10 +138,22 @@ def main():
         and importlib.metadata.version("esptool") == "5.3.1",
         "Use the isolated scripts/requirements-snapshot.txt environment",
     )
-    password = getpass.getpass("Snapshot passphrase: ")
-    if args.action == "restore":
+    pairing = args.action == "pair"
+    password = getpass.getpass(
+        "Archive pairing value: " if pairing else "Snapshot passphrase: "
+    )
+    if args.action in ("restore", "pair"):
         with args.file.open("rb") as stream:
-            snapshot = unseal(password, stream.read(SIZE + 128))
+            snapshot = unseal(password, stream.read(SIZE + 128), pairing=pairing)
+            if pairing:
+                record = bytes.fromhex(password)
+                require(
+                    len(record) == 42
+                    and record[:4] == b"LPP1"
+                    and record[4:10] == snapshot[0]
+                    and snapshot[2].count(record) == 1,
+                    "Invalid pairing record",
+                )
     else:
         require(not args.file.exists(), "File exists")
         require(
@@ -166,11 +189,19 @@ def main():
                 read,
                 lambda addr, data: esptool.write_flash(esp, [(addr, data)]),
                 lambda phrase: input(
-                    f"Only if the source has never run since backup, type {phrase}\n"
+                    f"Only for a blank test device, type {phrase}\n"
+                    if pairing
+                    else f"Only if the source has never run since backup, type {phrase}\n"
                 ),
                 base=base,
+                device=bytes(esp.read_mac()),
+                pairing=pairing,
             )
-            print("NVS verified. Retire the source before starting this gateway.")
+            print(
+                "Pairing verified. Mesh remains unconfigured."
+                if pairing
+                else "NVS verified. Retire the source before starting this gateway."
+            )
     finally:
         esp._port.close()
 

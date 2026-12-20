@@ -369,7 +369,8 @@ def test_lpcfg_schema_one_remains_readable(network):
     assert lpcfg.decode(blob, secret) == (raw, 9, [])
 
 
-def test_gateway_stage_commit_readback(network, tmp_path):
+@pytest.mark.parametrize("paired", [False, True])
+def test_gateway_stage_commit_readback(network, tmp_path, paired):
     import hashlib
     import hmac
     import json
@@ -393,6 +394,12 @@ def test_gateway_stage_commit_readback(network, tmp_path):
         "bytes": 0,
         "challenge": challenge,
     }
+    pairing = None
+    root_key = bytes.fromhex(network["appKeys"][0]["key"])
+    if paired:
+        info.update(pairing=1, archiveOnly=True, appIndex=0)
+        root_key = os.urandom(16)
+        pairing = (b"LPP1" + bytes.fromhex(device + info["network"]) + root_key).hex()
     staged = b""
 
     def handle(req):
@@ -403,7 +410,7 @@ def test_gateway_stage_commit_readback(network, tmp_path):
             assert req.headers["X-LP-SHA256"] == hashlib.sha256(staged).hexdigest()
         if action in ("commit", "import", "discard"):
             pair = hmac.digest(
-                bytes.fromhex(network["appKeys"][0]["key"]),
+                root_key,
                 f"LPCF-pair-v1/{device}/{info['network']}".encode(),
                 "sha256",
             )
@@ -421,7 +428,26 @@ def test_gateway_stage_commit_readback(network, tmp_path):
     with httpx.Client(
         transport=httpx.MockTransport(handle), base_url="http://test"
     ) as client:
-        preview = gw.stage(client, tmp_path, "test", raw, key)
+        if paired:
+            for wrong in [
+                None,
+                "00" * 42,
+                pairing[:8] + "ff" + pairing[10:],
+                pairing[:20] + "ff" + pairing[22:],
+            ]:
+                with pytest.raises((gw.HTTPException, ValueError)):
+                    gw.stage(client, tmp_path, "test", raw, key, pairing=wrong)
+            with pytest.raises(gw.HTTPException):
+                gw.stage(
+                    client, tmp_path, "test", raw, key, profiles=True, pairing=pairing
+                )
+            assert not staged
+        else:
+            with pytest.raises(gw.HTTPException):
+                gw.stage(
+                    client, tmp_path, "test", raw, key, pairing=os.urandom(42).hex()
+                )
+        preview = gw.stage(client, tmp_path, "test", raw, key, pairing=pairing)
         assert info["revision"] == 0 and lpcfg.decode(staged, key)[0] == raw
         with pytest.raises(gw.HTTPException):
             gw.finish(client, "test", "commit", b"incorrect")

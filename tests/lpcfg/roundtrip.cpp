@@ -41,6 +41,30 @@ int main() {
   std::string previous = input + "old";
   LpcfgStore store;
   assert(store.open() && !store.size());
+  LpcfgStore::Binding binding;
+  std::array<uint8_t,16> mesh{}, app{};
+  mesh.fill(11);
+  app.fill(22);
+  const uint8_t device[]{2, 1, 2, 3, 4, 5};
+  assert(!store.binding(device, false, {}, {}, binding));
+  assert(store.binding(device, true, mesh, app, binding) && !binding.paired && binding.key == app);
+  auto &record = flash["pair_v1"];
+  record = {'L','P','P','1'};
+  record.insert(record.end(), device, device + 6);
+  record.insert(record.end(), mesh.begin(), mesh.end());
+  assert(!store.binding(device, true, mesh, app, binding));
+  record.resize(42);
+  assert(!store.binding(device, true, mesh, app, binding));
+  record[26] = 77;
+  assert(store.binding(device, false, {}, {}, binding) && binding.paired &&
+         binding.key[0] == 77 && binding.network == mesh);
+  assert(store.binding(device, true, mesh, app, binding) && binding.key != app);
+  assert(!store.binding(device, true, app, mesh, binding));
+  for (int i : {0, 4, 9}) {
+    record[i] ^= 1;
+    assert(!store.binding(device, true, mesh, app, binding));
+    record[i] ^= 1;
+  }
   available = 128;
   assert(!store.begin(input.size()));
   available = 4096;

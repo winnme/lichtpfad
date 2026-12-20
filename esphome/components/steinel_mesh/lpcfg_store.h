@@ -30,6 +30,36 @@ class LpcfgStore {
     return ready_;
   }
 
+  // Only a missing pairing record permits the legacy, configured path.
+  // Never recover a sender address, sequence or replay state from this record.
+  struct Binding {
+    std::array<uint8_t, 16> key{}, network{};
+    bool paired{};
+  };
+  bool binding(const uint8_t *device, bool configured, const std::array<uint8_t, 16> &mesh,
+               const std::array<uint8_t, 16> &app, Binding &out) const {
+    out = {};
+    if (!ready_ || !device) return false;
+    uint8_t record[42]{};
+    size_t size = sizeof(record);
+    const auto rc = nvs_get_blob(handle_, "pair_v1", record, &size);
+    if (rc == ESP_ERR_NVS_NOT_FOUND) {
+      if (!configured) return false;
+      out = {app, mesh, false};
+      return true;
+    }
+    if (rc != ESP_OK || size != sizeof(record) || std::memcmp(record, "LPP1", 4) ||
+        std::memcmp(record + 4, device, 6)) return false;
+    Binding next;
+    std::memcpy(next.network.data(), record + 10, 16);
+    std::memcpy(next.key.data(), record + 26, 16);
+    const std::array<uint8_t, 16> empty{};
+    if (next.network == empty || next.key == empty || (configured && next.network != mesh)) return false;
+    next.paired = true;
+    out = next;
+    return true;
+  }
+
   bool ready() const { return ready_; }
   bool header(uint8_t *out) {
     if (!ready_ || !size() || phase_ == Phase::RECEIVING) return false;

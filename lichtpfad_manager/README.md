@@ -1,6 +1,6 @@
 # Lichtpfad Manager
 
-Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.12 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 2.10.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
+Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.13 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 2.10.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
 
 For an existing installation, [export the previous manager configuration](../docs/migration.md) before changing the add-on ID.
 
@@ -422,3 +422,43 @@ invalidates all sibling actions. The Manager checks the gateway, archive
 digest, previous observation and identity again. Only a newer matching
 readback confirms the change. Inspect history and compare again after any
 interruption. There is no automatic retry or rollback of a lamp command.
+
+### Pair archive storage on a blank USB test board
+
+This workflow requires a blank board with the matching rc.5 firmware
+already flashed. Keep the board in the bootloader before its first app
+boot. Starting the app can populate NVS. Never use the pairing image to
+replace an existing installation. No erasure is part of this procedure.
+
+1. Run `make build` on the same host. Use the Manager Python environment
+   and an authenticated LPCFG for the intended network. Supply the actual
+   Wi-Fi station MAC as 12 hex digits. The example uses a fictitious MAC.
+2. Run the following from the repository root with a new private directory
+   outside the checkout. The command prompts for the recovery passphrase.
+   For automation, `PAIR_KEY_FILE` accepts its file path.
+
+   ```sh
+   PAIR_BOARD=c3 PAIR_MAC=020000000001 \
+     PAIR_ARCHIVE="$HOME/private/network.lpcfg" \
+     PAIR_OUTPUT="$HOME/private/new-board" make manager-pair
+   ```
+
+3. Store the generated `archive_pairing.txt` value in the gateway option
+   `archive_pairing`. Keep a secure copy separate from `pair.lppnvs`.
+   Use the [isolated USB environment](../docs/esp32-2.9.0.md#offline-network-handover)
+   for the next command. It accepts the pairing value at a hidden prompt.
+
+   ```sh
+   python scripts/network_snapshot.py pair /dev/ttyUSB0 "$HOME/private/new-board/pair.lppnvs"
+   ```
+
+4. Verify the station MAC before confirming. The tool requires the exact
+   firmware digest, partition layout, target MAC and completely empty NVS.
+   It verifies every byte after writing. Keep the board offline on error.
+5. After setting up networking, open **Backup and diagnostics** and choose
+   **Check status**. Initially only archive storage is available. Test with
+   **Stage backup**, **Save backup** and **Download from gateway**.
+
+This pairs archive access only. Commissioning and sender migration remain
+separate. Existing installations without a pairing record continue to
+use the original authentication path. See the [format](../docs/lpcfg.md#usb-archive-pairing-in-300-rc5).

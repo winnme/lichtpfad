@@ -38,7 +38,7 @@ Utilisez un réseau local de confiance. Les échanges HTTP et l’API ESPHome pa
 
 ## État du projet
 
-Le micrologiciel **3.0.0-rc.4** (base 2.12.1) est en développement. La [validation sur le matériel](docs/esp32-2.9.0.md) reste à terminer. Testez l’ajout de nouveaux appareils sur un réseau distinct. Consultez [l’API Mesh](docs/mesh-api-v2.md), [les fonctions implémentées](docs/mesh-matrix.md) et [le journal des modifications](CHANGELOG.md).
+Le micrologiciel **3.0.0-rc.5** (base 2.12.1) est en développement. La [validation sur le matériel](docs/esp32-2.9.0.md) reste à terminer. Testez l’ajout de nouveaux appareils sur un réseau distinct. Consultez [l’API Mesh](docs/mesh-api-v2.md), [les fonctions implémentées](docs/mesh-matrix.md) et [le journal des modifications](CHANGELOG.md).
 
 ## Remerciements et licence
 

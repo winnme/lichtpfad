@@ -181,12 +181,15 @@ bool SteinelMesh::load_areas_(areas::Plan &plan) {
   std::unique_ptr<Sealed> data(new (std::nothrow) Sealed{});
   size_t n = areas::MAX_SEALED;
   std::unique_ptr<LpcfgStore> store(new (std::nothrow) LpcfgStore{});
-  if (!data || !store || !store->open()) return false;
+  LpcfgStore::Binding binding;
+  uint8_t device[6];
+  if (!data || !store || !store->open() || esp_read_mac(device, ESP_MAC_WIFI_STA) != ESP_OK ||
+      !store->binding(device, configured_, config_.mesh_uuid, config_.app_key, binding)) return false;
   if (access_areas(*data, n, false, store->area_key()) &&
-      open_areas(*store, config_.app_key, config_.mesh_uuid, catalog_, *data, n, plan)) return true;
+      open_areas(*store, binding.key, binding.network, catalog_, *data, n, plan)) return true;
   n = areas::MAX_SEALED;
   return access_areas(*data, n, false) &&
-         open_areas(*store, config_.app_key, config_.mesh_uuid, catalog_, *data, n, plan);
+         open_areas(*store, binding.key, binding.network, catalog_, *data, n, plan);
 }
 
 void SteinelMesh::config_chunk_(AsyncWebServerRequest *req, uint8_t *data, size_t len,
@@ -215,11 +218,14 @@ void SteinelMesh::config_chunk_(AsyncWebServerRequest *req, uint8_t *data, size_
   }
   if (index == 0) {
     t.expire();
+    LpcfgStore::Binding binding;
+    uint8_t device[6];
     if (std::string_view(static_cast<httpd_req_t *>(*req)->uri) != "/api/v2/config/import" ||
         !req->authenticate(web_username_.c_str(), web_password_.c_str()) ||
-        !configured_ || t.store.phase() != Phase::IDLE || !t.issued ||
+        t.store.phase() != Phase::IDLE || !t.issued || esp_read_mac(device, ESP_MAC_WIFI_STA) != ESP_OK ||
+        !t.store.binding(device, configured_, config_.mesh_uuid, config_.app_key, binding) ||
         !read_digest(req, "X-LP-SHA256", t.expected) ||
-        !t.authorize(req, config_.app_key, config_.mesh_uuid, "import") || !t.store.begin(total)) return;
+        !t.authorize(req, binding.key, binding.network, "import") || !t.store.begin(total)) return;
     t.upload = req;
     req->onDisconnect([] {
       auto &tx = transfer();
@@ -273,10 +279,15 @@ void SteinelMesh::config_api_(AsyncWebServerRequest *req) {
   const std::string_view uri(raw->uri);
   const auto path = uri.substr(0, uri.find('?'));
   auto reject = [&]() { send_json_(req, 409, R"({"error":"configuration_conflict"})"); };
-  if (!configured_ || reboot_pending_.load() || cloud_busy_.load() || auto_update_running_.load())
+  if (reboot_pending_.load() || cloud_busy_.load() || auto_update_running_.load())
     return reject();
   if (!store.ready() && !store.open()) return send_json_(req, 503, R"({"error":"storage"})");
   t.expire();
+  LpcfgStore::Binding binding;
+  uint8_t device[6];
+  if (esp_read_mac(device, ESP_MAC_WIFI_STA) != ESP_OK ||
+      !store.binding(device, configured_, config_.mesh_uuid, config_.app_key, binding) ||
+      (!configured_ && (path == "/api/v2/config/areas" || path == "/api/v2/config/changes"))) return reject();
   if (path == "/api/v2/config/import") {
     if (t.upload != req || store.phase() != Phase::COMPLETE) return reject();
     t.upload = nullptr;
@@ -284,7 +295,7 @@ void SteinelMesh::config_api_(AsyncWebServerRequest *req) {
   }
   if (store.size()) {
     uint8_t header[32];
-    if (!store.header(header) || std::memcmp(header + 8, config_.mesh_uuid.data(), 16)) return reject();
+    if (!store.header(header) || std::memcmp(header + 8, binding.network.data(), 16)) return reject();
     std::memcpy(&t.revision, header + 24, 8);
   }
   if (path == "/api/v2/config/areas") {
@@ -294,7 +305,7 @@ void SteinelMesh::config_api_(AsyncWebServerRequest *req) {
               !std::memcmp(t.sealed->data(), t.challenge.data(), t.challenge.size());
     if (ok) {
       std::lock_guard<std::mutex> lock(node_mutex_);
-      ok = catalog_valid_ && open_areas(store, config_.app_key, config_.mesh_uuid, catalog_,
+      ok = catalog_valid_ && open_areas(store, binding.key, binding.network, catalog_,
                                         *t.sealed, t.area_size, *plan, pending) &&
            access_areas(*t.sealed, t.area_size, true, store.area_key(pending));
     }
@@ -323,12 +334,12 @@ void SteinelMesh::config_api_(AsyncWebServerRequest *req) {
   }
   if (path == "/api/v2/config/validate") {
     if (store.phase() != Phase::COMPLETE) return reject();
-    Verify verify{t, config_.mesh_uuid};
+    Verify verify{t, binding.network};
     if (!store.validate(verify)) { t.reset(); return reject(); }
   }
   if (path == "/api/v2/config/commit" || path == "/api/v2/config/discard") {
     bool commit = path == "/api/v2/config/commit";
-    if (!t.authorize(req, config_.app_key, config_.mesh_uuid, commit ? "commit" : "discard"))
+    if (!t.authorize(req, binding.key, binding.network, commit ? "commit" : "discard"))
       return reject();
     if (commit) {
       if (!store.commit()) return reject();
@@ -337,12 +348,12 @@ void SteinelMesh::config_api_(AsyncWebServerRequest *req) {
     t.reset();
   }
   if (path == "/api/v2/config/info" && store.phase() == Phase::IDLE) t.issue();
-  uint8_t device[6];
-  if (esp_read_mac(device, ESP_MAC_WIFI_STA) != ESP_OK) return reject();
-  std::string result = "{\"profileFormat\":1,\"areaFormat\":1,\"format\":1,\"archive\":true,\"meshActivation\":false,\"revision\":" +
+  std::string result = std::string("{\"pairing\":") + (binding.paired ? "1" : "0") +
+      (configured_ ? ",\"profileFormat\":1,\"areaFormat\":1" : ",\"archiveOnly\":true") +
+      ",\"format\":1,\"archive\":true,\"meshActivation\":false,\"revision\":" +
       std::to_string(t.revision) + ",\"bytes\":" + std::to_string(store.size()) +
       ",\"capacity\":" + std::to_string(store.capacity()) + ",\"appIndex\":" +
-      std::to_string(config_.app_key_index) + ",\"network\":\"" + hex_bytes(config_.mesh_uuid.data(), 16) +
+      std::to_string(config_.app_key_index) + ",\"network\":\"" + hex_bytes(binding.network.data(), 16) +
       "\",\"device\":\"" + hex_bytes(device, 6) + "\",\"phase\":" + std::to_string(unsigned(store.phase())) +
       ",\"received\":" + std::to_string(store.received()) + ",\"pending\":" + std::to_string(t.pending);
   if (t.issued) result += ",\"challenge\":\"" + hex_bytes(t.challenge.data(), 16) + "\"";

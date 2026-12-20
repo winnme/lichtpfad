@@ -51,6 +51,40 @@ class Snapshot(unittest.TestCase):
         with self.assertRaises(ValueError):
             s.restore(snapshot, fw, read, target.__setitem__, approve)
 
+    def test_pairing_empty_target_and_mac_guard(self):
+        mac = bytes(range(6))
+        record = b"LPP1" + mac + os.urandom(32)
+        data = (b"pair_v1" + record).ljust(s.SIZE, b"\xff")
+        firmware = os.urandom(32)
+        sealed = s.seal(record.hex(), mac, firmware, data, pairing=True)
+        with self.assertRaises(ValueError):
+            s.unseal(record.hex(), sealed)
+        pair = s.unseal(record.hex(), sealed, pairing=True)
+        target = {s.BASE: s.EMPTY}
+
+        def apply(device, fw=firmware, pairing=True):
+            s.restore(
+                pair,
+                fw,
+                lambda a, n: target[a],
+                target.__setitem__,
+                lambda prompt: prompt,
+                device=device,
+                pairing=pairing,
+            )
+
+        with self.assertRaises(ValueError):
+            apply(mac[::-1])
+        with self.assertRaises(ValueError):
+            apply(mac[::-1], pairing=False)
+        with self.assertRaises(ValueError):
+            apply(mac, bytes(32))
+        self.assertEqual(target[s.BASE], s.EMPTY)
+        apply(mac)
+        self.assertEqual(target[s.BASE], data)
+        with self.assertRaises(ValueError):
+            apply(mac)
+
     def test_image(self):
         image = bytearray(b"\xff" * 0x1C0000)
         image[:128] = bytes(128)
@@ -133,6 +167,98 @@ class Snapshot(unittest.TestCase):
                 self.assertEqual(
                     digest, (board.build / "firmware.ota.bin").read_bytes()[-32:]
                 )
+
+    @unittest.skipUnless(os.getenv("CHECK_FACTORY_IMAGES"), "Run after make build")
+    def test_factory_pairing(self):
+        import subprocess
+
+        import esptool
+
+        root = Path(__file__).resolve().parents[1]
+        with patch.object(
+            sys,
+            "path",
+            [str(root / "scripts"), str(root / "lichtpfad_manager"), *sys.path],
+        ):
+            import lpcfg
+            import manager_pair
+
+            password = os.urandom(24)
+            raw = subprocess.check_output(
+                ["node", root / "lichtpfad_manager/tests/example.mjs"]
+            )
+            archive = lpcfg.encode(raw, password)
+            mac = bytes(range(6))
+            for chip, board in s.CHIPS.items():
+                with (
+                    self.subTest(chip=chip),
+                    tempfile.TemporaryDirectory() as directory,
+                ):
+                    folder = Path(directory) / "out"
+                    manager_pair.generate(board, mac.hex(), archive, password, folder)
+                    with self.assertRaises(FileExistsError):
+                        manager_pair.generate(
+                            board, mac.hex(), archive, password, folder
+                        )
+                    self.assertEqual(
+                        {f.name for f in folder.iterdir()},
+                        {"archive_pairing.txt", "pair.lppnvs"},
+                    )
+                    self.assertFalse(
+                        any(f.stat().st_mode & 0o077 for f in folder.iterdir())
+                    )
+                    key = (folder / "archive_pairing.txt").read_text().strip()
+                    record = bytes.fromhex(key)
+                    self.assertTrue(record[:26] == b"LPP1" + mac + archive[8:24])
+                    bundle = folder / "pair.lppnvs"
+                    self.assertFalse(record in bundle.read_bytes())
+                    flash = bytearray(
+                        (board.build / "firmware.factory.bin")
+                        .read_bytes()
+                        .ljust(board.flash_mb << 20, b"\xff")
+                    )
+                    esp = MagicMock()
+                    esp.CHIP_NAME = chip
+                    esp.get_flash_encryption_enabled.return_value = False
+                    esp.read_mac.return_value = mac
+
+                    def write(_esp, parts, flash=flash, board=board):
+                        ((offset, data),) = parts
+                        self.assertEqual(offset, board.nvs_offset)
+                        self.assertEqual(len(data), s.SIZE)
+                        flash[offset : offset + s.SIZE] = data
+
+                    with (
+                        patch.object(esptool, "detect_chip", return_value=esp),
+                        patch.object(esptool, "run_stub", return_value=esp),
+                        patch.object(esptool, "attach_flash"),
+                        patch.object(
+                            esptool,
+                            "read_flash",
+                            side_effect=lambda _esp, a, n, no_progress, flash=flash: (
+                                bytes(flash[a : a + n])
+                            ),
+                        ),
+                        patch.object(
+                            esptool, "write_flash", side_effect=write
+                        ) as writes,
+                        patch.object(
+                            s.importlib.metadata,
+                            "version",
+                            side_effect=["51.0.1", "5.3.1"] * 2,
+                        ),
+                        patch.object(s.getpass, "getpass", return_value=key),
+                        patch("builtins.input", return_value="PAIR BLANK " + mac.hex()),
+                        patch.object(
+                            sys, "argv", ["snapshot", "pair", "mock", str(bundle)]
+                        ),
+                    ):
+                        s.main()
+                        self.assertTrue(flash[board.nvs_offset :].count(record) == 1)
+                        with self.assertRaisesRegex(ValueError, "occupied"):
+                            s.main()
+                        self.assertEqual(writes.call_count, 1)
+                        esp.hard_reset.assert_not_called()
 
     def test_offline_handover(self):
         for chip, base in (("ESP32-C3", 0x390000), ("ESP32-C6", 0x790000)):

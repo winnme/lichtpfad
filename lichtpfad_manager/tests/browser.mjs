@@ -15,6 +15,7 @@ try {
   const base = "http://localhost/api/hassio_ingress/test/";
   let checks = 0,
     simulations = 0;
+  let archiveOnly = false;
   let configuration = { profiles: [], neighbors: [] };
   const device = {
     name: "Lamp",
@@ -86,7 +87,9 @@ try {
       }
       if (path === "api/portable/gateway/0/status")
         return route.fulfill({
-          json: { revision: 4, bytes: 970, areaFormat: 1, profileFormat: 1 },
+          json: archiveOnly
+            ? { revision: 0, bytes: 0, archiveOnly: true, pairing: 1 }
+            : { revision: 4, bytes: 970, areaFormat: 1, profileFormat: 1 },
         });
       if (path === "api/portable/gateway/0/area-preview")
         return route.fulfill({
@@ -408,6 +411,19 @@ try {
   await page
     .getByText(/Revision 5.*Restart required.*Readback verified/)
     .waitFor();
+  archiveOnly = true;
+  await page.getByRole("button", { name: "Check status", exact: true }).click();
+  await page.getByText(/Backups only/).waitFor();
+  assert.equal(
+    await page
+      .getByRole("button", { name: "Stage backup with area profiles" })
+      .count(),
+    0,
+  );
+  assert.equal(
+    await page.getByRole("button", { name: "Compare with gateway" }).count(),
+    0,
+  );
   await page.getByText("Local copies including drafts").click();
   await page
     .locator("details")

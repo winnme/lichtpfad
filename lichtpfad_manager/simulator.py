@@ -39,19 +39,7 @@ def rehearse(blob, password):
         original = lpcfg.original(raw, extensions)
         require(original != raw and 1 < rev < 2**64 - 1)
         before_data, after_data = steinel.parse(original), steinel.parse(raw)
-        for key in ("appKeys", "netKeys"):
-            require(before_data[key] == after_data[key])
-
-        def credentials(data):
-            return {
-                steinel.address(n["unicastAddress"]): (
-                    n.get("UUID"),
-                    n.get("deviceKey"),
-                )
-                for n in data["nodes"]
-            }
-
-        require(credentials(before_data) == credentials(after_data))
+        profile_runtime.require_same_installation(before_data, after_data)
         old = resolve(original)
         new = resolve(raw)
         require(old.keys() == new.keys() and all(old[a][0] == new[a][0] for a in old))

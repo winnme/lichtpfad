@@ -24,6 +24,30 @@ FIELDS = (
 )
 
 
+def require_same_installation(before, after):
+    """Allow profile edits, never implicit rekeying or node replacement."""
+    require(UUID(before["meshUUID"]) == UUID(after["meshUUID"]))
+    for field in ("appKeys", "netKeys"):
+        require(
+            steinel.indexed(before[field], "index")
+            == steinel.indexed(after[field], "index")
+        )
+
+    def identities(data):
+        result = {}
+        for node in data["nodes"]:
+            address = steinel.address(node["unicastAddress"])
+            require(address not in result)
+            result[address] = (
+                node.get("UUID"),
+                node.get("deviceKey"),
+                len(node["elements"]),
+            )
+        return result
+
+    require(identities(before) == identities(after))
+
+
 def resolve(data):
     view = steinel.project(data)
     nodes = steinel.indexed(

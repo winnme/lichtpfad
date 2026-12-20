@@ -595,7 +595,7 @@ def profile_archive(item):
         trust_env=False,
     ) as client:
         status = gateway_config.request(client, "status")
-        if status["phase"] != 0 or not status["bytes"]:
+        if status.get("archiveOnly") or status["phase"] != 0 or not status["bytes"]:
             raise HTTPException(409, "No idle archive")
         blob = gateway_config.export(client)
         if len(blob) != status["bytes"]:

@@ -207,6 +207,18 @@ def test_stage_profiles_commit_and_native_readback(sample, tmp_path):
             gw.stage(client, tmp_path, "example", edit(raw), secret, profiles=True)
         assert exc.value.status_code == 409 and requests == ["info"]
         info["profileFormat"] = 1
+        changed = steinel.parse(raw)
+        changed["nodes"][0]["deviceKey"] = os.urandom(16).hex()
+        with pytest.raises(ValueError):
+            gw.stage(
+                client,
+                tmp_path,
+                "example",
+                json.dumps(changed).encode(),
+                secret,
+                profiles=True,
+            )
+        assert "import" not in requests
         acknowledged = 1
         with pytest.raises(ValueError):
             gw.stage(client, tmp_path, "example", edit(raw), secret, profiles=True)
@@ -277,3 +289,114 @@ def test_stage_profiles_commit_and_native_readback(sample, tmp_path):
         )
     )
     subprocess.run([executable], input=payload, check=True)
+
+
+@pytest.mark.skipif(not os.getenv("LICHTPFAD_PSA_ROOT"), reason="requires PSA Crypto")
+def test_pairing_native_handlers_reject_wrong_key_and_restore_exact_archive(
+    tmp_path, sample
+):
+    from uuid import UUID
+
+    import httpx
+
+    import gateway_config as gw
+
+    psa = Path(os.environ["LICHTPFAD_PSA_ROOT"])
+    component = ROOT / "esphome/components/steinel_mesh"
+    source = (component / "steinel_config.cpp").read_text()
+    generated = (
+        (ROOT / "tests/lpcfg/paired.cpp")
+        .read_text()
+        .replace(
+            "// PRODUCTION_HANDLERS",
+            source[source.index("namespace esphome::steinel_mesh {") :],
+        )
+    )
+    binary = tmp_path / "paired"
+    lib = next((psa / "lib").glob("*/libmbedcrypto.a"))
+    subprocess.run(
+        [
+            "c++",
+            "-std=c++17",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-I",
+            psa / "include",
+            "-I",
+            ROOT / "tests/lpcfg",
+            "-I",
+            component,
+            "-x",
+            "c++",
+            "-",
+            "-x",
+            "none",
+            lib,
+            "-o",
+            binary,
+        ],
+        input=generated.encode(),
+        check=True,
+    )
+    raw = (
+        Path(os.environ["LICHTPFAD_REFERENCE"]).read_bytes()
+        if os.getenv("LICHTPFAD_REFERENCE")
+        else sample
+    )
+    network = UUID(steinel.parse(raw)["meshUUID"]).bytes
+    record = b"LPP1" + bytes(range(6)) + network + os.urandom(16)
+    password = os.urandom(24)
+
+    with subprocess.Popen(
+        [binary], stdin=subprocess.PIPE, stdout=subprocess.PIPE
+    ) as process:
+        process.stdin.write(record)
+
+        def handle(req):
+            fields = [
+                req.url.path.split("/")[-1],
+                req.headers.get("X-LP-SHA256", ""),
+                req.headers.get("X-LP-Proof", ""),
+                str(len(req.content)),
+                "",
+            ]
+            process.stdin.write("\n".join(fields).encode() + req.content)
+            process.stdin.flush()
+            code, length = map(int, process.stdout.readline().split())
+            return httpx.Response(code, content=process.stdout.read(length))
+
+        with httpx.Client(
+            transport=httpx.MockTransport(handle), base_url="http://test"
+        ) as client:
+            info = gw.request(client, "status")
+            assert (
+                info["pairing"] == 1
+                and info["archiveOnly"]
+                and not info["meshActivation"]
+            )
+            for action in ["changes", "areas"]:
+                with pytest.raises(httpx.HTTPStatusError):
+                    gw.request(client, action)
+            with pytest.raises(httpx.HTTPStatusError):
+                gw.stage(
+                    client,
+                    tmp_path,
+                    "empty",
+                    raw,
+                    password,
+                    pairing=(record[:26] + os.urandom(16)).hex(),
+                )
+            assert gw.request(client, "status")["bytes"] == 0
+            for verb in ["discard", "commit"]:
+                staged = gw.stage(
+                    client, tmp_path, "empty", raw, password, pairing=record.hex()
+                )
+                assert staged["archiveOnly"] and staged["revision"] == 1
+                assert gw.request(client, "status")["phase"] == 3
+                result = gw.finish(client, "empty", verb, staged["token"].encode())
+                assert result["verified"] == (verb == "commit")
+            assert lpcfg.decode(gw.export(client), password) == (raw, 1, [])
+            assert gw.request(client, "status")["archiveOnly"]
+        process.stdin.close()
+        assert process.wait(timeout=5) == 0

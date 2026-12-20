@@ -73,7 +73,27 @@ def seal_areas(payload, info, blob, app):
     return challenge + nonce + AESGCM(key).encrypt(nonce, payload, challenge)
 
 
-def stage(client, directory, net, body, password, *, profiles=False):
+def archive_key(info, data, pairing):
+    if info.get("pairing", 0) == 1:
+        if not isinstance(pairing, str):
+            raise HTTPException(409, "This device requires its archive pairing")
+        record = bytes.fromhex(pairing)
+        steinel.require(
+            len(record) == 42 and record[:4] == b"LPP1" and any(record[26:])
+        )
+        if (
+            record[4:10].hex() != info["device"]
+            or record[10:26].hex() != info["network"]
+        ):
+            raise HTTPException(409, "Pairing does not match this gateway and network")
+        return {"key": record[26:].hex()}
+    if pairing or info.get("pairing", 0) != 0 or info.get("archiveOnly"):
+        raise HTTPException(409, "Incompatible archive pairing")
+    (app,) = [a for a in data["appKeys"] if a["index"] == info["appIndex"]]
+    return app
+
+
+def stage(client, directory, net, body, password, *, profiles=False, pairing=None):
     optional = []
     if body.startswith(b"LPCF"):
         body, _, optional = lpcfg.decode(body, password)
@@ -82,7 +102,7 @@ def stage(client, directory, net, body, password, *, profiles=False):
     info = request(client, "info")
     if info["phase"] != 0 or info["network"] != UUID(data["meshUUID"]).hex:
         raise HTTPException(409, "Busy or different network")
-    (app,) = [a for a in data["appKeys"] if a["index"] == info["appIndex"]]
+    app = archive_key(info, data, pairing)
     device = info["device"]
     steinel.require(len(bytes.fromhex(device)) == 6)
     context = f"LPCF-pair-v1/{device}/{info['network']}".encode()
@@ -113,6 +133,10 @@ def stage(client, directory, net, body, password, *, profiles=False):
     if info["bytes"]:
         previous = export(client)
         steinel.require(len(previous) == info["bytes"])
+        if profiles:
+            old, old_revision, _ = lpcfg.decode(previous, password)
+            steinel.require(old_revision == info["revision"])
+            profile_runtime.require_same_installation(steinel.parse(old), data)
         keep(directory, previous)
     keep(directory, blob)
     digest = hashlib.sha256(blob).hexdigest()
@@ -159,6 +183,8 @@ def stage(client, directory, net, body, password, *, profiles=False):
         "bytes": len(blob),
         "view": view,
         "targets": targets,
+        "archiveOnly": info.get("archiveOnly", False),
+        "pairing": info.get("pairing", 0),
     }
 
 
@@ -189,6 +215,8 @@ def finish(client, net, verb, token):
         "revision": result["revision"],
         "bytes": result["bytes"],
         "verified": verb == "commit",
+        "archiveOnly": result.get("archiveOnly", False),
+        "pairing": result.get("pairing", 0),
         "restartRequired": verb == "commit" and count > 0,
     }
 
@@ -202,7 +230,9 @@ def exchange(item, net, directory, action, body, password, rows=None):
         ) as client,
     ):
         if action in ("area-preview", "area-save"):
-            return area_exchange(client, net, action, body, password)
+            return area_exchange(
+                client, net, action, body, password, pairing=item.get("archive_pairing")
+            )
         if action in ("compare", "merge"):
             base, _, _ = lpcfg.decode(export(client), password)
             if any("sequence" in r for r in rows or []):
@@ -230,6 +260,7 @@ def exchange(item, net, directory, action, body, password, rows=None):
                 body,
                 password,
                 profiles=action == "stage-profiles",
+                pairing=item.get("archive_pairing"),
             )
         if action in ("commit", "discard"):
             return finish(client, net, action, body)
@@ -320,7 +351,7 @@ def area_plan(data):
     return bytes(result), preview
 
 
-def area_exchange(client, net, action, body, password):
+def area_exchange(client, net, action, body, password, *, pairing=None):
     if action == "area-preview":
         AREA_PREVIEWS.pop(net, None)
         info = request(client, "info")
@@ -340,7 +371,7 @@ def area_exchange(client, net, action, body, password):
             and len(challenge) == 16
             and len(bytes.fromhex(device)) == 6
         )
-        (app,) = [a for a in data["appKeys"] if a["index"] == info["appIndex"]]
+        app = archive_key(info, data, pairing)
         payload, preview = area_plan(data)
         sealed = seal_areas(payload, info, blob, app)
         token = secrets.token_urlsafe(24)
