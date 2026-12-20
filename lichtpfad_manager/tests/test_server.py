@@ -376,3 +376,33 @@ async def test_live_readonly_limits_ingress_and_disables_scheduler(setup, monkey
     with pytest.raises(server.HTTPException) as exc:
         server.fetch(setup[0], "/api/v2/lc/apply", {})
     assert exc.value.status_code == 403
+
+
+@pytest.mark.anyio
+async def test_live_area_matches_only_the_configured_gateway(
+    setup, tmp_path, monkeypatch
+):
+    setup.pop()
+    (tmp_path / "options.json").write_text(json.dumps({"gateways": setup}))
+    uid = "08" * 16
+    status = {"network": "12" * 16, "revision": 1, "bytes": 912}
+    plan = {**status, "identities": {"2": uid}, "zones": [{"group": 49152}]}
+    (tmp_path / "reference.json").write_text(json.dumps(plan))
+    async with client() as c:
+        assert (await c.get("/api/0/areas")).status_code == 404
+    monkeypatch.setattr(server, "LIVE_READONLY", True)
+
+    def fetch(item, path):
+        if path == "/api/v2/config/status":
+            return status
+        assert path == "/api/v2/devices"
+        return {"nodes": [{"address": 2, "uuid": uid, "selected": True}]}
+
+    monkeypatch.setattr(server, "fetch", fetch)
+    async with client("172.30.32.18") as c:
+        assert (await c.get("/api/projects")).json()[0]["reference"]
+        assert (await c.get("/api/1/areas")).status_code == 404
+        result = (await c.get("/api/0/areas")).json()
+        assert result["reference"] == {"revision": 1, "zones": plan["zones"]}
+        status["revision"] = 2
+        assert (await c.get("/api/0/areas")).json()["reference"] == {"error": "archive"}

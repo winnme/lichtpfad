@@ -2,6 +2,7 @@
 
 import getpass
 import json
+import os
 import re
 import subprocess
 import sys
@@ -35,10 +36,32 @@ def start(docker, factory):
         "password": password,
     }
 
+    seconds = int(os.environ.get("LIVE_SECONDS", "1740"))
+    if not 30 <= seconds <= 1740:
+        raise SystemExit("LIVE_SECONDS must be between 30 and 1740")
+    config = CONFIG.read_text().replace("timeout 1740 ", f"timeout {seconds} ").encode()
+    archive = os.environ.get("LIVE_ARCHIVE")
+    secret = os.environ.get("LIVE_KEY_FILE")
+    payload = None
+    if archive:
+        password = (
+            Path(secret).read_bytes().rstrip(b"\r\n")
+            if secret
+            else getpass.getpass("Backup passphrase: ").encode()
+        )
+        if (
+            not 12 <= len(password) <= 512
+            or Path(archive).stat().st_size > 4 * 1024 * 1024
+        ):
+            raise SystemExit("Invalid backup or passphrase length")
+        payload = (
+            len(password).to_bytes(2, "little") + password + Path(archive).read_bytes()
+        )
+
     def compose(*args):
         return subprocess.run(
             [docker, "compose", "-f", "-", *args],
-            input=CONFIG.read_bytes(),
+            input=config,
             stdout=subprocess.PIPE,
             check=True,
         ).stdout.strip()
@@ -49,6 +72,12 @@ def start(docker, factory):
     try:
         compose("up", "-d")
         container = compose("ps", "-q", "manager").decode()
+        if payload:
+            subprocess.run(
+                [docker, "exec", "-i", container, "python", "-m", "live_reference"],
+                input=payload,
+                check=True,
+            )
         subprocess.run(
             [
                 docker,
@@ -65,7 +94,9 @@ def start(docker, factory):
     except BaseException:
         compose("down")
         raise
-    print("Live read-only Manager on http://127.0.0.1:18100/ for up to 29 minutes")
+    print(
+        f"Live read-only Manager on http://127.0.0.1:18100/ for up to {seconds} seconds"
+    )
 
 
 if __name__ == "__main__":

@@ -28,9 +28,12 @@ try {
   await page.getByText("Live · Nur lesen", { exact: true }).waitFor();
   const product = page.locator("[data-product]").first();
   await product.waitFor();
+  const linked = (await (await page.request.get("api/projects")).json())[0]
+    .reference;
+  if (linked) await page.locator("[data-zone]").first().waitFor();
   const stamp = await page.locator(".summary").first().innerText();
   const refreshed = page.waitForResponse(
-    (r) => r.url().endsWith("/api/0/devices"),
+    (r) => /\/api\/0\/(devices|areas)$/.test(r.url()),
     { timeout: 45000 },
   );
   assert.ok((await refreshed).ok());
@@ -52,6 +55,12 @@ try {
     );
     assert.equal(await page.getByRole("status").count(), 0);
     assert.equal(await page.locator("fieldset:enabled").count(), 0);
+    if (linked && [0, 2, 3, 4, 5].includes(i)) {
+      assert.ok((await page.locator("[data-zone]").count()) > 0);
+      assert.equal(await page.getByRole("alert").count(), 0);
+      if (i === 4)
+        assert.ok((await page.locator("[data-profile]").count()) > 0);
+    }
     if (i === 2) assert.ok((await page.locator("main article").count()) > 0);
   }
   assert.ok((await health()) > initial);

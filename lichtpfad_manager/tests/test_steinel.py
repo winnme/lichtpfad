@@ -787,3 +787,71 @@ int main() {
     raw = Path(os.environ["LICHTPFAD_REFERENCE"]).read_bytes()
     plain, _ = gw.area_plan(steinel.parse(raw))
     subprocess.run([executable], input=raw + b"\0" + plain, check=True)
+
+
+def test_live_reference_key_free_and_matching(network, tmp_path):
+    import io
+    import json
+
+    import live_reference
+    import lpcfg
+
+    node = network["nodes"][0]
+    node["UUID"] = "05" * 16
+    vendor = network["steinel"]
+    vendor["nodeInfos"][0]["zoneId"] = "z"
+    vendor["areas"] = [{"id": "a", "name": "Courtyard"}]
+    vendor["zones"] = [{"id": "z", "areaId": "a", "groupAddress": 49152}]
+    secret = os.urandom(24)
+    blob = lpcfg.encode(json.dumps(network).encode(), secret, 3)
+
+    def install(password):
+        live_reference.install(
+            io.BytesIO(len(password).to_bytes(2, "little") + password + blob), tmp_path
+        )
+
+    with pytest.raises(ValueError):
+        install(os.urandom(24))
+    assert not list(tmp_path.iterdir())
+    install(secret)
+    path = tmp_path / "reference.json"
+    assert path.stat().st_mode & 0o077 == 0
+    plan = json.loads(path.read_text())
+    for key in [
+        node["deviceKey"],
+        network["appKeys"][0]["key"],
+        network["netKeys"][0]["key"],
+    ]:
+        assert key not in path.read_text()
+    devices = [{"address": 2, "uuid": node["UUID"], "selected": True}]
+    status = {"network": network["meshUUID"], "revision": 3, "bytes": len(blob)}
+    result = live_reference.match(plan, status, devices)
+    assert result["zones"][0]["members"][0]["leader"] == 2
+    assert node["UUID"] not in json.dumps(result)
+    for changed in [{"network": "other"}, {"revision": 4}, {"bytes": 42}]:
+        assert live_reference.match(plan, status | changed, devices) == {
+            "error": "archive"
+        }
+    for changed in [
+        [],
+        devices * 2,
+        [dict(devices[0], uuid="06" * 16)],
+        [dict(devices[0], selected=False)],
+    ]:
+        assert live_reference.match(plan, status, changed) == {"error": "identity"}
+
+
+@pytest.mark.skipif(not os.getenv("LICHTPFAD_REFERENCE"), reason="private reference")
+def test_live_reference_real_roles_and_profiles():
+    import live_reference
+    import lpcfg
+
+    raw = Path(os.environ["LICHTPFAD_REFERENCE"]).read_bytes()
+    password = os.urandom(32)
+    plan = live_reference.reference(lpcfg.encode(raw, password), password)
+    (zone,) = plan["zones"]
+    assert zone["group"] == 0xC000 and zone["controlGroups"] == [0xC001]
+    assert sorted(
+        (m["address"], m["leader"], m["motion"]) for m in zone["members"]
+    ) == [(2, 5, [4]), (6, None, [8])]
+    assert sorted(p["address"] for p in zone["profiles"]) == [2, 6, 0xC000]

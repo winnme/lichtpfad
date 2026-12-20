@@ -117,3 +117,94 @@ export function sensor(d: Product, s: Measurement, elapsed: number): Reading {
     s.available,
   );
 }
+
+export interface Member {
+  address: number;
+  name: string;
+  defaultScene: number | null;
+  motion: number[];
+  leader: number | null;
+}
+export interface Profile {
+  address: number;
+  scene: number;
+  name: string;
+  mode: string | null;
+  main: number | null;
+  base: number | null;
+  seconds: number | null;
+  baseSeconds: number | null;
+  lux: number | null;
+  constant: boolean | null;
+}
+export interface Zone {
+  name: string;
+  group: number;
+  members: Member[];
+  profiles: Profile[];
+  defaultScene: number | null;
+  motionGroups: number[];
+  luxGroups: number[];
+  controlGroups: number[];
+}
+export interface Reference {
+  error?: "archive" | "identity";
+  revision?: number;
+  zones?: Zone[];
+}
+
+export function zoneReading(zone: Zone, devices: Product[], elapsed: number) {
+  const leader = zone.members.find((m) => m.leader != null);
+  function fresh(member: Member, address: number, kind: "lux" | "motion") {
+    const d = devices.find((n) => n.address === member.address);
+    return d?.sensors
+      .filter((s) => s.address === address)
+      .map((s) => sensor(d, s, elapsed))
+      .filter((r) => r.kind === kind && r.state === "fresh")
+      .sort((a, b) => a.age! - b.age!)[0];
+  }
+  const motion = zone.members.flatMap((m) =>
+    m.motion.map((a) => fresh(m, a, "motion")?.value),
+  );
+  return {
+    leader,
+    lux: leader ? fresh(leader, leader.leader!, "lux") : undefined,
+    motion: motion.some((v) => v === true)
+      ? true
+      : motion.length > 0 && motion.every((v) => v === false)
+        ? false
+        : undefined,
+  };
+}
+
+export function compareProfile(
+  zone: Zone,
+  p: Profile,
+  devices: Product[],
+  elapsed: number,
+) {
+  const member = zone.members.find((m) => m.address === p.address);
+  const device = devices.find((d) => d.address === p.address);
+  if (
+    !member ||
+    !device ||
+    member.defaultScene == null ||
+    p.scene !== member.defaultScene ||
+    zone.profiles.filter((q) => q.address === p.address && q.scene === p.scene)
+      .length !== 1
+  )
+    return [];
+  return (["threshold", "run_time"] as const).map((field) => {
+    const expected = field === "threshold" ? p.lux : p.seconds;
+    const r = setting(device, field, elapsed);
+    return {
+      field,
+      expected,
+      actual: r.state === "fresh" ? r.value : undefined,
+      matches:
+        r.state === "fresh" && expected != null
+          ? r.value === expected
+          : undefined,
+    };
+  });
+}

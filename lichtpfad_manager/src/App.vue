@@ -33,7 +33,9 @@ const liveLabel = computed(
       pl: "Na żywo · Tylko odczyt",
     })[lang.value],
 );
-const projects = ref<{ project: string; network: string }[]>([]),
+const projects = ref<
+    { project: string; network: string; reference?: boolean }[]
+  >([]),
   index = ref(0),
   section = ref(0);
 const data = ref<any>(null),
@@ -222,12 +224,18 @@ function selectAdapter(event: Event) {
   );
 }
 const received = ref(0);
-const dashboard = (page: number) => [0, 2, 5].includes(page);
+const linked = computed(
+  () => readOnly.value && projects.value[index.value]?.reference === true,
+);
+const dashboard = (page: number) =>
+  [0, 2, 5].includes(page) || (linked.value && [3, 4].includes(page));
 async function snapshot(page: number) {
-  const result = await request(api("devices"));
+  const result = linked.value
+    ? await request(api("areas"))
+    : { devices: await request(api("devices")) };
   const when = Date.now();
   const health = page === 0 ? await request(api("health")) : undefined;
-  return { devices: result, health, when };
+  return { ...result, health, when };
 }
 let refreshing = false;
 let generation = 0;
@@ -424,7 +432,7 @@ onMounted(() => load(0));
             {{ p.project }} / {{ p.network }}
           </article></template
         >
-        <template v-if="section === 3"
+        <template v-if="section === 3 && !linked"
           ><h2>{{ t[21] }}</h2>
           <div class="line" v-for="(n, i) in config.neighbors">
             <select v-model="n.origin">
@@ -451,7 +459,7 @@ onMounted(() => load(0));
           </button>
           <button @click="save">{{ t[13] }}</button></template
         >
-        <template v-if="section === 4">
+        <template v-if="section === 4 && !linked">
           <label v-for="d in data"
             ><input
               type="checkbox"
@@ -517,7 +525,7 @@ onMounted(() => load(0));
           </button>
           <button @click="save">{{ t[13] }}</button></template
         >
-        <template v-if="section === 4"
+        <template v-if="section === 4 && !linked"
           ><h2>{{ t[31] }}</h2>
           <article v-for="entry in history">
             #{{ entry.id }} · {{ entry.time }} UTC · {{ entry.action }}
@@ -715,6 +723,7 @@ onMounted(() => load(0));
         <Overview
           v-else-if="dashboard(section) && data"
           :devices="data.devices"
+          :reference="data.reference"
           :health="data.health"
           :received="received"
           :lang="lang"

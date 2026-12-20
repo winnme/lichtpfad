@@ -22,6 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 import dfu
+import live_reference
 import portable
 from bluez_probe import local_adapters
 
@@ -180,7 +181,25 @@ def transaction_rows(net, transaction):
 
 @app.get("/api/projects")
 def projects():
-    return [{"project": g["project"], "network": g["network"]} for g in gateways()]
+    result = [{"project": g["project"], "network": g["network"]} for g in gateways()]
+    if LIVE_READONLY and len(result) == 1 and (DATA / "reference.json").is_file():
+        result[0]["reference"] = True
+    return result
+
+
+@app.get("/api/{index}/areas")
+def area_snapshot(index: int):
+    path = DATA / "reference.json"
+    if not LIVE_READONLY or index != 0 or not path.is_file():
+        raise HTTPException(404)
+    item, _ = gateway(index)
+    plan = json.loads(path.read_text())
+    devices = fetch(item, "/api/v2/devices")["nodes"]
+    status = fetch(item, "/api/v2/config/status")
+    return {
+        "devices": devices,
+        "reference": live_reference.match(plan, status, devices),
+    }
 
 
 @app.get("/api/{index}/devices")

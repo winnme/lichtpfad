@@ -1,6 +1,6 @@
 # Lichtpfad Manager
 
-Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.4 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 2.10.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
+Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.5 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 2.10.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
 
 For an existing installation, [export the previous manager configuration](../docs/migration.md) before changing the add-on ID.
 
@@ -195,10 +195,42 @@ Credentials are sent over stdin into a temporary file in a memory-backed
 volume. They are absent from the Compose file and command line.
 
 Open [the live view](http://127.0.0.1:18100/) on the Docker host. Overview,
-Devices and Sensors refresh every 30 seconds in the visible live view.
+Devices, Sensors, Groups and Lighting profiles refresh every 30 seconds
+while their view is visible.
 Use **Refresh** to request current gateway data on demand. A refresh reads
 the gateway cache and does not request new measurements from lamps. The
 local database disappears when the container stops.
+
+### Link live readings to saved areas
+
+To include area assignments, start the live instance with a protected
+gateway backup from the same installation. For example, on WSL with the
+factory credentials and a previously built image, run
+
+```sh
+LIVE_ARCHIVE=/path/verified.lpcfg LIVE_KEY_FILE=/path/private.key \
+  make manager-live DOCKER=docker.exe FACTORY=1
+```
+
+Omit `LIVE_KEY_FILE` for an interactive backup password prompt. The launcher
+sends the archive and password to a temporary process over stdin. Only
+the derived assignments, profiles and matching metadata remain in the
+memory-backed volume. The gateway configuration stays untouched.
+
+Each refresh checks the network identifier, archive revision and byte count,
+then verifies the address, UUID and selection of every assigned device.
+A mismatch hides the assignments. This check compares metadata and cannot
+detect every content change. Use a fresh backup after configuration changes.
+
+Groups shows the assigned light sensor and motion sources. A missing light
+reference stays unavailable even if another sensor reports brightness.
+One fresh positive motion reading indicates motion. A negative result
+requires fresh negative readings from all assigned sources.
+
+Lighting profiles separates group and product targets even when scene
+names match. Only a unique default profile for a product can be compared
+with fresh, verified device readings for the light threshold and run time.
+The saved scene does not establish which scene is currently active.
 
 ### Reading the device cards
 

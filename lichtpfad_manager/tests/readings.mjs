@@ -1,6 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { setting, sensor } from "../src/readings.ts";
+import {
+  setting,
+  sensor,
+  zoneReading,
+  compareProfile,
+} from "../src/readings.ts";
 
 const lamp = {
   selected: true,
@@ -108,4 +113,63 @@ test("sensor_motionAndPresence_enforcesWidthsAndReservedValues", () => {
       value,
     );
   }
+});
+
+const zone = {
+  members: [
+    { address: 2, leader: 5, motion: [4], defaultScene: 3 },
+    { address: 6, leader: null, motion: [8], defaultScene: 3 },
+  ],
+  profiles: [{ address: 2, scene: 3, lux: 20, seconds: 120 }],
+};
+test("zoneReading_missingLeader_neverUsesOtherLux", () => {
+  const move = { ...light, property: 66, length: 1, address: 4, raw: "00" };
+  const a = { ...lamp, sensors: [light, move] };
+  const b = {
+    ...lamp,
+    address: 6,
+    sensors: [
+      { ...light, address: 9 },
+      { ...move, address: 8 },
+    ],
+  };
+  const read = (devices) => zoneReading(zone, devices, 0);
+  assert.equal(read([a, b]).lux.value, 1000);
+  assert.equal(read([a, b]).motion, false);
+  assert.equal(read([b]).lux, undefined);
+  assert.equal(read([b]).motion, undefined);
+  assert.equal(read([{ ...a, verified: false }, b]).lux, undefined);
+  assert.equal(
+    read([{ ...a, sensors: [{ ...move, raw: "01" }] }]).motion,
+    true,
+  );
+  assert.equal(zoneReading(zone, [a, b], 1000).motion, undefined);
+  assert.equal(zoneReading(zone, [a, b], 1000).lux, undefined);
+});
+test("compareProfile_uniqueDefault_checksOnlyFreshSetting", () => {
+  const profile = zone.profiles[0];
+  const rows = compareProfile(zone, profile, [lamp], 0);
+  assert.equal(rows[0].matches, true);
+  assert.equal(rows[1].matches, undefined);
+  assert.equal(
+    compareProfile(zone, profile, [{ ...lamp, threshold: 2100 }], 0)[0].matches,
+    false,
+  );
+  assert.equal(
+    compareProfile(zone, profile, [lamp], 1000)[0].matches,
+    undefined,
+  );
+  assert.deepEqual(
+    compareProfile(zone, { ...profile, address: 49152 }, [lamp], 0),
+    [],
+  );
+  assert.deepEqual(
+    compareProfile(
+      { ...zone, profiles: [profile, profile] },
+      profile,
+      [lamp],
+      0,
+    ),
+    [],
+  );
 });

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AreaView from "./AreaView.vue";
+import type { Reference } from "./readings";
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { sensor, setting, type Product, type Reading } from "./readings";
 const props = defineProps<{
@@ -8,6 +10,7 @@ const props = defineProps<{
   health?: Record<string, number>;
   received: number;
   live: boolean;
+  reference?: Reference;
 }>();
 const labels: Record<string, string> = {
   de: "Erreichbar|Offline|Nicht geprüft|Nicht ausgewählt|Licht an|Licht aus|Licht unbekannt|Helligkeit|Bewegung|Dämmerungsschwelle|Nachlaufzeit|Erkannt|Keine|Veraltet|Unbekannt|Ausstehend|Details|Laufzeit|Freier Speicher|Zeitüberschreitungen|Aktualisiert|Alle 30 Sekunden|Keine Messwerte|Keine Produkte ausgewählt|Signal|Messalter|Produkt|Weitere Geräte|Stand prüfen",
@@ -100,8 +103,16 @@ function display(r: Reading) {
       {{ t[19] }} <b>{{ health.timeouts ?? "—" }}</b>
     </div>
   </div>
+  <AreaView
+    v-if="reference"
+    :reference="reference"
+    :devices="devices"
+    :elapsed="elapsed"
+    :lang="lang"
+    :section="section"
+  />
   <p v-if="!selected.length">{{ t[23] }}</p>
-  <div class="products">
+  <div v-if="section !== 3 && section !== 4" class="products">
     <article
       v-for="d in selected"
       :key="d.address"

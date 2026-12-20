@@ -9,6 +9,6 @@ FROM python:3.13-slim
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY server.py dfu.py bluez_probe.py steinel.py lpcfg.py portable.py gateway_config.py .
+COPY server.py dfu.py bluez_probe.py steinel.py lpcfg.py portable.py gateway_config.py live_reference.py .
 COPY --from=ui /ui/dist dist
 CMD ["uvicorn", "server:app", "--host", "0.0.0.0", "--port", "8099", "--no-proxy-headers", "--no-access-log"]
