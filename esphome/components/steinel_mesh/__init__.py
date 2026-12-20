@@ -79,9 +79,9 @@ async def to_code(config):
     esp32.require_certificate_bundle()
     # Reserve native API entity capacity before discovery.
     cg.add_define("USE_DEVICES")
-    cg.add_define("ESPHOME_DEVICE_COUNT", 32)
+    cg.add_define("ESPHOME_DEVICE_COUNT", 48)
     install_build_hook()
-    for platform, count in {"button": 0, "switch": 16, "number": 64, "sensor": 16, "binary_sensor": 96,
+    for platform, count in {"button": 0, "switch": 16, "number": 64, "sensor": 32, "binary_sensor": 128,
                             "text_sensor": 128, "select": 48}.items():
         cg.add_define(f"STEINEL_EXTRA_{platform.upper()}", count)
     cg.add_define("STEINEL_LUX_FIELDS", register_device_class("illuminance") |

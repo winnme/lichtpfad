@@ -28,6 +28,7 @@
 #include "esp_ble_mesh_time_scene_model_api.h"
 #include "esp_http_client.h"
 #include "mesh_protocol.h"
+#include "lpcfg_areas.h"
 #include "vendor_catalog.h"
 #include "model_job.h"
 #include "group_protocol.h"
@@ -350,6 +351,11 @@ class SteinelMesh final : public PollingComponent, public AsyncWebHandler {
   void handle_metrics_(AsyncWebServerRequest *request, int metric);
   void handle_backup_(AsyncWebServerRequest *request);
   void handle_schedules_(AsyncWebServerRequest *request);
+  struct AreaEntities;
+  AreaEntities *area_entities_{};
+  bool load_areas_(areas::Plan &plan);
+  void setup_areas_();
+  void publish_areas_(uint32_t now);
   struct GroupEntities;
   std::array<GroupEntities*,16> group_entities_{};
   uint32_t last_group_publish_{}, last_scene_poll_{};

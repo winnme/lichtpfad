@@ -111,7 +111,7 @@ int main(){
   r.raw.uri="/%61pi/health?"+std::string(4096,'x');
   assert(route_path(&r,decoded)=="/api/health");
   assert(find_route(&r)==Route::API_HEALTH);
-  for(auto action:{"info","export","status","changes","import","validate","commit","discard"}){
+  for(auto action:{"info","export","status","changes","areas","import","validate","commit","discard"}){
     r.raw.uri=std::string("/api/v2/config/")+action;
     bool read=std::string_view(action)=="info" || std::string_view(action)=="export" ||
               std::string_view(action)=="status" || std::string_view(action)=="changes";

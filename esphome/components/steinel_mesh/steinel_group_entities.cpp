@@ -43,6 +43,7 @@ struct SteinelMesh::GroupEntities {
 };
 
 void SteinelMesh::setup_group_entities_() {
+  setup_areas_();
   for (int slot = 0; slot < 16; ++slot) {
     auto& g = groups_[slot];
     if (!g.address) continue;
@@ -108,6 +109,7 @@ void SteinelMesh::publish_groups_(uint32_t now) {
   if (now - last_group_publish_ < 3000) return;
   last_group_publish_ = now;
   std::lock_guard<std::mutex> lock(node_mutex_);
+  publish_areas_(now);
   auto& j = editor_;
   for (int slot = 0; slot < 16; ++slot) {
     auto* e = group_entities_[slot];
@@ -187,6 +189,61 @@ void SteinelMesh::publish_groups_(uint32_t now) {
       j.side = i;
       j.polling = true;
       j.step = groups::SCENE;
+    }
+  }
+}
+}  // namespace esphome::steinel_mesh
+
+namespace esphome::steinel_mesh {
+struct SteinelMesh::AreaEntities {
+  areas::Area area;
+  Device device;
+  Flag reachable;
+  Flag *motion{};
+  Attached<sensor::Sensor> *lux{};
+  AreaEntities *next{};
+};
+
+void SteinelMesh::setup_areas_() {
+  std::unique_ptr<areas::Plan> plan(new (std::nothrow) areas::Plan{});
+  if (!plan || !load_areas_(*plan)) return;
+  for (unsigned i = 0; i < plan->count; ++i) {
+    auto *e = new AreaEntities{};
+    e->next = area_entities_;
+    area_entities_ = e;
+    e->area = plan->entries[i];
+    uint32_t id = 0x4c410000u | e->area.group;
+    for (auto byte : catalog_.mesh_uuid) id = (id ^ byte) * 16777619u;
+    e->device.set_device_id(id ? id : 1);
+    e->device.set_name(e->area.name);
+    App.register_device(&e->device);
+    e->reachable.attach(&e->device);
+    App.register_binary_sensor(&e->reachable, "Reachable", fnv1_hash("Reachable"), 0);
+    if (e->area.motion_group) {
+      e->motion = new Flag{};
+      e->motion->attach(&e->device);
+      App.register_binary_sensor(e->motion, "Motion", fnv1_hash("Motion"), STEINEL_MOTION_FIELDS);
+    }
+    if (e->area.lux_group) {
+      e->lux = new Attached<sensor::Sensor>{};
+      e->lux->attach(&e->device);
+      App.register_sensor(e->lux, "Illuminance", fnv1_hash("Illuminance"), STEINEL_LUX_FIELDS);
+    }
+  }
+}
+
+void SteinelMesh::publish_areas_(uint32_t now) {
+  for (auto *e = area_entities_; e; e = e->next) {
+    const auto reading = areas::read(e->area, node_states_, now);
+    e->reachable.publish_state(reading.reachable);
+    if (e->motion) {
+      if (!reading.motion && reading.unknown) e->motion->invalidate_state();
+      else e->motion->publish_state(reading.motion);
+    }
+    if (e->lux) {
+      const float value = reading.lux == protocol::UNKNOWN_24 ? NAN : reading.lux / 100.0f;
+      if (!e->lux->has_state() || (std::isnan(value) ? !std::isnan(e->lux->state) : value != e->lux->state))
+        e->lux->publish_state(value);
     }
   }
 }

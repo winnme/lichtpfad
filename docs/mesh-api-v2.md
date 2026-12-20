@@ -1,9 +1,18 @@
 # Local gateway API v2
 
-The existing Digest authentication check precedes route dispatch. Send parameters as URL query fields on the indicated method. Addresses, property IDs and values are decimal. Property queries use hexadecimal model IDs. The model endpoint uses symbolic names. The gateway accepts no arbitrary opcode or binary payload.
+The existing Digest authentication check precedes route dispatch. Send parameters as URL query fields on the indicated method. Addresses, property IDs and values are decimal. Property queries use hexadecimal model IDs. The model endpoint uses symbolic names. The gateway accepts no arbitrary Mesh opcode. The [configuration API](lpcfg.md) accepts binary backups and encrypted area mappings under separate authorization.
 
 | Method and path | Meaning |
-|---|---|
+| --- | --- |
+| GET /api/v2/config/status | Archive revision, transfer phase and supported area format |
+| GET /api/v2/config/info | Status and a fresh challenge when idle |
+| GET /api/v2/config/export | Download the encrypted archive |
+| POST /api/v2/config/import | Upload the staged encrypted archive |
+| POST /api/v2/config/validate | Check the stored bytes, network and revision |
+| POST /api/v2/config/commit | Select the validated archive |
+| POST /api/v2/config/discard | Cancel a staged import |
+| GET /api/v2/config/changes | Report journal support and current archive revision |
+| POST /api/v2/config/areas | Store authenticated read-only area mappings for next startup |
 | GET /api/v2/capabilities | API version and local vendor readiness |
 | GET /api/v2/devices | Node state, sensor instances and last validated Page 0 inventory |
 | GET /api/v2/properties | Vendor catalog v1 and most recent successful value when still current |
@@ -41,7 +50,7 @@ To remove a local node, POST `action=remove-preview&address=256`. Compare the UU
 POST `/api/v2/model?action=read&model=ctl&address=256`, then poll GET on the same path until the matching id is ready. Save the before array. Present the proposed values to the operator. Within 60 seconds POST `/api/v2/model?action=apply&model=ctl&address=256&confirm=<id>&v0=32768&v1=3000`. Use the same address, model and slot for both requests. Only one job runs at a time. New reads can replace completed jobs after 1.5 seconds. The selected element needs fresh matching composition and stored binding evidence.
 
 | Model | Values in order from v0 | Write conditions |
-|---|---|---|
+| --- | --- | --- |
 | ctl | Lightness 0–65535, temperature 800–20000 K | Combined CTL Server. Delta UV is set to zero and absent from CTL Status |
 | hsl | Lightness, hue, saturation, each 0–65535 | Combined HSL Server |
 | time | TAI seconds since the Mesh epoch, encoded zone, encoded TAI-UTC delta | Time Server and Setup. Supply trusted current values including the SIG offsets. The gateway adds queue delay. No automatic clock authority |
@@ -57,7 +66,7 @@ Open **Devices → Device details → Lamp firmware** and select a local SFU fil
 Authenticated GET `/api/v2/firmware` reports `validation_only`. POST `/api/v2/firmware?address=12` takes the raw file as `application/octet-stream` with a decimal primary address. Change the factory password first. Only the exact [Spot ONE SC 1.9.0 reference package](https://firmware.steinel.de/connect/XLEDspot_series/Single/app_6999_XLED_Spot_Single_1.9.0.sfu) is recognized. The HTTP task hashes chunks in order and releases the hash context when the request ends. A disconnect discards progress. Restart the check from byte zero.
 
 | Response | Meaning |
-|---|---|
+| --- | --- |
 | 400 | Unknown digest, incomplete upload, unsupported size or invalid address |
 | 403 | Factory password still active |
 | 409 | No verified composition for company 1379 and product 6999 at this address |

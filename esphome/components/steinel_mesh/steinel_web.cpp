@@ -1557,6 +1557,7 @@ static Route find_route(AsyncWebServerRequest *request) {
       {"/api/v2/config/status", Route::CONFIG_V2, READ},
       {"/api/v2/config/export", Route::CONFIG_V2, READ},
       {"/api/v2/config/changes", Route::CONFIG_V2, READ},
+      {"/api/v2/config/areas", Route::CONFIG_V2, WRITE},
       {"/api/v2/config/import", Route::CONFIG_V2, WRITE},
       {"/api/v2/config/validate", Route::CONFIG_V2, WRITE},
       {"/api/v2/config/commit", Route::CONFIG_V2, WRITE},

@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented in this file.
 
+## 3.0.0-rc.2 - Unreleased
+
+- Add opt-in read-only area sensors for matching provisioned devices.
+
 ## 3.0.0-rc.1 - Unreleased
 
 - Stage and verify encrypted Manager backups on an existing gateway. Preserve Mesh sender state and the 2.x migration paths.

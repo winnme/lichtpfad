@@ -104,3 +104,43 @@ key over ASCII {action}/{challenge}/{digest}, using import, commit or discard
 as the action. The manager authenticates the AES-GCM envelope separately.
 The ESP never receives the recovery passphrase. See the
 [decision record](decisions/ADR-20261220-gateway-archive.md) for limitations.
+
+## Read-only area transfer (LPA1)
+
+Manager 2.0.0-alpha.2 and firmware 3.0.0-rc.2 add a separate operation for
+gateways advertising `areaFormat: 1`. The portable file remains unchanged.
+The Manager requests info, downloads the active archive and checks its
+authentication, network UUID and revision. It presents a preview valid for
+270 seconds. Explicit confirmation sends a binary POST to
+`/api/v2/config/areas` using the existing administrator authentication.
+
+Derive the AES-256-GCM key using HMAC-SHA256 with the selected application
+key over ASCII `LPA1/{device}/{network}/{digest}`. The digest is SHA-256 of
+the exact active archive. Use lowercase hexadecimal without separators.
+Transmit the 16 raw challenge bytes as authenticated additional data,
+followed by a fresh random 12-byte nonce, ciphertext and 16-byte tag.
+The ESP checks the current challenge at upload. On startup it verifies the
+saved envelope against the local device, network, active archive and catalog.
+No recovery password or sender state is transmitted.
+
+The plaintext starts with ASCII LPA1 and a u8 area count from 1 to 16.
+Each area contains the following fields in order.
+
+| Type | Meaning |
+| --- | --- |
+| u16 × 3 | Zone, motion and illuminance publication groups |
+| u8 × 2 | Name byte length and product count |
+| UTF-8 | Name, 1 to 32 bytes |
+| 20 bytes each | u16 primary address, UUID bytes, lux and motion u8 offsets |
+
+A missing publication group is zero. A missing sensor offset is 255.
+Each product can occur once and must be selected. Offsets must point to a
+Sensor Server with the matching publication group. There can be at most one
+lux reference per zone. The implementation accepts one zone per area and
+up to 16 products overall. Maximum plaintext size is 965 bytes.
+
+The ESP writes a single sealed NVS blob and reads it back before confirming.
+A new plan becomes effective at the next startup. Replacing the archive
+invalidates the saved plan for the next startup, even if the new archive
+contains the same JSON. An invalid plan prevents area registration. The
+existing devices, command routes and sender identity remain unchanged.

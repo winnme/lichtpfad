@@ -52,7 +52,7 @@ harness = r'''
 #include <string>
 #include <string_view>
 #define USE_DEVICES
-#define ESPHOME_DEVICE_COUNT 32
+#define ESPHOME_DEVICE_COUNT 48
 #define PROTO_ENCODE_DEBUG_PARAM
 #define PROTO_ENCODE_DEBUG_ARG
 using StringRef = std::string_view;
@@ -115,10 +115,10 @@ void emit(const DeviceInfoResponse &message) {
   std::puts("");
 }
 int main() {
-  for(unsigned count : {0,1,4,16,32}) {
+  for(unsigned count : {0,1,4,16,32,48}) {
     DeviceInfoResponse message;
     message.name="gateway";message.friendly_name="Lichtpfad Gateway";
-    std::array<std::string,32> names;
+    std::array<std::string,48> names;
     for(unsigned i=0;i<count;++i){
       names[i]="Device "+std::to_string(i);
       message.devices[i].device_id=100+i;
@@ -177,15 +177,15 @@ int main() {
 """,text=True,check=True)
     subprocess.run([registry], check=True)
     before = wire_messages(source, directory, "before")
-    assert len(before[1].devices) == 32
-    assert sum(device.device_id == 0 and not device.name for device in before[1].devices) == 31
+    assert len(before[1].devices) == 48
+    assert sum(device.device_id == 0 and not device.name for device in before[1].devices) == 47
     after = wire_messages(patched, directory, "after")
-    for index, count in enumerate((0, 1, 4, 16, 32)):
+    for index, count in enumerate((0, 1, 4, 16, 32, 48)):
         assert len(after[index].devices) == count
         assert [device.device_id for device in after[index].devices] == list(range(100, 100+count))
         assert after[index].friendly_name == "Lichtpfad Gateway"
-    assert [device.device_id for device in after[5].devices] == [800, 1500]
-    assert len(after[6].devices) == 1 and after[6].devices[0].name == "Named device"
+    assert [device.device_id for device in after[6].devices] == [800, 1500]
+    assert len(after[7].devices) == 1 and after[7].devices[0].name == "Named device"
     target = directory / "api_pb2.cpp"
     target.write_text(source)
     adapter.patch_build(target)
@@ -223,6 +223,6 @@ int main() {
 codegen = (component / "__init__.py").read_text()
 assert 'from .native_api_devices import install_build_hook' in codegen
 assert 'install_build_hook()' in codegen
-assert 'cg.add_define("ESPHOME_DEVICE_COUNT", 32)' in codegen
+assert 'cg.add_define("ESPHOME_DEVICE_COUNT", 48)' in codegen
 assert 'if (!node.selected) continue;' in (component / "steinel_nodes.cpp").read_text()
-print("Native API discovery: actual encoder, wire decoding, 0/1/4/16/32 devices, sparse slots and build hook passed")
+print("Native API discovery: actual encoder, wire decoding, 0/1/4/16/32/48 devices, sparse slots and build hook passed")
