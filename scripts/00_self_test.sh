@@ -57,11 +57,11 @@ for path in \
   fi
 done
 
-if grep -Fxq '  project_version: "3.2.1"' "$CONFIG" &&
-  grep -Eq '^## 3[.]2[.]1( - .+)?$' "$ROOT_DIR/CHANGELOG.md"; then
-  ok 'firmware and changelog contain the final 3.2.1 version'
+if grep -Fxq '  project_version: "3.2.2"' "$CONFIG" &&
+  grep -Eq '^## 3[.]2[.]2( - .+)?$' "$ROOT_DIR/CHANGELOG.md"; then
+  ok 'firmware and changelog contain the final 3.2.2 version'
 else
-  fail 'missing final 3.2.1 version in firmware or changelog'
+  fail 'missing final 3.2.2 version in firmware or changelog'
 fi
 
 for private_path in \

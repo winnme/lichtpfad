@@ -117,7 +117,7 @@ void SteinelMesh::vendor_callback(esp_ble_mesh_model_cb_event_t event, esp_ble_m
     self->complete_access_operation_(property ? VENDOR_GET : SENSOR_EXTENSION_GET, true);
 }
 
-void SteinelMesh::advance_property_(uint32_t now) {
+void SteinelMesh::advance_property_() {
   using Job = protocol::PropertyRead;
   esp_ble_mesh_msg_ctx_t ctx{};
   uint8_t payload[2]{};
@@ -131,6 +131,8 @@ void SteinelMesh::advance_property_(uint32_t now) {
       job.writing = false;
     }
     if (job.state != Job::QUEUED) return;
+    // HTTP may have queued this job after the loop timestamp was sampled.
+    const uint32_t now = millis();
     if (now - job.started >= 10000) { job.state = Job::TIMEOUT; return; }
     opcode = job.writing ? ESP_BLE_MESH_MODEL_OP_LIGHT_LC_PROPERTY_SET :
              job.standard ? ESP_BLE_MESH_MODEL_OP_LIGHT_LC_PROPERTY_GET :
@@ -2494,9 +2496,9 @@ void SteinelMesh::loop() {
     this->advance_nodes_(now);
     if (catalog_valid_) flush_changes_();
   }
-  if (config_.flags & FLAG_LOCAL) advance_commission_(now);
-  this->advance_property_(now);
-  this->advance_model_(now);
+  if (config_.flags & FLAG_LOCAL) advance_commission_();
+  this->advance_property_();
+  this->advance_model_();
   this->update_radio_coexistence_();
   this->advance_address_recovery_(now);
   if (!this->legacy_profile_) return;

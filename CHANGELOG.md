@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented in this file.
 
+## 3.2.2 - Unreleased
+
+- Sample the job clock under the corresponding lock so newly submitted
+  property, model and commissioning requests cannot expire on the next tick.
+
 ## 3.2.1 - Unreleased
 
 - Retain the device model page after a group scan and retry missing pages.

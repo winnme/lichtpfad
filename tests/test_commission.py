@@ -48,11 +48,20 @@ esp_ble_mesh_client_common_param_t last{};
 template<class T>int esp_ble_mesh_config_client_set_state(esp_ble_mesh_client_common_param_t*p,T*){last=*p;return 0;}
 template<class T>int esp_ble_mesh_config_client_get_state(esp_ble_mesh_client_common_param_t*p,T*){last=*p;return 0;}
 struct Preferences {bool sync(){return true;}bool save(void*){return true;}} prefs,*global_preferences=&prefs;
+uint32_t tick,lock_time;
+struct TimedMutex : std::mutex {
+  bool try_lock(){
+    if(!std::mutex::try_lock()) return false;
+    tick=lock_time;
+    return true;
+  }
+};
+uint32_t millis(){return tick;}
 struct SteinelMesh {
 """
     + header[
         header.index("  struct Commission {") : header.index("  void commission_api_")
-    ]
+    ].replace("std::mutex commission_mutex_", "TimedMutex commission_mutex_")
     + r"""
   enum class AccessOperation {NONE,COMMISSION};
   std::atomic<AccessOperation> access_operation_{AccessOperation::NONE};
@@ -66,12 +75,14 @@ struct SteinelMesh {
   bool begin_access_operation_(AccessOperation a,uint32_t){access_operation_=a;return true;}
   bool record_access_send_result_(AccessOperation,uint32_t,int result){return !result;}
   void complete_access_operation_(uint32_t,bool){access_operation_=AccessOperation::NONE;}
-  void advance_commission_(uint32_t);
+  void advance_commission_();
   void commission_reply_(int,esp_ble_mesh_cfg_client_cb_param_t*);
 };
 """
     + source[source.index("uint16_t binding_flag") : source.index("}  // namespace")]
-    + source[source.index("void SteinelMesh::advance_commission_") :]
+    + source[source.index("void SteinelMesh::advance_commission_") :].replace(
+        "std::unique_lock<std::mutex>", "std::unique_lock<TimedMutex>"
+    )
     + r"""
 using namespace esphome::steinel_mesh;
 int main(){
@@ -79,9 +90,24 @@ int main(){
   using C=SteinelMesh::Commission;
   g.commission_.reset(new C{});
   auto &c=*g.commission_;
+  auto advance=[&](uint32_t at){lock_time=at; g.advance_commission_();};
+  for(auto phase : {C::LINK,C::WAIT_DELETE}){
+    c.step=phase;
+    tick=99;
+    c.sent=tick+1;
+    advance(100);
+    assert(c.step==phase);
+    c.sent=UINT32_MAX-40;
+    uint32_t limit=phase==C::LINK ? 90000 : 10000;
+    advance(limit-41);
+    assert(c.step==phase);
+    advance(limit-40);
+    assert(c.step==C::ERROR && !deletes);
+  }
+  c.sent=0;
   assert(c.allocation.reserve({1}));
   c.step=C::PAGE;
-  g.advance_commission_(1);
+  advance(1);
   uint8_t bytes[]={0x63,5,1,0,0,0,0,0,0,0,0,0,2,1,0xf,0x13,0x10,0x13,0x63,5,1,0x10};
   Buffer buf{bytes,sizeof(bytes)};
   esp_ble_mesh_cfg_client_cb_param_t reply{};
@@ -93,11 +119,11 @@ int main(){
   last.ctx.addr=256;
   g.commission_reply_(ESP_BLE_MESH_CFG_CLIENT_GET_STATE_EVT,&reply);
   assert(c.step==C::KEY);
-  g.advance_commission_(2);
+  advance(2);
   assert(last.opcode==ESP_BLE_MESH_MODEL_OP_APP_KEY_ADD);
   g.commission_reply_(ESP_BLE_MESH_CFG_CLIENT_SET_STATE_EVT,&reply);
   for(unsigned i=0;i<3;i++){
-    g.advance_commission_(3+i);
+    advance(3+i);
     assert(c.step==C::BIND && last.opcode==ESP_BLE_MESH_MODEL_OP_MODEL_APP_BIND);
     g.commission_reply_(ESP_BLE_MESH_CFG_CLIENT_SET_STATE_EVT,&reply);
     assert(c.cursor==i);
@@ -105,21 +131,21 @@ int main(){
     g.commission_reply_(ESP_BLE_MESH_CFG_CLIENT_SET_STATE_EVT,&reply);
     assert(c.cursor==i+1);
   }
-  g.advance_commission_(6);
-  g.advance_commission_(7);
+  advance(6);
+  advance(7);
   assert(g.reboot_pending_ && g.saved.count==1 && !c.allocation.address);
   assert(g.saved.nodes[0].elements[0].capabilities==(protocol::LC|protocol::LC_SETUP|protocol::VENDOR_LC));
   assert(g.saved.nodes[0].device_key[0]==5);
   g.reboot_pending_=false;
   c.step=C::PAGE;
   c.sent=123;
-  g.advance_commission_(140);
+  advance(140);
   assert(c.step==C::ERROR);
   g.catalog_=g.saved;
   c.node=g.saved.nodes[0];
   c.sent=0;
   c.step=C::RESET_NODE;
-  g.advance_commission_(200);
+  advance(200);
   assert(last.opcode==ESP_BLE_MESH_MODEL_OP_NODE_RESET && g.access_deadline_==4450);
   last.ctx.addr=257;
   g.commission_reply_(ESP_BLE_MESH_CFG_CLIENT_SET_STATE_EVT,&reply);
@@ -128,15 +154,15 @@ int main(){
   g.commission_reply_(ESP_BLE_MESH_CFG_CLIENT_SET_STATE_EVT,&reply);
   assert(c.step==C::ERROR && !deletes && g.saved.count==1);
   c.step=C::RESET_NODE;
-  g.advance_commission_(201);
+  advance(201);
   last.ctx.recv_op=ESP_BLE_MESH_MODEL_OP_NODE_RESET_STATUS;
   g.commission_reply_(ESP_BLE_MESH_CFG_CLIENT_SET_STATE_EVT,&reply);
   assert(c.step==C::JOURNAL);
-  g.advance_commission_(202);
+  advance(202);
   assert(c.step==C::WAIT_DELETE && deletes==1 && g.saved.count==1);
   c.step=C::FORGET;
   c.sent=0;
-  g.advance_commission_(203);
+  advance(203);
   assert(g.reboot_pending_ && !g.saved.count && c.allocation.next==512);
 }
 """

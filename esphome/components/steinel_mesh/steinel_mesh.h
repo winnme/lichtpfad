@@ -410,18 +410,18 @@ class SteinelMesh final : public PollingComponent, public AsyncWebHandler {
   void commission_api_(AsyncWebServerRequest *request);
   void commission_event_(esp_ble_mesh_prov_cb_event_t event, esp_ble_mesh_prov_cb_param_t *param);
   void commission_reply_(esp_ble_mesh_cfg_client_cb_event_t event, esp_ble_mesh_cfg_client_cb_param_t *param);
-  void advance_commission_(uint32_t now);
+  void advance_commission_();
   protocol::ModelJob model_job_{};
   std::atomic<uint8_t> model_ready_{0};
   uint8_t model_tid_{};
   void model_api_(AsyncWebServerRequest *request);
   bool model_available_(const protocol::ModelJob &job, bool write, uint32_t now);
-  void advance_model_(uint32_t now);
+  void advance_model_();
   bool model_reply_(const esp_ble_mesh_client_common_param_t *params, bool write,
                     const protocol::ModelJob::Values &values);
   bool vendor_initialized_{false};
   std::atomic<bool> vendor_ready_{false};
-  void advance_property_(uint32_t now);
+  void advance_property_();
   void property_api_(AsyncWebServerRequest *request, bool submit, bool apply = false);
   static void vendor_callback(esp_ble_mesh_model_cb_event_t event, esp_ble_mesh_model_cb_param_t *param);
   uint8_t node_queue_count_{0};

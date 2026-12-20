@@ -121,12 +121,14 @@ void SteinelMesh::model_api_(AsyncWebServerRequest *request) {
   send_json_(request, code, out + "}");
 }
 
-void SteinelMesh::advance_model_(uint32_t now) {
+void SteinelMesh::advance_model_() {
   Job j;
   {
     std::lock_guard<std::mutex> lock(node_mutex_);
     auto &job = model_job_;
     if (!job.busy()) return;
+    // Read both the job and its clock under the same lock as HTTP admission.
+    const uint32_t now = millis();
     if (job.sent) {
       if (access_operation_.load() == AccessOperation::MODEL) return;
       job.sent = 0;
@@ -157,7 +159,7 @@ void SteinelMesh::advance_model_(uint32_t now) {
   if (set_common_(p, node_model_(240 + specs[j.kind].client), j.opcode, j.address)) {
     const auto &v = j.desired;
     p.msg_timeout = 2500;
-    access_deadline_.store(now + p.msg_timeout + 750);
+    access_deadline_.store(millis() + p.msg_timeout + 750);
     if (j.kind == Job::CTL || j.kind == Job::HSL) {
       if (j.phase == Job::SET) {
         esp_ble_mesh_light_client_set_state_t set{};

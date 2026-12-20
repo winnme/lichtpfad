@@ -48,6 +48,11 @@ registered status decoder for property 0x0007 checks one byte. Reversing
 that decoder to construct a write could select the wrong brightness.
 Keep the value diagnostic and preserve an empty status as missing.
 
+A read-only field check returned two zero bytes for property 0x0007.
+The exported profile contained a positive percentage and no active
+neighbour relationships. This observation leaves the meaning of the
+stored percentage and the encoding for a write unverified.
+
 ## Retain composition and verify model bindings independently
 
 **Id:** 4cbd2765-7c35-4000-bc9c-1ec509ec65ce
@@ -72,3 +77,23 @@ model and key index. A confirmed match permits reads on older imports.
 A confirmed absence blocks reads and writes. LC writes still require
 matching import evidence. Expose live and imported evidence separately
 so consumers can distinguish unknown status from a negative reply.
+
+## Sample the job clock after acquiring its lock
+
+**Id:** dd8a9d50-3ce4-4952-af03-acce0ffd5f35
+**Type:** decision
+**Status:** active
+**Evidence:** confirmed
+**Source:** tests/test_property_api.py, tests/test_commission.py
+**Revisit when:** job admission and dispatch share a single execution context
+
+HTTP can submit a property, model or commissioning request one tick
+after the loop samples its clock. Subtracting the later start time from
+the earlier loop time yields a large unsigned age and can expire the
+request immediately. Read the clock under the same lock as the job.
+Keep unsigned subtraction so real counter rollover still works.
+
+The regression tests reproduce premature expiry before dispatch. A
+field trace also showed a request reaching the sent state before timing
+out. That sequence requires separate investigation. Keep radio deadlines
+and write retry behaviour unchanged.

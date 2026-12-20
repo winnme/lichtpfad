@@ -203,12 +203,14 @@ void SteinelMesh::commission_event_(esp_ble_mesh_prov_cb_event_t event, esp_ble_
   }
 }
 
-void SteinelMesh::advance_commission_(uint32_t now) {
+void SteinelMesh::advance_commission_() {
   std::unique_lock<std::mutex> lock(commission_mutex_, std::try_to_lock);
   if (!lock || !commission_ || reboot_pending_.load()) return;
   auto &c = *commission_;
   auto &a = c.allocation;
   if (c.step == Commission::IDLE || c.step == Commission::ERROR) return;
+  // A new HTTP link request can start between the loop tick and this lock.
+  const uint32_t now = millis();
   if (c.step == Commission::LINK) {
     if (now - c.sent > 90000) c.step = Commission::ERROR;
     return;
