@@ -1,6 +1,6 @@
 # LPCFG migration status, 2026-12-20
 
-Manager 2.0.0-alpha.13 supports offline editing and recovery. Gateway 2.12.1 at
+Manager 2.0.0-alpha.14 supports offline editing and recovery. Gateway 2.12.1 at
 `a4d8b97` is the development baseline and still has the legacy import paths.
 Keep the installed firmware image and existing gateway recovery material.
 No firmware 3 release or production migration is approved by these tests.
@@ -246,9 +246,51 @@ does not cover sustained load.
    migration and atomic activation of the operating configuration.
 4. Test physical power loss and rejection of duplicate sender identities on
    isolated hardware. Host simulations alone do not cover these cases.
-5. Remove the old firmware import paths and enforce the cloud hostname ban.
+5. Replace local JSON commissioning after validating sender migration.
    Verify the 61 existing entity identifiers and new capability-based entities.
 6. Limit each hardware test to 30 minutes. Test disconnected operation on
    isolated hardware and compare resource consumption with the baseline.
 7. Test queued changes, three-way conflict handling and restore in a separate
    test installation. Keep production cloud writes disabled until verified.
+
+## Local check for 3.0.0-rc.6 and Manager 2.0.0-alpha.14
+
+The [cloud removal decision](decisions/ADR-20261220-cloud-removal.md)
+describes the remaining local commissioning path. Source and image checks
+exclude the account discovery and installation endpoints and Steinel host.
+The build used the C5 HP SRAM map because its normal DRAM summary is absent.
+
+| Target | OTA bytes | Slot used | Static RAM bytes |
+| --- | ---: | ---: | ---: |
+| C3 | 1681872 | 91.65% | 156040 |
+| WROOM-32 | 1575280 | 85.85% | 92468 |
+| S3 | 1543776 | 84.13% | 151771 |
+| C6 | 1928400 | 49.04% | 200710 |
+| C5 | 1929504 | 49.07% | 188076 |
+| C61 | 1883936 | 47.91% | 177802 |
+| S31 | 1778304 | 45.22% | 166854 |
+
+The Manager compared saved archives with the open file and rejected a
+foreign network. The simulated flash test reopened the active archive after
+each block and interrupted each block commit in turn. The prior archive
+remained readable. The USB handover test rejected a stale source, a partial
+write and a second local reservation. These checks cover simulated flash.
+
+## WROOM-32 OTA from rc.5 to rc.6
+
+The locally built image was checked against its SHA-256 digest and ESP
+image checksum. The operator retained rc.5 as the fallback. The board
+confirmed rc.6 and served all 184253 decompressed page bytes matching the
+embedded page. The selected lamp UUIDs and addresses, encrypted configuration
+and editor records matched before and after the reboot. Both lamps were
+available with verified composition. The native API retained all 61 baseline
+entity identifiers. A fresh Manager container recovered 55118 original
+bytes from 8807 encrypted bytes. The local comparison also matched both
+the JSON and the encrypted copy. No lamp commands or cloud changes were
+issued during acceptance.
+
+The live read-only Docker Manager passed all eleven tabs, refresh and write
+rejection. At 129 seconds the gateway reported 71920 free heap bytes, a
+minimum of 52444, and zero allocation failures. Minimum stack reserves were
+5052 bytes on the loop task and 2144 on HTTP. This short run did not test
+physical power interruption, onboarding or real radio command delivery.
