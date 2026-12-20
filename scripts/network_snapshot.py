@@ -7,6 +7,7 @@ import importlib.metadata
 import os
 import struct
 import zlib
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 from boards import BOARDS
@@ -125,6 +126,49 @@ def restore(
     require(read(base, SIZE) == data, "Verification failed. Keep gateway offline")
 
 
+@contextmanager
+def connect(esptool, port):
+    esp = esptool.detect_chip(port=port)
+    try:
+        require(not esp.get_flash_encryption_enabled(), "Encrypted flash unsupported")
+        esp = esptool.run_stub(esp)
+        esptool.attach_flash(esp)
+        esp.change_baud(460800)
+
+        def read(offset, length):
+            return esptool.read_flash(esp, offset, length, no_progress=True)
+
+        firmware = fingerprint(esp.CHIP_NAME, read)
+        base = CHIPS[esp.CHIP_NAME].nvs_offset
+        yield esp, firmware, base, read
+    finally:
+        esp._port.close()
+
+
+def verify_source(snapshot, source, destination):
+    esp, firmware, base, read = source
+    mac, expected, data = snapshot
+    require(mac != destination, "Source and target must be different boards")
+    require(bytes(esp.read_mac()) == mac, "Wrong source board")
+    require(firmware == expected, "Source firmware changed")
+    require(read(base, SIZE) == data, "Source state changed since backup")
+
+
+def reserve(path, destination):
+    # A failed or interrupted write also consumes the local handover attempt.
+    with os.fdopen(
+        os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb"
+    ) as f:
+        f.write(destination.hex().encode() + b"\n")
+        f.flush()
+        os.fsync(f.fileno())
+    parent = os.open(path.parent, os.O_DIRECTORY)
+    try:
+        os.fsync(parent)
+    finally:
+        os.close(parent)
+
+
 def main():
     import esptool
 
@@ -132,7 +176,22 @@ def main():
     parser.add_argument("action", choices=["backup", "restore", "pair"])
     parser.add_argument("port")
     parser.add_argument("file", type=Path)
+    parser.add_argument(
+        "--source-port",
+        help="Compare the original board in ROM boot mode before restore",
+    )
     args = parser.parse_args()
+    require(
+        not args.source_port
+        or (args.action == "restore" and args.source_port != args.port),
+        "Invalid source port",
+    )
+    receipt = args.file.with_suffix(args.file.suffix + ".handover")
+    if args.action == "restore":
+        require(
+            not receipt.exists(),
+            "Handover already attempted. Inspect both boards offline",
+        )
     require(
         importlib.metadata.version("cryptography") == "51.0.1"
         and importlib.metadata.version("esptool") == "5.3.1",
@@ -160,18 +219,12 @@ def main():
             len(password) >= 16 and password == getpass.getpass("Repeat: "),
             "Invalid passphrase",
         )
-    esp = esptool.detect_chip(port=args.port)
-    try:
-        require(not esp.get_flash_encryption_enabled(), "Encrypted flash unsupported")
-        esp = esptool.run_stub(esp)
-        esptool.attach_flash(esp)
-        esp.change_baud(460800)
-
-        def read(offset, length):
-            return esptool.read_flash(esp, offset, length, no_progress=True)
-
-        firmware = fingerprint(esp.CHIP_NAME, read)
-        base = CHIPS[esp.CHIP_NAME].nvs_offset
+    with ExitStack() as stack:
+        source = None
+        if args.source_port:
+            source = stack.enter_context(connect(esptool, args.source_port))
+        esp, firmware, base, read = stack.enter_context(connect(esptool, args.port))
+        destination = bytes(esp.read_mac())
         if args.action == "backup":
             blob = seal(password, bytes(esp.read_mac()), firmware, read(base, SIZE))
             with os.fdopen(
@@ -183,18 +236,26 @@ def main():
             require(args.file.read_bytes() == blob, "File verification failed")
             print("Backup verified. Keep the source offline for recovery.")
         else:
+
+            def write(addr, data):
+                if not pairing:
+                    if source is not None:
+                        verify_source(snapshot, source, destination)
+                    reserve(receipt, destination)
+                esptool.write_flash(esp, [(addr, data)])
+
             restore(
                 snapshot,
                 firmware,
                 read,
-                lambda addr, data: esptool.write_flash(esp, [(addr, data)]),
+                write,
                 lambda phrase: input(
                     f"Only for a blank test device, type {phrase}\n"
                     if pairing
                     else f"Only if the source has never run since backup, type {phrase}\n"
                 ),
                 base=base,
-                device=bytes(esp.read_mac()),
+                device=destination,
                 pairing=pairing,
             )
             print(
@@ -202,8 +263,6 @@ def main():
                 if pairing
                 else "NVS verified. Retire the source before starting this gateway."
             )
-    finally:
-        esp._port.close()
 
 
 if __name__ == "__main__":

@@ -301,6 +301,44 @@ class Snapshot(unittest.TestCase):
             self.assertEqual(device._port.close.call_count, 2)
             device.hard_reset.assert_not_called()
 
+    def test_handover_guards_and_interruption(self):
+        esp = MagicMock()
+        esp.read_mac.return_value = b"source"
+        fw = os.urandom(32)
+        data = os.urandom(s.SIZE)
+        snapshot = (b"source", fw, data)
+        read = MagicMock(return_value=data)
+        source = (esp, fw, s.BASE, read)
+        s.verify_source(snapshot, source, b"target")
+        read.assert_called_once_with(s.BASE, s.SIZE)
+        with self.assertRaisesRegex(ValueError, "different boards"):
+            s.verify_source(snapshot, source, b"source")
+        with self.assertRaisesRegex(ValueError, "firmware changed"):
+            s.verify_source(snapshot, (esp, bytes(32), s.BASE, read), b"target")
+        read.return_value = data[:-1]
+        with self.assertRaisesRegex(ValueError, "state changed"):
+            s.verify_source(snapshot, source, b"target")
+        esp.read_mac.return_value = b"other!"
+        with self.assertRaisesRegex(ValueError, "Wrong source"):
+            s.verify_source(snapshot, source, b"target")
+
+        with tempfile.TemporaryDirectory() as folder:
+            receipt = Path(folder) / "transfer"
+            target = {s.BASE: s.EMPTY}
+
+            def interrupted(addr, payload):
+                s.reserve(receipt, b"target")
+                target[addr] = payload[:512] + s.EMPTY[512:]
+                raise OSError("power failure")
+
+            with self.assertRaises(OSError):
+                s.restore(snapshot, fw, lambda a, n: target[a], interrupted, str)
+            self.assertEqual(receipt.stat().st_mode & 0o777, 0o600)
+            with self.assertRaises(FileExistsError):
+                s.reserve(receipt, b"second")
+            with self.assertRaisesRegex(ValueError, "occupied"):
+                s.restore(snapshot, fw, lambda a, n: target[a], interrupted, str)
+
     def test_ota(self):
         self.assertEqual(s.active_slot(lambda *_: b"\xff" * 32), 0)
         crc = zlib.crc32(struct.pack("<I", 2), 0xFFFFFFFF)
