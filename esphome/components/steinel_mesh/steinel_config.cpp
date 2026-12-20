@@ -55,7 +55,7 @@ struct Transfer {
   Digest expected{};
   uint64_t revision{}, pending{};
   uint32_t started{};
-  bool issued{};
+  bool issued{}, staged_setup{}, restart_allowed{};
   AsyncWebServerRequest *upload{};
   AsyncWebServerRequest *area_request{};
   std::unique_ptr<std::array<uint8_t, areas::MAX_SEALED>> sealed;
@@ -67,12 +67,13 @@ struct Transfer {
     area_request = nullptr;
     sealed.reset();
     pending = 0;
-    issued = false;
+    issued = staged_setup = restart_allowed = false;
   }
   void expire() {
     if (issued && uint32_t(millis() - started) >= 300000) reset();
   }
   void issue() {
+    restart_allowed = false;
     esp_fill_random(challenge.data(), challenge.size());
     started = millis();
     issued = true;
@@ -242,7 +243,7 @@ void SteinelMesh::config_chunk_(AsyncWebServerRequest *req, uint8_t *data, size_
     uint8_t device[6];
     if (std::string_view(static_cast<httpd_req_t *>(*req)->uri) != "/api/v2/config/import" ||
         !req->authenticate(web_username_.c_str(), web_password_.c_str()) ||
-        t.store.phase() != Phase::IDLE || !t.issued || esp_read_mac(device, ESP_MAC_WIFI_STA) != ESP_OK ||
+        t.store.phase() != Phase::IDLE || !t.issued || t.restart_allowed || esp_read_mac(device, ESP_MAC_WIFI_STA) != ESP_OK ||
         !t.store.binding(device, configured_, config_.mesh_uuid, config_.app_key, binding) ||
         !read_digest(req, "X-LP-SHA256", t.expected) ||
         !t.authorize(req, binding.key, binding.network, "import") || !t.store.begin(total)) return;
@@ -308,6 +309,14 @@ void SteinelMesh::config_api_(AsyncWebServerRequest *req) {
   if (esp_read_mac(device, ESP_MAC_WIFI_STA) != ESP_OK ||
       !store.binding(device, configured_, config_.mesh_uuid, config_.app_key, binding) ||
       (!configured_ && path == "/api/v2/config/changes")) return reject();
+  if (path == "/api/v2/config/restart") {
+    if (configured_ || !binding.paired || !t.restart_allowed || store.phase() != Phase::IDLE ||
+        !t.authorize(req, binding.key, binding.network, "restart")) return reject();
+    t.reset();
+    reboot_at_ = millis() + 2000;
+    reboot_pending_.store(true);
+    return send_json_(req, 200, R"({"restarting":true})");
+  }
   if (path == "/api/v2/config/import") {
     if (t.upload != req || store.phase() != Phase::COMPLETE) return reject();
     t.upload = nullptr;
@@ -330,7 +339,10 @@ void SteinelMesh::config_api_(AsyncWebServerRequest *req) {
            open_areas(store, binding.key, binding.network, catalog_, *t.sealed, t.area_size,
                       *plan, true, initial.get()) &&
            access_areas(*t.sealed, t.area_size, true, store.area_key(true));
-      if (ok) sender = initial->sender;
+      if (ok) {
+        sender = initial->sender;
+        t.staged_setup = true;
+      }
     } else if (ok) {
       std::lock_guard<std::mutex> lock(node_mutex_);
       ok = catalog_valid_ && open_areas(store, binding.key, binding.network, catalog_,
@@ -376,7 +388,11 @@ void SteinelMesh::config_api_(AsyncWebServerRequest *req) {
       if (!store.commit()) return reject();
       t.revision = t.pending;
     }
+    // Retain only the committed setup's challenge and digest for the
+    // separate restart proof. A fresh preview or the original timeout revokes it.
+    const bool allow_restart = commit && t.staged_setup;
     t.reset();
+    if (allow_restart) t.issued = t.restart_allowed = true;
   }
   if (path == "/api/v2/config/info" && store.phase() == Phase::IDLE) t.issue();
   std::string result = std::string("{\"pairing\":") + (binding.paired ? "1" : "0") +
@@ -388,7 +404,7 @@ void SteinelMesh::config_api_(AsyncWebServerRequest *req) {
       "\",\"device\":\"" + hex_bytes(device, 6) + "\",\"phase\":" + std::to_string(unsigned(store.phase())) +
       ",\"received\":" + std::to_string(store.received()) + ",\"pending\":" + std::to_string(t.pending);
   if (t.issued) result += ",\"challenge\":\"" + hex_bytes(t.challenge.data(), 16) + "\"";
-  if (!configured_ && binding.paired && can_bootstrap_) result += ",\"bootstrapFormat\":1";
+  if (!configured_ && binding.paired && can_bootstrap_) result += ",\"bootstrapFormat\":1,\"setupRestart\":true";
   if (path == "/api/v2/config/changes") {
     std::unique_ptr<ConfigChanges> log(new (std::nothrow) ConfigChanges{});
     {

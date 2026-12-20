@@ -14,10 +14,10 @@ const senderHex = ref("");
 const setupText = computed(() =>
   (
     ({
-      de: "Neue, exklusiv reservierte Senderadresse (hex)|Mesh-Einrichtung prüfen|Nach dem Neustart Geräte auswählen. Mesh bleibt bis dahin deaktiviert.|Einrichtung speichern",
-      en: "New exclusively reserved sender address (hex)|Preview Mesh setup|Select devices after restart. Mesh stays disabled until then.|Save setup",
-      pl: "Nowy zarezerwowany adres nadawcy (hex)|Sprawdź konfigurację Mesh|Wybierz urządzenia po ponownym uruchomieniu. Do tego czasu Mesh pozostaje wyłączony.|Zapisz konfigurację",
-      fr: "Nouvelle adresse réservée à cet émetteur (hex)|Vérifier la configuration Mesh|Choisissez les appareils après redémarrage. Le Mesh reste désactivé jusque-là.|Enregistrer la configuration",
+      de: "Neue, exklusiv reservierte Senderadresse (hex)|Mesh-Einrichtung prüfen|Nach dem Neustart Geräte auswählen. Mesh bleibt bis dahin deaktiviert.|Einrichtung speichern|Speichern und neu starten|Neustart angefordert",
+      en: "New exclusively reserved sender address (hex)|Preview Mesh setup|Select devices after restart. Mesh stays disabled until then.|Save setup|Save and restart|Restart requested",
+      pl: "Nowy zarezerwowany adres nadawcy (hex)|Sprawdź konfigurację Mesh|Wybierz urządzenia po ponownym uruchomieniu. Do tego czasu Mesh pozostaje wyłączony.|Zapisz konfigurację|Zapisz i uruchom ponownie|Zlecono ponowne uruchomienie",
+      fr: "Nouvelle adresse réservée à cet émetteur (hex)|Vérifier la configuration Mesh|Choisissez les appareils après redémarrage. Le Mesh reste désactivé jusque-là.|Enregistrer la configuration|Enregistrer et redémarrer|Redémarrage demandé",
     })[props.lang] ?? ""
   ).split("|"),
 );
@@ -34,6 +34,8 @@ const transfer = ref<{
   bootstrapFormat?: number;
   sender?: number;
   restartRequired?: boolean;
+  setupRestart?: boolean;
+  restarting?: boolean;
   targets?: {
     address: number;
     source: number;
@@ -526,7 +528,13 @@ async function run(action: string, id = "") {
       <p v-if="transfer?.pairing === 1">
         {{ pairingText[0] }} · archive_pairing
       </p>
-      <p v-if="transfer?.bootstrapFormat === 1 || transfer?.sender">
+      <p
+        v-if="
+          transfer?.bootstrapFormat === 1 ||
+          transfer?.sender ||
+          transfer?.restarting
+        "
+      >
         {{ setupText[2] }}
       </p>
       <p v-else-if="!transfer?.restartRequired">
@@ -559,7 +567,7 @@ async function run(action: string, id = "") {
         <button @click="gatewayAction('commit')">
           {{
             transfer.sender
-              ? setupText[3]
+              ? setupText[transfer.setupRestart ? 4 : 3]
               : transfer.targets?.length
                 ? profileLabels[3]
                 : archiveLabels[3]
@@ -673,6 +681,7 @@ async function run(action: string, id = "") {
         <span v-if="transfer.savedAreas || transfer.restartRequired">
           · {{ areaText[3] }}</span
         >
+        <span v-if="transfer.restarting"> · {{ setupText[5] }}</span>
         <span v-if="transfer.verified"> · {{ archiveLabels[6] }}</span>
       </p>
       <p v-if="failed" role="alert">{{ t[5] }}</p>

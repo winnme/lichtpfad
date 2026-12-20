@@ -844,6 +844,7 @@ static Route find_route(AsyncWebServerRequest *request) {
       {"/api/v2/config/validate", Route::CONFIG_V2, WRITE},
       {"/api/v2/config/commit", Route::CONFIG_V2, WRITE},
       {"/api/v2/config/discard", Route::CONFIG_V2, WRITE},
+      {"/api/v2/config/restart", Route::CONFIG_V2, WRITE},
       {"/api/health", Route::API_HEALTH, READ},
       {"/api/events", Route::API_EVENTS, READ},
       {"/api/operations", Route::API_OPERATIONS, READ},

@@ -210,12 +210,15 @@ def stage(
         )
         raise
     token = secrets.token_urlsafe(24)
+    proofs = {v: proof(key, challenge, digest, v) for v in ("commit", "discard")}
+    if sender is not None and info.get("setupRestart") is True:
+        proofs["restart"] = proof(key, challenge, digest, "restart")
     STAGED[net] = (
         token,
         time.monotonic() + 270,
         revision,
         digest,
-        {v: proof(key, challenge, digest, v) for v in ("commit", "discard")},
+        proofs,
         len(targets) if sender is None else 1,
         reservation,
     )
@@ -225,13 +228,19 @@ def stage(
         "bytes": len(blob),
         "view": view,
         "targets": targets,
-        **({"sender": sender} if sender is not None else {}),
+        **(
+            {"sender": sender, "setupRestart": "restart" in proofs}
+            if sender is not None
+            else {}
+        ),
         "archiveOnly": info.get("archiveOnly", False),
         "pairing": info.get("pairing", 0),
     }
 
 
 def finish(client, net, verb, token):
+    if verb not in ("commit", "discard"):
+        raise HTTPException(400, "Invalid commit action")
     staged = STAGED.get(net)
     if (
         not staged
@@ -256,13 +265,23 @@ def finish(client, net, verb, token):
     else:
         steinel.require(result["revision"] == revision - 1)
     del STAGED[net]
+    restarting = False
+    if verb == "commit" and "restart" in proofs:
+        # The archive has already been verified. A lost acknowledgement must
+        # never cause a second commit or undo the sender reservation.
+        try:
+            reply = request(client, "restart", b"", {"X-LP-Proof": proofs["restart"]})
+            restarting = isinstance(reply, dict) and reply.get("restarting") is True
+        except (httpx.HTTPError, ValueError):
+            pass
     return {
         "revision": result["revision"],
         "bytes": result["bytes"],
         "verified": verb == "commit",
         "archiveOnly": result.get("archiveOnly", False),
         "pairing": result.get("pairing", 0),
-        "restartRequired": verb == "commit" and count > 0,
+        "restartRequired": verb == "commit" and count > 0 and not restarting,
+        "restarting": restarting,
     }
 
 

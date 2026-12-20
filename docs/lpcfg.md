@@ -299,3 +299,19 @@ reservation even when commit acknowledgement is lost. No old sender
 sequence or replay records are imported.
 
 See the [commissioning decision](decisions/ADR-20261220-mesh-bootstrap.md).
+
+### First setup restart in 3.0.0-rc.8
+
+A blank paired gateway advertises `setupRestart: true` alongside
+`bootstrapFormat: 1`. After a successful Mesh setup commit the Manager
+checks the revision and the full exported archive digest. Only then does
+it POST an empty body to `/api/v2/config/restart` with the original
+transaction proof calculated for the separate verb `restart`.
+
+The endpoint requires gateway authentication and a committed setup on a
+still unconfigured board. It returns HTTP 200 with `{"restarting":true}`
+and schedules one restart after two seconds. A new challenge, the original
+five-minute deadline or using the proof ends the window. A discarded setup,
+an archive-only transfer and an already configured gateway cannot authorize
+a restart. On a missing acknowledgement, retain the sender reservation
+and verify the boot state before taking further action.

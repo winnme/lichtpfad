@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented in this file.
 
+## 3.0.0-rc.8 - Unreleased
+
+- Allow the paired Manager to restart a blank gateway after verifying a committed Mesh setup.
+
 ## 3.0.0-rc.7 - Unreleased
 
 - Replace direct Steinel JSON uploads with encrypted Manager commissioning for USB-paired blank gateways. Preserve running Mesh identities.

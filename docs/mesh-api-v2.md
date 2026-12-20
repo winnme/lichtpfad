@@ -11,6 +11,7 @@ The existing Digest authentication check precedes route dispatch. Send parameter
 | POST /api/v2/config/validate | Check the stored bytes, network and revision |
 | POST /api/v2/config/commit | Select the validated archive |
 | POST /api/v2/config/discard | Cancel a staged import |
+| POST /api/v2/config/restart | Request one restart after verified first Mesh setup on a paired blank gateway (rc.8) |
 | GET /api/v2/config/changes | Report journal support and current archive revision |
 | POST /api/v2/config/areas | Store authenticated read-only area mappings for next startup |
 | GET /api/v2/capabilities | API version and local vendor readiness |

@@ -354,6 +354,14 @@ def test_pairing_native_handlers_reject_wrong_key_and_restore_exact_archive(
         process.stdin.write(record)
 
         def handle(req):
+            if req.url.path.endswith("/restart") and req.headers.get("X-LP-Proof"):
+                wrong = httpx.Request(
+                    "POST", req.url, headers={"X-LP-Proof": "00" * 32}
+                )
+                assert send(wrong).status_code == 409
+            return send(req)
+
+        def send(req):
             fields = [
                 req.url.path.split("/")[-1],
                 req.headers.get("X-LP-SHA256", ""),
@@ -375,7 +383,7 @@ def test_pairing_native_handlers_reject_wrong_key_and_restore_exact_archive(
                 and info["archiveOnly"]
                 and not info["meshActivation"]
             )
-            for action in ["changes", "areas"]:
+            for action in ["changes", "areas", "restart"]:
                 with pytest.raises(httpx.HTTPStatusError):
                     gw.request(client, action)
             with pytest.raises(httpx.HTTPStatusError):
@@ -425,8 +433,15 @@ def test_pairing_native_handlers_reject_wrong_key_and_restore_exact_archive(
                     assert (
                         staged["sender"] == 0x1901 and gw.request(client, "boot") == 0
                     )
+                    assert staged["setupRestart"]
+                    proof = gw.STAGED["empty"][4]["restart"]
+                    with pytest.raises(httpx.HTTPStatusError):
+                        gw.request(client, "restart", b"", {"X-LP-Proof": proof})
                     result = gw.finish(client, "empty", verb, staged["token"].encode())
-                    assert result["restartRequired"] == (verb == "commit")
+                    assert result["restarting"] == (verb == "commit")
+                    assert not result["restartRequired"]
+                    with pytest.raises(httpx.HTTPStatusError):
+                        gw.request(client, "restart", b"", {"X-LP-Proof": proof})
                     assert gw.request(client, "boot") == (
                         0x1901 if verb == "commit" else 0
                     )
@@ -444,3 +459,39 @@ def test_pairing_native_handlers_reject_wrong_key_and_restore_exact_archive(
                 assert exc.value.status_code == 409
         process.stdin.close()
         assert process.wait(timeout=5) == 0
+
+
+def test_setup_restart_lost_reply_keeps_verified_commit(tmp_path, monkeypatch):
+    import hashlib
+    import time
+
+    import httpx
+
+    import gateway_config as gw
+
+    blob = b"verified readback"
+    digest = hashlib.sha256(blob).hexdigest()
+    reservation = tmp_path / "sender"
+    calls = []
+
+    def request(client, verb, *args):
+        calls.append(verb)
+        if verb == "restart":
+            raise httpx.ReadTimeout("gateway rebooted")
+        return {"revision": 1, "phase": 0, "bytes": len(blob)}
+
+    monkeypatch.setattr(gw, "request", request)
+    monkeypatch.setattr(gw, "export", lambda _: blob)
+    gw.STAGED["restart-test"] = (
+        "preview",
+        time.monotonic() + 60,
+        1,
+        digest,
+        {"commit": "commit-proof", "restart": "restart-proof"},
+        1,
+        reservation,
+    )
+    result = gw.finish(None, "restart-test", "commit", b"preview")
+    assert result["verified"] and result["restartRequired"] and not result["restarting"]
+    assert reservation.exists() and "restart-test" not in gw.STAGED
+    assert calls == ["commit", "restart"]

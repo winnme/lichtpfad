@@ -16,6 +16,7 @@ try {
   let checks = 0,
     simulations = 0;
   let archiveOnly = false;
+  let setupRestart = false;
   let configuration = { profiles: [], neighbors: [] };
   const device = {
     name: "Lamp",
@@ -139,6 +140,7 @@ try {
           json: {
             archiveOnly: true,
             sender: 0x1901,
+            setupRestart,
             token: "preview-id",
             revision: 1,
             bytes: 1024,
@@ -158,6 +160,20 @@ try {
         });
       }
       if (path === "api/portable/gateway/0/commit") {
+        if (archiveOnly && setupRestart) {
+          assert.deepEqual(
+            request.postDataBuffer(),
+            Buffer.from("\0\0preview-id"),
+          );
+          return route.fulfill({
+            json: {
+              revision: 1,
+              bytes: 1024,
+              restarting: true,
+              verified: true,
+            },
+          });
+        }
         assert.deepEqual(
           request.postDataBuffer(),
           Buffer.from("\0\0profile-id"),
@@ -450,6 +466,17 @@ try {
   await setup.click();
   await page.getByRole("button", { name: "Save setup" }).waitFor();
   await page.getByRole("button", { name: "Discard", exact: true }).click();
+  await page.getByRole("button", { name: "Check status", exact: true }).click();
+  await sender.waitFor();
+  setupRestart = true;
+  await sender.fill("1901");
+  await setup.click();
+  await page
+    .getByRole("button", { name: "Save and restart", exact: true })
+    .click();
+  await page
+    .getByText(/Revision 1.*Restart requested.*Readback verified/)
+    .waitFor();
   await page.getByRole("button", { name: "Check status", exact: true }).click();
   await sender.waitFor();
   assert.equal(
