@@ -34,7 +34,9 @@ class Board(NamedTuple):
         return ROOT / "esphome/.esphome/build" / self.folder / "build"
 
     def check_image(self):
-        image = (self.build / "firmware.ota.bin").read_bytes()
+        return self.validate_image((self.build / "firmware.ota.bin").read_bytes())
+
+    def validate_image(self, image):
         if (
             len(image) < 36
             or image[0] != 0xE9

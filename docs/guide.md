@@ -69,6 +69,8 @@ New installations use `winnme.lichtpfad`. For an existing installation, read the
 
 ## Operate and maintain
 
+See [signed releases and encrypted editor backups](guarded-updates.md) for the optional command-line workflow.
+
 - **One light** — Open **Devices**, use the switch or move the brightness slider. A pending command still needs confirmation. Open the device name to check readings, controls and diagnostic information.
 - **Several lights** — Open **Groups**, select a group and use **Edit membership** to review assignments before saving. Changing a sensor publication can affect other lights.
 - **Evening lighting** — Set the lights under **Devices**. Open **Scenes**, scan the devices and choose **New scene**. Select the lamps and store the scene. In **Schedules**, create a schedule, select the scene, choose sunset and enter the location. Check the weekdays and enable the schedule. The gateway uses Europe/Berlin time.

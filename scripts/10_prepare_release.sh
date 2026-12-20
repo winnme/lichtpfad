@@ -11,7 +11,7 @@ if [[ ${1:-} == --incremental ]]; then clean=false; shift; fi
 [[ $# -le 1 ]] || { echo 'Usage: 10_prepare_release.sh [--incremental] [version]' >&2; exit 1; }
 DEFAULT_VERSION="$(sed -n 's/^[[:space:]]*project_version:[[:space:]]*"\([^"]*\)"/\1/p' "$CONFIG")"
 VERSION="${1:-$DEFAULT_VERSION}"
-[[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.[1-9][0-9]*)?$ && ${#VERSION} -le 23 ]] || {
+[[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(beta|rc)\.[1-9][0-9]*)?$ && ${#VERSION} -le 23 ]] || {
   echo "Invalid project version: ${VERSION:-missing}" >&2
   exit 1
 }
