@@ -1,6 +1,6 @@
 name: Lichtpfad Manager
 slug: lichtpfad_manager
-version: 2.0.1-alpha.31
+version: 2.0.1-alpha.32
 description: Local inventory and diagnostics for Lichtpfad gateways and Steinel Mesh devices
 arch: [amd64, aarch64]
 startup: application

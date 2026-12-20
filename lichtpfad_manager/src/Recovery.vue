@@ -3,6 +3,7 @@ import { ref } from "vue";
 const p = defineProps<{ base: string; lang: string; snapshots: string[] }>();
 import { translate } from "./managerText";
 const t = (key: string) => translate(p.lang, key);
+const rehearsal = ref<any>();
 const password = ref(""),
   file = ref<File>(),
   busy = ref(false),
@@ -12,6 +13,7 @@ const password = ref(""),
   stage = ref<any>();
 async function run(action: string, id = "") {
   if (busy.value) return;
+  rehearsal.value = undefined;
   if (
     action === "restore" &&
     !confirm(t("Replace profiles and neighbors locally?"))
@@ -41,7 +43,9 @@ async function run(action: string, id = "") {
       body: new Blob([
         new Uint8Array([pass.length & 255, pass.length >> 8]),
         pass,
-        action === "stage" ? new Uint8Array([n & 255, n >> 8]) : "",
+        ["stage", "rehearse"].includes(action)
+          ? new Uint8Array([n & 255, n >> 8])
+          : "",
         payload,
       ]),
     });
@@ -60,7 +64,8 @@ async function run(action: string, id = "") {
       return;
     }
     const result = await response.json();
-    if (action === "inspect") preview.value = result;
+    if (action === "rehearse") rehearsal.value = result;
+    else if (action === "inspect") preview.value = result;
     else if (action === "stage") stage.value = result;
     else {
       stage.value = undefined;
@@ -98,7 +103,7 @@ async function run(action: string, id = "") {
             accept=".lpr"
             @change="
               file = ($event.target as HTMLInputElement).files?.[0];
-              preview = undefined;
+              preview = rehearsal = undefined;
             "
           />
           <button :disabled="!file" @click="run('inspect')">
@@ -124,11 +129,24 @@ async function run(action: string, id = "") {
               )
             }}
           </p>
-          <input maxlength="4" placeholder="Hex" v-model="sender" />
+          <input
+            maxlength="4"
+            placeholder="Hex"
+            v-model="sender"
+            @input="rehearsal = undefined"
+          />
           <button
             :disabled="!/^[0-7][0-9a-f]{3}$/i.test(sender) || sender === '0000'"
-            @click="run('stage')"
+            @click="run('rehearse')"
           >
+            {{ t("migrationDryRun") }}
+          </button>
+          <p v-if="rehearsal">
+            ✓ {{ rehearsal.nodes }} {{ t("nodes") }} · {{ rehearsal.elements }}
+            {{ t("elements") }} · LPM1 {{ rehearsal.bytes }} B ·
+            {{ t("migrationScope") }}
+          </p>
+          <button :disabled="!rehearsal" @click="run('stage')">
             {{ t("Stage migration") }}
           </button>
         </template></template

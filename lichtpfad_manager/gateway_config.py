@@ -97,6 +97,13 @@ def archive_key(info, data, pairing):
     return app
 
 
+def sender_path(directory, network, sender):
+    slot = hashlib.sha256(
+        UUID(network).bytes + sender.to_bytes(2, "little")
+    ).hexdigest()
+    return Path(directory) / ("sender-" + slot)
+
+
 def reserve_sender(path, digest):
     # A missing acknowledgement cannot prove that the ESP did not commit.
     try:
@@ -145,10 +152,7 @@ def stage(
         ):
             raise HTTPException(409, "Mesh setup requires a blank paired gateway")
         sealed = seal_areas(mesh_setup.encode(data, sender), info, blob, app)
-        slot = hashlib.sha256(
-            UUID(data["meshUUID"]).bytes + sender.to_bytes(2, "little")
-        ).hexdigest()
-        reservation = Path(directory) / ("sender-" + slot)
+        reservation = sender_path(directory, data["meshUUID"], sender)
         if reservation.exists():
             raise HTTPException(409, "Sender address already reserved")
     if profiles:

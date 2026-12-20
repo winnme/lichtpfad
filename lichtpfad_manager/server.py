@@ -34,6 +34,7 @@ import gateway_config
 import journal
 import live_reference
 import lpcfg
+import mesh_setup
 import portable
 import profile_runtime
 import recovery
@@ -1847,6 +1848,20 @@ def submit(index: int, token: str, request: Request):
     return result
 
 
+def migration_report(directory, raw, sender):
+    data = steinel.parse(raw)
+    projection = mesh_setup.encode(data, sender)
+    reservation = gateway_config.sender_path(directory, data["meshUUID"], sender)
+    if reservation.exists():
+        raise HTTPException(409, "Sender already reserved")
+    return {
+        "sender": sender,
+        "nodes": len(data["nodes"]),
+        "elements": sum(len(n["elements"]) for n in data["nodes"]),
+        "bytes": len(projection),
+    }
+
+
 def recover(index, action, password, payload):
     try:
         if action == "export":
@@ -1855,11 +1870,15 @@ def recover(index, action, password, payload):
             )
             return portable.download("lichtpfad.lpr", recovery.seal(record, password))
         sender = None
-        if action == "stage":
+        if action in ("stage", "rehearse"):
             sender = int.from_bytes(payload[:2], "little")
             payload = payload[2:]
         record, raw = recovery.unpack(payload, password)
         config = Configuration.model_validate(record["configuration"])
+        if action in ("stage", "rehearse"):
+            report = migration_report(DATA, raw, sender)
+            if action == "rehearse":
+                return report
         if action == "editor":
             return portable.download(
                 "editor.json",
@@ -1912,7 +1931,9 @@ def recover(index, action, password, payload):
 @app.post("/api/{index}/recovery/{action}")
 async def recovery_action(
     index: int,
-    action: Literal["export", "inspect", "editor", "archive", "restore", "stage"],
+    action: Literal[
+        "export", "inspect", "editor", "archive", "restore", "stage", "rehearse"
+    ],
     request: Request,
 ):
     body = bytearray()

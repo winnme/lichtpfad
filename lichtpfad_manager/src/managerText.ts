@@ -1,4 +1,5 @@
 export const messages: Record<string, [string, string, string, string]> = {
+  elements: ["Elemente", "Elements", "Éléments", "Elementy"],
   alphaScope: [
     "Alpha für bestehende Netze. Provisionierung, Geräte-Reset und Lampen-DFU sind gesperrt.",
     "Existing networks alpha. Provisioning, device reset and lamp DFU are disabled.",
@@ -46,6 +47,18 @@ export const messages: Record<string, [string, string, string, string]> = {
     "No unique model binding",
     "Liaison de modèle ambiguë ou absente",
     "Brak jednoznacznego powiązania modelu",
+  ],
+  migrationDryRun: [
+    "Migration offline testen",
+    "Rehearse migration offline",
+    "Tester la migration hors ligne",
+    "Przetestuj migrację offline",
+  ],
+  migrationScope: [
+    "Kein Funkzugriff. Reservierung und Zielgerät vor Aktivierung separat prüfen.",
+    "No radio access. Verify reservation and target separately before activation.",
+    "Sans accès radio. Vérifier la réservation et la cible avant activation.",
+    "Bez połączenia radiowego. Sprawdź rezerwację i cel przed aktywacją.",
   ],
   resilience: [
     "Betrieb und Sicherungen prüfen",

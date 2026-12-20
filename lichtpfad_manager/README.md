@@ -1,6 +1,6 @@
 # Lichtpfad Manager
 
-Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.1-alpha.31 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 3.2.0. This restricted alpha covers existing networks. Direct commissioning, physical reset and lamp firmware installation are disabled in the add-on. Do not rely on the add-on for recovery of Mesh keys.
+Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.1-alpha.32 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 3.2.0. This restricted alpha covers existing networks. Direct commissioning, physical reset and lamp firmware installation are disabled in the add-on. Do not rely on the add-on for recovery of Mesh keys.
 
 For an existing installation, [export the previous manager configuration](../docs/migration.md) before changing the add-on ID.
 
@@ -332,7 +332,7 @@ must stay within its maximum. The editor preserves unknown fields.
 
 ### Recover the original after editing
 
-Starting with 2.0.1-alpha.31 a new edited LPCFG includes the first input
+Starting with 2.0.1-alpha.32 a new edited LPCFG includes the first input
 file as an encrypted, compressed original. Further edits retain that
 original. **Download original** returns those exact bytes. Under
 **Differences from original**, the Manager shows the number of structural
@@ -608,3 +608,19 @@ file. Use `make private-verify IP=192.168.10.3` to check the new credential
 without sending another change. A failure is inconclusive while the device
 is offline. Only after verifying access should you move the reserved file
 to a secure credential store. Rotation never overwrites an existing file.
+
+### Offline replacement rehearsal
+
+In Projects, open Portable recovery and migration. Export an LPR from a
+complete snapshot and inspect it with its archive password. Enter a fresh,
+exclusively reserved four-digit hexadecimal sender. Run the offline
+rehearsal before staging. The Manager authenticates the LPR, the embedded
+LPCFG and editor checksums, validates local settings, builds the LPM1
+projection in memory, and checks prior local reservations. The report
+contains counts and projected size. It sends no radio commands and never
+reserves the sender. Staging repeats these checks.
+
+The rehearsal cannot establish that an address is unused on other
+controllers. It also cannot prove available flash, pairing or recovery on
+a replacement. Keep those checks separate. Preserve the HA add-on backup
+for Manager-only data such as audit history, roles and reservations.
