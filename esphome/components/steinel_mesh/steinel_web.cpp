@@ -1507,6 +1507,7 @@ enum class Route : uint8_t {
   UNKNOWN,
   INDEX_PAGE,
   LAMP_PACKAGE, API_MODEL, API_COMMISSION, API_CAPABILITIES, API_PROPERTIES, API_READ, API_LC_APPLY, API_JOBS,
+  CONFIG_V2,
   API_HEALTH,
   API_EVENTS,
   API_OPERATIONS,
@@ -1552,6 +1553,14 @@ static Route find_route(AsyncWebServerRequest *request) {
       {"/api/v2/lc/apply", Route::API_LC_APPLY, WRITE},
       {"/api/v2/jobs", Route::API_JOBS, READ},
       {"/api/v2/topology", Route::API_GROUPS, READ},
+      {"/api/v2/config/info", Route::CONFIG_V2, READ},
+      {"/api/v2/config/status", Route::CONFIG_V2, READ},
+      {"/api/v2/config/export", Route::CONFIG_V2, READ},
+      {"/api/v2/config/changes", Route::CONFIG_V2, READ},
+      {"/api/v2/config/import", Route::CONFIG_V2, WRITE},
+      {"/api/v2/config/validate", Route::CONFIG_V2, WRITE},
+      {"/api/v2/config/commit", Route::CONFIG_V2, WRITE},
+      {"/api/v2/config/discard", Route::CONFIG_V2, WRITE},
       {"/api/health", Route::API_HEALTH, READ},
       {"/api/events", Route::API_EVENTS, READ},
       {"/api/operations", Route::API_OPERATIONS, READ},
@@ -1704,6 +1713,7 @@ void SteinelMesh::handleRequest(AsyncWebServerRequest *request) {
        (route == Route::API_MODEL && std::string_view(request->arg("action").c_str()) == "apply")))
     return send_json_(request, 403, R"({"error":"change_factory_password"})");
   switch (route) {
+    case Route::CONFIG_V2: return config_api_(request);
     case Route::INDEX_PAGE: return this->handle_index_(request);
     case Route::LAMP_PACKAGE: return lamp_package_(request);
     case Route::API_MODEL: return model_api_(request);
@@ -2262,6 +2272,7 @@ void SteinelMesh::handle_node_control_(AsyncWebServerRequest *request) {
 
 void SteinelMesh::handleBody(AsyncWebServerRequest *request, uint8_t *data, size_t len,
                               size_t index, size_t total) {
+  if (find_route(request) == Route::CONFIG_V2) return config_chunk_(request, data, len, index, total);
   if (find_route(request) == Route::LAMP_PACKAGE) return lamp_chunk_(request, data, len, index, total);
   char decoded[32];
   if (route_path(request, decoded) != "/steinel/import") return;

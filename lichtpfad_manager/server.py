@@ -134,6 +134,12 @@ def fetch(item, path, values=None):
         raise HTTPException(502, "Gateway request failed") from None
 
 
+@app.post("/api/portable/gateway/{index}/{action}")
+async def gateway_archive(index: int, action: str, request: Request):
+    item, net = gateway(index)
+    return await portable.handle(action, request, DATA, peer=(item, net))
+
+
 @app.post("/api/portable/{action}")
 async def portable_backup(action: str, request: Request):
     return await portable.handle(action, request, DATA)

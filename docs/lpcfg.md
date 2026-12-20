@@ -62,7 +62,7 @@ backup path for the additional offline round trip. Set LICHTPFAD_SOURCES
 to the private source directory for the optional APK, vendor catalog,
 terminology and schema checks. Keep both inputs outside the repository.
 
-## Storage prototype
+## Storage on a provisioned gateway
 
 The C++ store writes 512-byte blocks in an inactive NVS slot and switches
 one selector only after a verifier accepts the stored bytes. Reopen after
@@ -71,6 +71,36 @@ in RAM. It does not erase encrypted inactive blocks, which consume space
 until reused. Capacity is a conservative estimate and writes can still fail.
 
 The host test substitutes an in-memory NVS and compares against the exact
-Manager ciphertext. Production authentication, pairing, active Mesh import
-and HTTP routes remain pending. The prototype is deliberately disconnected
-from the running firmware. This test is not a hardware recovery test.
+Manager ciphertext. The host test does not replace a hardware recovery test.
+
+### Gateway API in 3.0.0-rc.1
+
+All routes below are relative to /api/v2/config/ and require Digest
+authentication. The only active change is which archive is available.
+Use a trusted LAN and change the default administrator password.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | status | Revision, capacity, phase and received bytes |
+| GET | info | As above plus a fresh challenge when idle |
+| POST | import | Stage an application/octet-stream body |
+| POST | validate | Read staged blocks back and check header and digest |
+| POST | commit | Select a verified archive |
+| POST | discard | Drop the pending operation |
+| GET | export | Download the selected encrypted file |
+| GET | changes | Report journal capability and archive revision |
+
+Phases 0 through 4 mean idle, receiving, complete, validated and error.
+A challenge lasts five minutes. Requesting info again while idle replaces
+the challenge. The Manager confirmation token expires after 270 seconds.
+A new file must have the current network UUID and a higher revision.
+
+The pairing context is ASCII LPCF-pair-v1/{device}/{network}. Use lowercase
+hex without separators for the six MAC bytes and the sixteen UUID bytes.
+Derive a device key with HMAC-SHA256 using the active application key and
+this context. Send the lowercase SHA-256 digest of the complete file in
+X-LP-SHA256 on import. X-LP-Proof is lowercase HMAC-SHA256 under the device
+key over ASCII {action}/{challenge}/{digest}, using import, commit or discard
+as the action. The manager authenticates the AES-GCM envelope separately.
+The ESP never receives the recovery passphrase. See the [decision record](
+decisions/ADR-20261220-gateway-archive.md) for limitations.

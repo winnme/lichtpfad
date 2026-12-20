@@ -8,6 +8,61 @@ const labels: Record<string, string> = {
   pl: "Podgląd|Hasło kopii (minimum 12 bajtów)|Szyfruj|Pobierz oryginał (zawiera klucze)|Diagnostyka|Sprawdź plik i hasła|Hasło w chmurze|Hasło sejfu (minimum 12 bajtów)|Zaloguj i zapisz|Wczytaj sieci|Usuń konto|Obszary|Produkty|Światło główne|Światło bazowe|Próg zmierzchu|Czujnik jasności grupy|Pełna automatyka|Przechowuj hasła oddzielnie. Brak zapisu do urządzeń.|Nr historii|Zaktualizowany JSON (zawiera klucze)|Czujnik ruchu|Sceny|Regulacja stałego światła|Wł.|Wył.|Nieprzypisane|Czas świecenia|Czas pracy|Czas oszczędzania|Grupy sąsiednie|Harmonogramy|Podsceny",
 };
 const t = computed(() => labels[props.lang].split("|"));
+const transfer = ref<{
+  token?: string;
+  revision: number;
+  bytes: number;
+  verified?: boolean;
+  capacity?: number;
+}>();
+const archiveLabels = computed(() =>
+  ({
+    de: "Gateway-Sicherung|Status abrufen|Übertragung prüfen|Sicherung speichern|Verwerfen|Vom Gateway herunterladen|Rücklesen erfolgreich|Ersetzt nur die Sicherung auf dem Gateway. Die aktive Mesh-Konfiguration bleibt erhalten.",
+    en: "Gateway backup|Check status|Stage backup|Save backup|Discard|Download from gateway|Readback verified|Replaces only the gateway backup. The active Mesh configuration is preserved.",
+    fr: "Sauvegarde de la passerelle|État|Préparer|Enregistrer|Annuler|Télécharger depuis la passerelle|Relecture vérifiée|Seule la sauvegarde sera remplacée. La configuration Mesh reste active.",
+    pl: "Kopia bramki|Stan|Przygotuj|Zapisz kopię|Odrzuć|Pobierz z bramki|Odczyt potwierdzony|Zastępuje tylko kopię na bramce. Aktywna konfiguracja Mesh pozostaje bez zmian.",
+  })[props.lang]!.split("|"),
+);
+async function gatewayAction(action: string) {
+  busy.value = true;
+  failed.value = false;
+  try {
+    const secret = new TextEncoder().encode(
+      ["stage", "export"].includes(action) ? pass.value : "",
+    );
+    if (secret.length > 512) throw Error();
+    const payload =
+      action === "stage" ? file.value! : (transfer.value?.token ?? "");
+    const res = await fetch(
+      "api/portable/gateway/" + props.gateway + "/" + action,
+      {
+        method: "POST",
+        headers: { "X-Steinel": "1" },
+        body: new Blob([
+          new Uint8Array([secret.length & 255, secret.length >> 8]),
+          secret,
+          payload,
+        ]),
+      },
+    );
+    if (!res.ok) throw Error();
+    if (action === "export") {
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(await res.blob());
+      link.download = "lichtpfad.lpcfg";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    } else {
+      const result = await res.json();
+      transfer.value = result;
+      if (result.view) preview.value = result.view;
+    }
+  } catch {
+    failed.value = true;
+  } finally {
+    busy.value = false;
+  }
+}
 const transaction = ref<number>();
 const file = ref<File>(),
   preview = ref<any>(),
@@ -109,7 +164,7 @@ async function run(action: string, id = "") {
   <article>
     <h2>Steinel Connect · LPCFG</h2>
     <p>{{ t[18] }}</p>
-    <fieldset :disabled="busy">
+    <fieldset :disabled="busy || !!transfer?.token">
       <details>
         <summary>Steinel Cloud</summary>
         <input type="email" placeholder="Email" v-model="email" />
@@ -162,6 +217,29 @@ async function run(action: string, id = "") {
           {{ t[20] }}
         </button>
       </div>
+    </fieldset>
+    <fieldset :disabled="busy">
+      <legend>{{ archiveLabels[0] }}</legend>
+      <p>{{ archiveLabels[7] }}</p>
+      <template v-if="transfer?.token">
+        <button @click="gatewayAction('commit')">{{ archiveLabels[3] }}</button>
+        <button @click="gatewayAction('discard')">
+          {{ archiveLabels[4] }}
+        </button>
+      </template>
+      <template v-else>
+        <button @click="gatewayAction('status')">{{ archiveLabels[1] }}</button>
+        <button :disabled="!file || !pass" @click="gatewayAction('stage')">
+          {{ archiveLabels[2] }}
+        </button>
+        <button :disabled="!pass" @click="gatewayAction('export')">
+          {{ archiveLabels[5] }}
+        </button>
+      </template>
+      <p v-if="transfer">
+        Revision {{ transfer.revision }} · {{ transfer.bytes }} B
+        <span v-if="transfer.verified"> · {{ archiveLabels[6] }}</span>
+      </p>
       <p v-if="failed" role="alert">{{ t[5] }}</p>
     </fieldset>
     <template v-if="preview">

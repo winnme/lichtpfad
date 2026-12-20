@@ -60,7 +60,7 @@ For read-only Cloud import, sign in with a separate vault passphrase.
 The add-on stores the account encrypted in /data/cloud.enc. After reopening
 the panel, enter the vault passphrase and load networks. Select one to use
 its backup as input. Use Forget account to delete the local credential file.
-Older Supervisor snapshots may retain encrypted copies. The manager does
+Older Supervisor snapshots may retain encrypted copies. Before staging, the manager does
 not keep the selected backup after leaving this panel. Download it before
 navigating away. Use the [format notes](../docs/lpcfg.md) for test instructions.
 
@@ -71,3 +71,18 @@ The product UUID, address and prior value must match. Conflicts, ambiguous
 profiles and fractional lux or seconds block export. Other transaction states
 are skipped. The download contains plain Mesh keys. Compatibility with the
 original app still needs an import test. This operation never uploads a file.
+
+## Gateway backup with firmware 3.0.0-rc.1
+
+Select a configured gateway and open **Backup and diagnostics**. Choose a
+full JSON or portable backup of the same network and enter the recovery
+passphrase. Select **Stage backup** to transfer the encrypted archive.
+Review the preview, then select **Save backup** or **Discard** within four
+minutes. Saving downloads and compares the complete encrypted file before
+reporting success. Download from gateway checks the passphrase and archive
+before returning a portable file. Keep the passphrase separately.
+
+The Manager retains encrypted copies in /data/archives, including the prior
+archive when replacing one. These files count toward add-on backup size.
+This operation preserves active Mesh identities and lamp settings. Use
+the gateway's existing provisioning flow for an empty 2.x device.

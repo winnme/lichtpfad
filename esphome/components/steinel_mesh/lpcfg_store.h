@@ -30,6 +30,17 @@ class LpcfgStore {
     return ready_;
   }
 
+  bool ready() const { return ready_; }
+  bool header(uint8_t *out) {
+    if (!ready_ || !size() || phase_ == Phase::RECEIVING) return false;
+    char key[12];
+    block_key(key, active_, 0);
+    size_t n = BLOCK;
+    if (nvs_get_blob(handle_, key, buffer_.data(), &n) != ESP_OK || n != std::min(size(), BLOCK))
+      return false;
+    std::memcpy(out, buffer_.data(), 32);
+    return true;
+  }
   size_t size() const { return active_ >> 1; }
   Phase phase() const { return phase_; }
   size_t received() const { return received_; }

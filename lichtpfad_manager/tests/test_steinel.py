@@ -342,3 +342,66 @@ def test_lpcfg_schema_one_remains_readable(network):
     )
     blob = header + lpcfg.cipher(secret, salt).encrypt(nonce, payload, header)
     assert lpcfg.decode(blob, secret) == (raw, 9, [])
+
+
+def test_gateway_stage_commit_readback(network, tmp_path):
+    import hashlib
+    import hmac
+    import json
+
+    import httpx
+
+    import gateway_config as gw
+    import lpcfg
+
+    key = os.urandom(24)
+    raw = json.dumps(network).encode()
+    challenge = os.urandom(16).hex()
+    device = "001122334455"
+    info = {
+        "phase": 0,
+        "device": device,
+        "revision": 0,
+        "network": network["meshUUID"],
+        "appIndex": 1,
+        "capacity": 16384,
+        "bytes": 0,
+        "challenge": challenge,
+    }
+    staged = b""
+
+    def handle(req):
+        nonlocal staged
+        action = req.url.path.split("/")[-1]
+        if action == "import":
+            staged = req.content
+            assert req.headers["X-LP-SHA256"] == hashlib.sha256(staged).hexdigest()
+        if action in ("commit", "import", "discard"):
+            pair = hmac.digest(
+                bytes.fromhex(network["appKeys"][0]["key"]),
+                f"LPCF-pair-v1/{device}/{info['network']}".encode(),
+                "sha256",
+            )
+            assert req.headers["X-LP-Proof"] == gw.proof(
+                pair, challenge, hashlib.sha256(staged).hexdigest(), action
+            )
+        if action == "commit":
+            info.update(phase=0, revision=1, bytes=len(staged))
+        if action == "validate":
+            info.update(phase=3, pending=1)
+        if action == "export":
+            return httpx.Response(200, content=staged)
+        return httpx.Response(200, json=info)
+
+    with httpx.Client(
+        transport=httpx.MockTransport(handle), base_url="http://test"
+    ) as client:
+        preview = gw.stage(client, tmp_path, "test", raw, key)
+        assert info["revision"] == 0 and lpcfg.decode(staged, key)[0] == raw
+        with pytest.raises(gw.HTTPException):
+            gw.finish(client, "test", "commit", b"incorrect")
+        token = preview["token"].encode()
+        assert gw.finish(client, "test", "commit", token)["verified"]
+        with pytest.raises(gw.HTTPException):
+            gw.finish(client, "test", "commit", token)
+        assert next((tmp_path / "archives").glob("*.lpcfg")).read_bytes() == staged

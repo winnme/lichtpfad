@@ -14,6 +14,7 @@ from cryptography.exceptions import InvalidTag
 from fastapi import HTTPException, Request, Response
 from starlette.concurrency import run_in_threadpool
 
+import gateway_config
 import lpcfg
 import steinel
 
@@ -145,7 +146,7 @@ def cloud(action, password, body, path):
         return entries
 
 
-async def handle(action, request: Request, directory, rows=None):
+async def handle(action, request: Request, directory, rows=None, peer=None):
     limit = (
         8192
         if action in ("login", "networks", "network", "logout")
@@ -161,6 +162,15 @@ async def handle(action, request: Request, directory, rows=None):
         steinel.require(size <= 512 and size + 2 <= len(body))
         password = bytes(body[2 : size + 2])
         payload = bytes(body[size + 2 :])
+        if peer:
+            result = await run_in_threadpool(
+                gateway_config.exchange, *peer, directory, action, payload, password
+            )
+            return (
+                download("lichtpfad.lpcfg", result)
+                if isinstance(result, bytes)
+                else result
+            )
         if action in ("login", "networks", "network", "logout"):
             return await run_in_threadpool(
                 cloud, action, password, payload, directory / "cloud.enc"
@@ -168,7 +178,9 @@ async def handle(action, request: Request, directory, rows=None):
         steinel.require(len(payload) <= lpcfg.LIMIT)
         return await run_in_threadpool(convert, action, password, payload, rows)
     except httpx.HTTPError:
-        raise HTTPException(502, "Cloud request failed") from None
+        raise HTTPException(
+            502, "Gateway request failed" if peer else "Cloud request failed"
+        ) from None
     except (
         ValueError,
         TypeError,

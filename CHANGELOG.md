@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented in this file.
 
+## 3.0.0-rc.1 - Unreleased
+
+- Stage and verify encrypted Manager backups on an existing gateway. Preserve Mesh sender state and the 2.x migration paths.
+
 ## 2.12.1 - Unreleased
 
 - Adapt idle polling and the first verification read to recent responses from the output element. Keep explicit controls, discovery and sensor polling independent.
