@@ -126,3 +126,16 @@ omit. A confirmed live binding permits a diagnostic read. An explicit
 negative overrides stale catalog data. Keep writes gated by the imported
 model, matching UUID and a fresh observation. Preserve directed neighbour
 edges in offline copies and keep unknown manufacturer values as raw bytes.
+
+## Stop an approved LC restoration on the first uncertain result
+
+**Id:** b212856e-2eee-4e45-8636-e25047b72e85
+**Type:** decision
+**Status:** active
+**Evidence:** confirmed
+**Revisit when:** the gateway supports atomic multi-property writes
+
+Long-running synchronous restores can lose the connection after a successful
+write. Issue one short-lived token at a time and require fresh proof for
+every field. Never repeat an unconfirmed action. Preserve each completed
+field so a later device read can reconcile a partial restore.

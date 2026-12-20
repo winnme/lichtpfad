@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onBeforeUnmount } from "vue";
+import { computed, ref, onBeforeUnmount, watch } from "vue";
 const p = defineProps<{
   labels: string[];
   devices: any[];
@@ -21,6 +21,7 @@ function cancel() {
   stopped.value = true;
 }
 onBeforeUnmount(cancel);
+watch(() => p.base, cancel, { flush: "sync" });
 const vendorFields = ref(new Map<number, string>());
 const single = ref(0);
 async function catalog() {
@@ -143,6 +144,73 @@ async function scan(device: any, repeat = false) {
     busy.value = false;
   }
 }
+const drift = computed(() =>
+  rows.value.filter(
+    (r) =>
+      r.model === "lc" &&
+      r.target != null &&
+      r.actual != null &&
+      r.target !== r.actual &&
+      (r.field < 50 || r.field > 53),
+  ),
+);
+async function restore() {
+  const plan = drift.value.slice();
+  if (!plan.length) return;
+  cancel();
+  stopped.value = false;
+  busy.value = true;
+  try {
+    const first = plan[0];
+    const preview = await p.request(p.base + "restore-plan", {
+      address: first.address,
+      uuid: first.uuid,
+      element: first.element,
+      fields: plan.map((r) => r.field),
+    });
+    if (
+      stopped.value ||
+      preview.rows.length !== plan.length ||
+      !preview.rows.every(
+        (v: any, i: number) =>
+          v.field === plan[i].field &&
+          v.uuid === plan[i].uuid &&
+          v.before === plan[i].actual &&
+          v.desired === plan[i].target &&
+          v.element === plan[i].element,
+      )
+    )
+      throw Error();
+    if (
+      !confirm(
+        t("restoreTargets") +
+          " · " +
+          first.address +
+          "?\n" +
+          plan
+            .map((r) => r.label + " · " + r.actual + " → " + r.target)
+            .join("\n"),
+      )
+    )
+      return;
+    let token = preview.token;
+    for (const r of plan) {
+      if (stopped.value || !token) break;
+      const result = await p.request(p.base + "restore-step/" + token, {});
+      status.value = r.label + " · " + t(result.row.state);
+      if (result.row.state !== "confirmed") {
+        r.actual = undefined;
+        break;
+      }
+      r.actual = result.row.actual;
+      token = result.token;
+    }
+  } catch {
+    status.value = t("Read again");
+  } finally {
+    busy.value = false;
+  }
+}
 async function send(row: any) {
   cancel();
   busy.value = true;
@@ -242,6 +310,9 @@ async function send(row: any) {
       {{ vendor ? (single ? 1 : vendorFields.size) : labels.length }}
       {{ status }}
     </p>
+    <button v-if="drift.length" :disabled="busy" @click="restore">
+      {{ t("restoreTargets") }} ({{ drift.length }})
+    </button>
     <article v-for="r in rows">
       {{ r.label }} · {{ r.previous ?? "—" }} → {{ r.actual ?? "—" }}
       <strong

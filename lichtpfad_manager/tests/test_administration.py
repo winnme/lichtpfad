@@ -495,3 +495,85 @@ def test_complete_property_catalog_validates_width_and_job(monkeypatch):
                 server.lc_job({}, 3, field, vendor=True)
         else:
             assert server.lc_job({}, 3, field, vendor=True)[0] == "00" * 32
+
+
+@pytest.mark.parametrize(
+    "failure", ["none", "timeout", "uuid", "restart", "drift", "target"]
+)
+def test_restore_bound_single_use_stops_on_change(tmp_path, monkeypatch, failure):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(server, "DATA", tmp_path)
+    monkeypatch.setattr(server, "gateway", lambda _: ({}, "net"))
+    monkeypatch.setattr(server.time, "sleep", lambda _: None)
+    uid = "d" * 32
+    node = {
+        "address": 2,
+        "element": 3,
+        "uuid": uid,
+        "uptime_ms": 400,
+        "selected": True,
+        "available": True,
+        "verified": True,
+        "pending_controls": 0,
+        "models": [
+            {"model": 0x1310, "element": 3, "company": None, "imported_app_key": 0}
+        ],
+    }
+    monkeypatch.setattr(server, "fetch", lambda *_: {"nodes": [node]})
+    for field in [46, 47]:
+        server.sample("net", node, field, 0, "lc")
+        server.pin(0, "lc", field, server.Baseline(uuid=uid, element=3, actual=0))
+        server.sample("net", node, field, 10, "lc")
+    request = SimpleNamespace(headers={"x-remote-user-id": "a"})
+    command = server.RestoreBatch(address=2, uuid=uid, element=3, fields=[46, 47])
+    plan = server.restore_plan(0, command, request)
+    token = plan["token"]
+    writes = []
+
+    def job(item, element, field, write=None):
+        if write:
+            writes.append(field)
+            if failure == "timeout":
+                raise HTTPException(504)
+            return write["value"], 6
+        return (11 if failure == "drift" else 10), 5
+
+    monkeypatch.setattr(server, "lc_job", job)
+    if failure == "uuid":
+        node["uuid"] = "a" * 32
+    if failure == "restart":
+        node["uptime_ms"] = 10
+    if failure == "target":
+        server.pin(0, "lc", 46, server.Baseline(uuid=uid, element=3, actual=10))
+    with pytest.raises(HTTPException):
+        server.restore_step(0, token, SimpleNamespace(headers={}))
+    result = server.restore_step(0, token, request)
+    with pytest.raises(HTTPException):
+        server.restore_step(0, token, request)
+    if failure == "none":
+        assert result["token"]
+        second = server.restore_step(0, result["token"], request)
+        assert (
+            not second["token"] and second["row"]["actual"] == 0 and writes == [46, 47]
+        )
+    else:
+        assert not result["token"] and result["row"]["state"] != "confirmed"
+        assert writes == ([46] if failure == "timeout" else [])
+
+
+def test_restore_history_expires_after_abandoned_step(tmp_path, monkeypatch):
+    monkeypatch.setattr(server, "DATA", tmp_path)
+    monkeypatch.setattr(server, "gateway", lambda _: ({}, "net"))
+    with server.database() as db:
+        for action in ["restore/hidden", "restore-running"]:
+            db.execute(
+                "INSERT INTO transactions(net,created,action,result) VALUES('net',datetime('now','-6 minutes'),?,?)",
+                (action, json.dumps([{"state": "confirmed"}, {"state": "preview"}])),
+            )
+    results = server.history(0)
+    assert [r["action"] for r in results] == ["unconfirmed", "interrupted"]
+    assert all(
+        r["rows"][0]["state"] == "confirmed" and r["rows"][1]["state"] == r["action"]
+        for r in results
+    )

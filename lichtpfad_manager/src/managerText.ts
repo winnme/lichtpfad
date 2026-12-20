@@ -35,6 +35,12 @@ export const messages: Record<string, [string, string, string, string]> = {
     "Éclairage voisin indépendant de la luminosité",
     "Światło sąsiada niezależne od jasności",
   ],
+  restoreTargets: [
+    "Gespeicherte LC-Sollwerte wiederherstellen",
+    "Restore saved LC targets",
+    "Restaurer les consignes LC",
+    "Przywróć zapisane wartości LC",
+  ],
   noBinding: [
     "Keine eindeutige Modellbindung",
     "No unique model binding",

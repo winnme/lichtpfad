@@ -1,6 +1,6 @@
 # Lichtpfad Manager
 
-Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.1-alpha.29 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 3.2.0. This restricted alpha covers existing networks. Direct commissioning, physical reset and lamp firmware installation are disabled in the add-on. Do not rely on the add-on for recovery of Mesh keys.
+Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.1-alpha.30 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 3.2.0. This restricted alpha covers existing networks. Direct commissioning, physical reset and lamp firmware installation are disabled in the add-on. Do not rely on the add-on for recovery of Mesh keys.
 
 For an existing installation, [export the previous manager configuration](../docs/migration.md) before changing the add-on ID.
 
@@ -332,7 +332,7 @@ must stay within its maximum. The editor preserves unknown fields.
 
 ### Recover the original after editing
 
-Starting with 2.0.1-alpha.29 a new edited LPCFG includes the first input
+Starting with 2.0.1-alpha.30 a new edited LPCFG includes the first input
 file as an encrypted, compressed original. Further edits retain that
 original. **Download original** returns those exact bytes. Under
 **Differences from original**, the Manager shows the number of structural
@@ -583,3 +583,11 @@ belong to the same exported network. Above 32 groups, only existing links
 are shown to limit the number of fields. Existing profiles expose the
 neighbour light level and backlight under advanced settings. A revised
 LPCFG changes the offline configuration only. Keep the original export.
+
+### Restoring saved LC targets
+
+An administrator can review the pinned differences of one lamp as one
+plan. After confirmation each property is read again and restored only
+if identity, binding, uptime, baseline and the observed value still agree.
+Each step consumes a one-time approval. A lost response or interruption
+stops subsequent writes. Read the lamp again before deciding how to proceed.
