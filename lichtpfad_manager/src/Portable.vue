@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Rehearsal from "./Rehearsal.vue";
 import Editor from "./Editor.vue";
 import { computed, ref, watch } from "vue";
 const props = defineProps<{ lang: string; gateway: number }>();
@@ -122,6 +123,7 @@ async function gatewayAction(action: string) {
       transfer.value = result;
       if (result.view) {
         model.value = undefined;
+        canRehearse.value = false;
         simulated.value = false;
         preview.value = result.view;
       }
@@ -202,6 +204,12 @@ const areas = computed(() => {
     .filter((area) => area.id !== null || area.products.length);
 });
 const model = ref<any>();
+const canRehearse = ref(false);
+const rehearsal = ref<InstanceType<typeof Rehearsal>["$props"]["result"]>();
+watch([file, pass], () => {
+  rehearsal.value = undefined;
+  canRehearse.value = false;
+});
 const differences = ref<any>();
 const simulated = ref(false);
 const simulationLabel = computed(
@@ -234,6 +242,7 @@ async function run(action: string, id = "") {
   busy.value = true;
   failed.value = false;
   try {
+    if (action === "rehearse") rehearsal.value = undefined;
     const cloud = ["login", "logout", "networks", "network"].includes(action);
     const secret = new TextEncoder().encode(
       action === "history" ? "" : cloud ? vault.value : pass.value,
@@ -269,6 +278,10 @@ async function run(action: string, id = "") {
       },
     );
     if (!response.ok) throw Error();
+    if (action === "rehearse") {
+      rehearsal.value = await response.json();
+      return;
+    }
     if (action === "history") {
       history.value = await response.json();
       return;
@@ -286,6 +299,8 @@ async function run(action: string, id = "") {
     if (action === "preview" || action.startsWith("leader-")) {
       simulated.value = action !== "preview";
       const result = await response.json();
+      canRehearse.value = result.canRehearse;
+      rehearsal.value = undefined;
       model.value = result.editor;
       differences.value = result.differences;
       preview.value = result.view;
@@ -488,6 +503,13 @@ async function run(action: string, id = "") {
     </fieldset>
     <template v-if="preview">
       <h3>{{ preview.network }}</h3>
+      <Rehearsal
+        v-if="canRehearse"
+        :lang="lang"
+        :result="rehearsal"
+        :busy="busy || !!transfer?.token"
+        @run="run('rehearse')"
+      />
       <Editor
         v-if="model"
         :model="model"

@@ -1,0 +1,3 @@
+FROM lichtpfad-manager:offline-demo
+COPY simulator.py lpcfg-simulator /app/
+ENV LICHTPFAD_SIMULATOR=1

@@ -88,6 +88,12 @@ def convert(action, password, body, rows):
             "revision": revision,
             "view": steinel.project(data),
             "editor": editor.model(raw, revision),
+            "canRehearse": os.getenv("LICHTPFAD_SIMULATOR") == "1"
+            and revision > 1
+            and any(
+                tag == lpcfg.ORIGIN and payload.startswith(lpcfg.ORIGIN_PREFIX)
+                for tag, payload in optional
+            ),
             "differences": editor.differences(lpcfg.original(raw, optional), raw),
         }
     if action == "protect":
@@ -235,6 +241,10 @@ async def handle(action, request: Request, directory, rows=None, peer=None):
                 if isinstance(result, bytes)
                 else result
             )
+        if action == "rehearse" and os.getenv("LICHTPFAD_SIMULATOR") == "1":
+            import simulator
+
+            return await run_in_threadpool(simulator.rehearse, payload, password)
         if action == "revise":
             draft = await run_in_threadpool(editor.revise, directory, password, payload)
             return download("lichtpfad-draft.lpcfg", draft)

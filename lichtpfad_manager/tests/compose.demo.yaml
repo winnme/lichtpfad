@@ -1,7 +1,7 @@
 name: lichtpfad-offline-demo
 services:
   manager:
-    image: lichtpfad-manager:offline-demo
+    image: lichtpfad-manager:simulator
     pull_policy: never
     networks:
       isolated:
@@ -55,7 +55,7 @@ services:
             if ($$host != 127.0.0.1) { return 403; }
             client_max_body_size 5m;
             add_header X-Frame-Options DENY always;
-            location ~ ^/api/(0/configuration|portable/(preview|revise|recall|current|protect|original|diagnostics|history|leader-[0-9]+))$$ {
+            location ~ ^/api/(0/configuration|portable/(preview|rehearse|revise|recall|current|protect|original|diagnostics|history|leader-[0-9]+))$$ {
               proxy_pass http://172.30.32.3:8099;
             }
             location / {

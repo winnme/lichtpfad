@@ -22,7 +22,7 @@ size-report: build
 
 .PHONY: manager-check manager-audit
 manager-check:
-	cd lichtpfad_manager && ruff check ../scripts/manager_recovery.py server.py dfu.py bluez_probe.py steinel.py lpcfg.py portable.py editor.py journal.py gateway_config.py live_reference.py tests && ruff format --check ../scripts/manager_recovery.py server.py dfu.py bluez_probe.py steinel.py lpcfg.py portable.py editor.py journal.py gateway_config.py live_reference.py tests
+	cd lichtpfad_manager && ruff check ../scripts/manager_recovery.py server.py dfu.py bluez_probe.py steinel.py lpcfg.py portable.py editor.py simulator.py journal.py gateway_config.py live_reference.py tests && ruff format --check ../scripts/manager_recovery.py server.py dfu.py bluez_probe.py steinel.py lpcfg.py portable.py editor.py simulator.py journal.py gateway_config.py live_reference.py tests
 	cd lichtpfad_manager && npm exec -- prettier --check src tests/browser.mjs tests/demo.mjs tests/example.mjs tests/live.mjs tests/readings.mjs index.html vite.config.ts tsconfig.json package.json
 	node --test lichtpfad_manager/tests/readings.mjs
 	npm --prefix lichtpfad_manager run build
@@ -48,6 +48,9 @@ manager-image:
 	cd lichtpfad_manager && tar cf - Dockerfile .dockerignore package*.json index.html tsconfig.json vite.config.ts src requirements.txt *.py | $(DOCKER) build -t lichtpfad-manager:$(MANAGER_VERSION) -t lichtpfad-manager:offline-demo -
 
 manager-demo:
+	@mkdir -p output/simulator
+	$(CXX) -std=c++17 -Wall -Wextra -Werror -static -Os -s -I tests/lpcfg -I esphome/components/steinel_mesh tests/lpcfg/simulator.cpp -o output/simulator/lpcfg-simulator
+	tar cf - -C "$(CURDIR)/lichtpfad_manager/tests" Dockerfile.simulator -C "$(CURDIR)/lichtpfad_manager" simulator.py -C "$(CURDIR)/output/simulator" lpcfg-simulator | $(DOCKER) build -f Dockerfile.simulator -t lichtpfad-manager:simulator -
 	$(DEMO_COMPOSE) config --quiet < $(DEMO_CONFIG)
 	$(DEMO_COMPOSE) up -d < $(DEMO_CONFIG)
 	@echo 'Offline demo at http://127.0.0.1:18099/ for up to 29 minutes'

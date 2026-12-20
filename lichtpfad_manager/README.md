@@ -1,6 +1,6 @@
 # Lichtpfad Manager
 
-Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.9 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 2.10.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
+Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.10 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 2.10.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
 
 For an existing installation, [export the previous manager configuration](../docs/migration.md) before changing the add-on ID.
 
@@ -357,3 +357,29 @@ passphrase and select **Preview**. Only use this example in simulation.
 
 The Docker demo browser test always covers this sample. With
 `LICHTPFAD_REFERENCE` set it also checks the private reference installation.
+
+### Rehearse a saved revision in the simulated ESP
+
+The demo build needs a Linux C++17 compiler and static C++ libraries for
+the Docker engine's CPU architecture. The simulation binary runs only
+inside the separate demo image. The live proxy blocks this operation.
+
+1. Open a sample in the offline editor. Change the run time on the
+   individual product at 0002 from 120 to 180 seconds.
+2. Select **Create encrypted copy**, then **Preview** again.
+3. Choose **Test saved draft** under **ESP simulation**. Only the saved
+   file participates. Edits still open in the form are excluded.
+
+The Manager authenticates the draft and reconstructs its original.
+The C++ runner exercises the firmware storage code with in-memory NVS.
+It checks incomplete and damaged writes, interruption before the selector
+change, restart with a lost confirmation and restoration as a new revision.
+Each invocation starts with empty simulated flash. The simulated lamp
+checks use the firmware pending-control and journal code for twilight
+threshold and run time. Other settings describe configuration only.
+
+The model chooses a product profile for its default scene before falling
+back to the group profile of that scene. It rejects ambiguous ownership,
+unsupported values and changes to identities or Mesh keys. The results
+describe the model only. Radio delivery, actual device acceptance and
+physical flash durability require separate verification.
