@@ -46,3 +46,18 @@ without requiring HA for local operation. Manager gets a separate revocable
 credential over the paired connection. Reading HA secrets or reusing the
 web password would prevent independent revocation. A revoked grant must
 stay disabled during automatic rediscovery.
+
+## Require provisioner evidence for imported device changes
+
+**Id:** d19fd7f6-c707-461d-bbb9-395c3e2d57fb
+**Type:** decision
+**Status:** active
+**Evidence:** confirmed
+**Source:** esphome/components/steinel_mesh/steinel_commission.cpp and lichtpfad_manager/roster.py
+**Revisit when:** imported networks expose coordinated allocation and removal proofs
+
+Only local commissioning persists an allocation cursor. Inventing one from
+an imported node list can reuse a reserved or retired address. Accept
+changes from a fresh full export and compare identity and element ranges.
+Carry individual settings across compatible replacements, leaving the
+incoming device keys and model bindings intact.

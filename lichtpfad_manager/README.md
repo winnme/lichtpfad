@@ -1,6 +1,6 @@
 # Lichtpfad Manager
 
-Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.20 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 3.2.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
+Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.21 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 3.2.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
 
 For an existing installation, [export the previous manager configuration](../docs/migration.md) before changing the add-on ID.
 
@@ -511,3 +511,9 @@ For a saved directed neighbor edge, scan in Groups, reload, then check neighbors
 In Projects and networks, open Manage gateway and Portable recovery. Enter the LPCFG password and download an LPR file from a successful snapshot. Keep it off the HA host. Open it again with the same password to check the archive, revision, network and editor checksums. Extract the encrypted LPCFG or editor JSON separately. Keep the JSON private.
 
 For a new controller, USB-pair the blank device to this network, configure its pairing in Manager, and choose that gateway. Inspect the LPR, reserve a new sender address outside all existing allocations to devices and other senders within the provisioner range, then stage the migration. Confirm the sender before activation. After reboot, verify the nodes and select them individually. Restore local profiles and links only after the stored network export matches. Check device identity before restoring any editor records. This workflow requires an existing LPCFG. For autonomous networks and exact offline controller recovery see [network_snapshot.py](../scripts/network_snapshot.py). Neither passwords nor hardware pairing credentials are included in LPR.
+
+### Imported device changes (alpha.21)
+
+In Commissioning, compare a fresh complete Steinel export with the gateway archive. Perform physical additions and removals through the owning provisioner first. The comparison rejects network or key changes, collision with a former element range, reused device keys, and changes of identity at a retained address. It reports added, removed and retained nodes.
+
+Select one removed device and one addition to copy compatible single-device profile settings by scene. The zone, group and model layout must agree. Group membership must already be assigned in the new export. Shared profiles, keys, bindings and unknown fields stay with the incoming export. Review changes, then download the encrypted LPCFG. A change to either input invalidates the review. The download does not alter a running controller. Use the paired blank-controller setup workflow to activate an updated inventory. The current firmware cannot re-provision an imported network in place.

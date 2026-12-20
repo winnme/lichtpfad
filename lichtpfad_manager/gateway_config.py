@@ -287,6 +287,12 @@ def finish(client, net, verb, token):
 
 def exchange(item, net, directory, action, body, password, rows=None):
     with LOCK, client_connection(item) as client:
+        if action in ("roster", "roster-export"):
+            import roster
+
+            return roster.reconcile(
+                export(client), body, password, action == "roster-export"
+            )
         if action in ("area-preview", "area-save"):
             return area_exchange(
                 client, net, action, body, password, pairing=item.get("archive_pairing")

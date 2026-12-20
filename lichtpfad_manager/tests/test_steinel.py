@@ -1133,3 +1133,44 @@ def test_recovery_bundle_authenticates_all_components(network):
     record["editor"]["crc"] += 1
     with pytest.raises(ValueError):
         recovery.seal(record, password)
+
+
+def test_roster_transfer_only_reviewed_compatible_individual_profile(network):
+    import copy
+    import json
+
+    import roster
+
+    network["nodes"][0]["UUID"] = "07" * 16
+    vendor = network["steinel"]
+    vendor["profiles"] = [{"name": "Bed", "id": "p", "sceneNumber": 1}]
+    vendor["addressProfiles"] = [{"address": 2, "profileId": "p"}]
+    vendor["lightingSettings"] = [{"profileId": "p", "mainLightLevel": 90}]
+    new = copy.deepcopy(network)
+    new["nodes"][0].update(UUID="08" * 16, unicastAddress="0005", deviceKey="09" * 16)
+    v = new["steinel"]
+    v["nodeInfos"][0]["nodeAddress"] = 5
+    v["presentAmbientLightLevelSensors"][0].update(nodeAddress=5, elementAddress=5)
+    v["addressProfiles"][0]["address"] = 5
+    v["lightingSettings"][0]["mainLightLevel"] = 10
+
+    def compare():
+        return roster.compare(
+            json.dumps(network).encode(), json.dumps(new).encode(), 2, 5
+        )
+
+    report, updated = compare()
+    assert report["changes"] == [
+        {"before": 10, "after": 90, "field": "main", "scene": 1}
+    ]
+    assert "deviceKey" not in json.dumps(report)
+    parsed = steinel.parse(updated)
+    assert parsed["nodes"] == new["nodes"]
+    assert parsed["steinel"]["lightingSettings"] == vendor["lightingSettings"]
+    new["nodes"][0]["deviceKey"] = "04" * 16
+    with pytest.raises(ValueError):
+        compare()
+    new["nodes"][0]["deviceKey"] = "09" * 16
+    new["netKeys"][0]["key"] = "0a" * 16
+    with pytest.raises(ValueError):
+        compare()

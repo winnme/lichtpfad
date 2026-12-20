@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Roster from "./Roster.vue";
 import LampAudit from "./LampAudit.vue";
 import Administration from "./Administration.vue";
 import Overview from "./Overview.vue";
@@ -611,7 +612,12 @@ onMounted(() => load(0));
           </article>
         </template>
         <template v-if="section === 7 && data">
-          <p v-if="data.mode === 'imported'">{{ t[19] }}</p>
+          <Roster
+            v-if="data.mode === 'imported' && !readOnly"
+            :key="index"
+            :index="index"
+            :lang="lang"
+          />
           <button
             v-if="data.mode === 'empty'"
             @click="commission('create', 'CREATE_LOCAL_NETWORK')"
