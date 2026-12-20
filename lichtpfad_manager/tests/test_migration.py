@@ -1,5 +1,6 @@
 import json
 import os
+import subprocess
 import zlib
 from pathlib import Path
 
@@ -13,10 +14,35 @@ import server
 import steinel
 
 
-@pytest.mark.skipif(not os.getenv("LICHTPFAD_REFERENCE"), reason="private reference")
-def test_rehearsal_offline_reservation_and_integrity(monkeypatch, tmp_path):
-    raw = Path(os.environ["LICHTPFAD_REFERENCE"]).read_bytes()
-    network = steinel.parse(raw)["meshUUID"]
+@pytest.fixture(
+    params=[
+        "synthetic",
+        pytest.param(
+            "private",
+            marks=pytest.mark.skipif(
+                not os.getenv("LICHTPFAD_REFERENCE"), reason="private reference"
+            ),
+        ),
+    ]
+)
+def migration_export(request):
+    if request.param == "private":
+        return Path(os.environ["LICHTPFAD_REFERENCE"]).read_bytes()
+    sample = json.loads(
+        subprocess.check_output(["node", Path(__file__).with_name("example.mjs")])
+    )
+    sample["provisioners"] = [
+        {"allocatedUnicastRange": [{"lowAddress": "0001", "highAddress": "1FFF"}]}
+    ]
+    return json.dumps(sample).encode()
+
+
+def test_rehearsal_offline_reservation_and_integrity(
+    monkeypatch, tmp_path, migration_export
+):
+    raw = migration_export
+    data = steinel.parse(raw)
+    network = data["meshUUID"]
     password = os.urandom(24)
     value = "aa" * 27
     rows = [[80, value, zlib.crc32(value.encode())]]
@@ -42,10 +68,13 @@ def test_rehearsal_offline_reservation_and_integrity(monkeypatch, tmp_path):
             0, "rehearse", password, address.to_bytes(2, "little") + bundle
         )
 
-    assert probe(sender)["bytes"] > 0
+    report = probe(sender)
+    assert report["sender"] == sender and report["bytes"] > 0
+    assert report["nodes"] == len(data["nodes"])
+    assert report["elements"] == sum(len(n["elements"]) for n in data["nodes"])
     assert not list(tmp_path.iterdir())
     with pytest.raises(HTTPException):
-        probe(int(steinel.parse(raw)["nodes"][0]["unicastAddress"], 16))
+        probe(int(data["nodes"][0]["unicastAddress"], 16))
     gateway_config.sender_path(tmp_path, network, sender).touch()
     with pytest.raises(HTTPException) as error:
         probe(sender)
