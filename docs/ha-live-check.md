@@ -67,3 +67,28 @@ request with HTTP 401. A Supervisor session over its Unix socket returned
 the HTML, both bundled assets and an empty project list. No gateway
 credentials were added. The separate read-only Docker check covered all
 11 tabs with live data through an Ingress proxy.
+
+## Production upgrade on 2026-12-20
+
+The original WROOM-32 moved from 3.0.0-rc.9 to 3.1.0 in one guarded
+OTA upload. Core 2026.12.3 reported generating and storing the key.
+A client without a key connected before the upgrade and received an
+encryption-required response after pairing and again after reboot.
+The existing ESPHome integration reconnected. All 61 registry rows
+retained their entity IDs, unique IDs, device and configuration entry
+assignments, areas, labels and disabled states. All 59 enabled entities
+were present. Some readings were unknown both before and after the
+upgrade. This check covers identity and availability, not sensor freshness.
+
+The local Supervisor update from Manager 2.0.0-alpha.16 to alpha.17
+kept the manual list empty. Authenticated Ingress returned one gateway,
+three inventory records and live health data before and after the gateway
+restart. Anonymous access returned HTTP 401. Both selected nodes were
+available and verified. Device identity, sender, archive revision and
+bytes, selected identities and the editor export matched the backup.
+Editor reads returned transient HTTP 409 while busy and succeeded when idle.
+
+Only WROOM-32 was flashed. Address changes and delegation revocation were
+tested in software. The unpaired timeout was checked through configuration
+and ESPHome behavior review. No production network changes, unpairing,
+lamp commands, radio-quality assessment or endurance run were performed.

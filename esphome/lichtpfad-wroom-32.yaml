@@ -11,4 +11,6 @@ esp32:
   variant: esp32
 
 logger:
+  # Keep static DRAM below the WROOM budget with Noise enabled.
+  tx_buffer_size: 320
   hardware_uart: UART0

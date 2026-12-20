@@ -113,4 +113,4 @@ For the optional compact NightmatIQ dialog, copy the [package](../home-assistant
 | A device has unexpected capabilities | Choose **Prepare device report** in its details. Enter the model from the label, keep the browser open and download the report. |
 | An update failed | Verify board, filename, available space and password. If Wi-Fi remains unavailable, use USB recovery. |
 
-HTTP Digest authenticates the web session but leaves its contents unencrypted. The default ESPHome API also uses an unencrypted connection. Keep the gateway on a trusted network and protect physical access to the board. Review reports before sharing. Never publish backups, credentials, Mesh keys or private network identifiers.
+HTTP Digest authenticates the web session but leaves its contents unencrypted. Pair Home Assistant within ten minutes of boot for [automatic ESPHome encryption and Manager access](releases/v3.1.0.md). Keep the gateway on a trusted network and protect physical access to the board. Review reports before sharing. Never publish backups, credentials, Mesh keys or private network identifiers.

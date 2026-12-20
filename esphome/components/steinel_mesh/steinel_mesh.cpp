@@ -996,6 +996,23 @@ void SteinelMesh::apply_admin_credentials_() {
     this->ota_->set_auth_password(this->web_password_);
 }
 
+// ESPHome's standard guard only accepts the web administrator. Retain its
+// origin policy and let the gateway check both Digest identities at request
+// dispatch and before consuming the first chunk of each supported body.
+class GatewayGuard final : public web_server_base::internal::GuardMiddlewareHandler {
+ public:
+  using GuardMiddlewareHandler::GuardMiddlewareHandler;
+
+  void handleRequest(AsyncWebServerRequest *request) override {
+    if (!check_origin_(request)) return request->send(403);
+    next_->handleRequest(request);
+  }
+
+  void handleBody(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total) override {
+    if (check_origin_(request)) next_->handleBody(request, data, len, index, total);
+  }
+};
+
 void SteinelMesh::setup() {
   heap_caps_register_failed_alloc_callback([](size_t, uint32_t, const char *) {
     allocation_failures_.fetch_add(1, std::memory_order_relaxed);
@@ -1024,7 +1041,7 @@ void SteinelMesh::setup() {
   this->functions_preference_ = global_preferences->make_preference<StoredFunctions>(0x4E4D5112U);
   this->load_admin_credentials_();
   this->apply_admin_credentials_();
-  this->base_->add_handler(this);
+  this->base_->add_handler_without_auth(new GatewayGuard(this));
   const bool auto_update_pending = this->load_auto_update_();
   this->load_advertised_identity_();
   this->load_retired_address_();

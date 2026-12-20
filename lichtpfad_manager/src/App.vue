@@ -271,12 +271,25 @@ async function refreshLive() {
   }
 }
 let poll: number;
+let discoveryPoll: number;
+async function refreshProjects() {
+  if (readOnly.value || busy.value || document.hidden) return;
+  try {
+    const next = await request("api/projects");
+    if (!projects.value.length && next.length) load(section.value);
+    else if (next.length > projects.value.length) projects.value = next;
+  } catch {
+    // Preserve the open view during a Supervisor restart.
+  }
+}
 onMounted(() => {
+  discoveryPoll = window.setInterval(refreshProjects, 15000);
   poll = window.setInterval(refreshLive, 1000);
 });
 onUnmounted(() => {
   generation++;
   window.clearInterval(poll);
+  window.clearInterval(discoveryPoll);
 });
 function load(page: number) {
   run(async () => {

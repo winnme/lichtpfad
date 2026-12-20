@@ -7,6 +7,9 @@ import tempfile
 
 component = Path(__file__).resolve().parents[1] / "esphome/components/steinel_mesh"
 web = (component / "steinel_web.cpp").read_text()
+mesh = (component / "steinel_mesh.cpp").read_text()
+assert "add_handler_without_auth(new GatewayGuard(this))" in mesh
+guard = mesh[mesh.index("class GatewayGuard"):mesh.index("void SteinelMesh::setup()")]
 
 
 def section(start, end):
@@ -57,8 +60,12 @@ struct httpd_req_t { std::string uri, status, body; };
 enum {HTTP_GET,HTTP_POST};
 struct AsyncWebServerRequest {
   int verb=HTTP_GET;
-  bool authorized=true;
-  bool authenticate(const char *,const char *){return authorized;}
+  bool authorized=true, same_origin=true;
+  void send(int code){raw.status=std::to_string(code);}
+  std::string manager;
+  bool authenticate(const char *user,const char *password){
+    return authorized || (std::string_view(user)=="lp-manager" && manager==password);
+  }
   std::string arg(const char *){return "12";}
   std::function<void()> finish;
   void onDisconnect(std::function<void()> f){finish=f;}
@@ -66,6 +73,19 @@ struct AsyncWebServerRequest {
   httpd_req_t raw;
   operator httpd_req_t*(){return &raw;}
 };
+struct Handler {
+  int requests=0, chunks=0;
+  virtual void handleRequest(AsyncWebServerRequest*){++requests;}
+  virtual void handleBody(AsyncWebServerRequest*,uint8_t*,size_t,size_t,size_t){++chunks;}
+};
+namespace web_server_base::internal {
+struct GuardMiddlewareHandler : Handler {
+  Handler *next_;
+  explicit GuardMiddlewareHandler(Handler *next):next_(next){}
+  bool check_origin_(AsyncWebServerRequest *req){return req->same_origin;}
+};
+}
+''' + guard + r'''
 void httpd_resp_set_status(httpd_req_t* req,const char* status){req->status=status;}
 void httpd_resp_set_hdr(httpd_req_t*,const char*,const char*){}
 void httpd_resp_set_type(httpd_req_t*,const char*){}
@@ -92,6 +112,8 @@ struct SteinelMesh {
   bool parse_u32_(const char *v,uint32_t lo,uint32_t hi,uint32_t &out){
     return protocol::decimal_u32(v,strlen(v),lo,hi,out);
   }
+  bool authorized_(AsyncWebServerRequest *request) const;
+  std::string manager_access(int change=-1);
   void lamp_chunk_(AsyncWebServerRequest *,uint8_t *,size_t,size_t,size_t);
   void lamp_package_(AsyncWebServerRequest *);
   groups::Job editor_;
@@ -100,13 +122,64 @@ struct SteinelMesh {
   static void send_json_(AsyncWebServerRequest*,int,std::string_view);
   void handle_metrics_(AsyncWebServerRequest*,int);
 };
+using nvs_handle_t=int;
+constexpr int NVS_READONLY=0,NVS_READWRITE=1,ESP_ERR_NVS_NOT_FOUND=2;
+std::array<uint8_t,32> saved{};
+int writes=0;
+int nvs_open(const char*,int,int*){return ESP_OK;}
+void nvs_close(int){}
+int nvs_commit(int){return ESP_OK;}
+int nvs_set_blob(int,const char*,const void* data,size_t n){memcpy(saved.data(),data,n);writes++;return ESP_OK;}
+int nvs_get_blob(int,const char*,void* data,size_t* n){memcpy(data,saved.data(),*n);return writes?ESP_OK:ESP_ERR_NVS_NOT_FOUND;}
+void esp_fill_random(void* data,size_t n){memset(data,writes+1,n);}
+void format_hex_to(char* out,const std::array<uint8_t,32>& key){for(int i=0;i<32;i++)sprintf(out+i*2,"%02x",key[i]);}
+#define USE_API_NOISE
+namespace api {
+struct Server {bool paired=false; bool has_psk(){return paired;} Server& get_noise_ctx(){return *this;}} server;
+auto global_api_server=&server;
+}
 ''' + section("void SteinelMesh::send_json_", "bool SteinelMesh::authenticate_") + section(
     "static std::string_view route_path", "bool SteinelMesh::canHandle"
 ) + section("static constexpr size_t SPOT_SIZE", "// Keep JSON temporaries"
 ) + section("void SteinelMesh::handle_metrics_", "void SteinelMesh::handleRequest") + r'''
 int main(){
   SteinelMesh gateway;
+  assert(gateway.manager_access().empty() && writes==0);
+  api::server.paired=true;
+  auto secret=gateway.manager_access();
+  assert(secret.size()==64 && gateway.manager_access()==secret && writes==1);
+  assert(gateway.manager_access(0).empty() && gateway.manager_access().empty() && writes==2);
+  assert(gateway.manager_access(1)!=secret && writes==3);
   AsyncWebServerRequest r;
+  Handler downstream;
+  GatewayGuard guard(&downstream);
+  r.same_origin=false;
+  guard.handleBody(&r,nullptr,0,0,0);
+  guard.handleRequest(&r);
+  assert(r.raw.status=="403" && !downstream.requests && !downstream.chunks);
+  r.same_origin=true;
+  guard.handleBody(&r,nullptr,0,0,0);
+  guard.handleRequest(&r);
+  assert(downstream.requests==1 && downstream.chunks==1);
+  r.authorized=false;
+  r.manager=gateway.manager_access();
+  for(auto path:{"/api/v2/devices","/api/health","/api/schedules"}){
+    r.raw.uri=path;
+    assert(gateway.authorized_(&r));
+  }
+  r.verb=HTTP_POST;
+  for(auto path:{"/steinel/password","/steinel/api-setup","/steinel/factory-reset","/api/schedules"}){
+    r.raw.uri=path;
+    assert(!gateway.authorized_(&r));
+  }
+  r.raw.uri="/steinel/api-setup";
+  assert(find_route(&r)==Route::API_SETUP);
+  r.verb=HTTP_GET;
+  assert(find_route(&r)==Route::UNKNOWN);
+  r.raw.uri="/api/v2/devices";
+  gateway.manager_access(0);
+  assert(!gateway.authorized_(&r));
+  r.authorized=true;
   char decoded[32];
   r.raw.uri="/%61pi/health?"+std::string(4096,'x');
   assert(route_path(&r,decoded)=="/api/health");

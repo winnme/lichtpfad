@@ -71,6 +71,7 @@ class SteinelMesh final : public PollingComponent, public AsyncWebHandler {
     this->web_password_ = password;
   }
 
+  std::string manager_access(int change = -1);
   void setup() override;
   void loop() override;
   void update() override;
@@ -548,6 +549,7 @@ class SteinelMesh final : public PollingComponent, public AsyncWebHandler {
   void clear_config_();
   void resume_ble_after_cloud_();
 
+  bool authorized_(AsyncWebServerRequest *request) const;
   bool authenticate_(AsyncWebServerRequest *request) const;
   void handle_index_(AsyncWebServerRequest *request);
   void handle_status_(AsyncWebServerRequest *request);

@@ -30,3 +30,19 @@ A replacement needs a separate baseline and a review of automation
 references. Reusing the original digest would flag a hardware identity
 change as a firmware regression. All 61 native keys matched on the test
 pair, yet substituting the spare MAC changed all 61 computed unique IDs.
+
+## Keep Home Assistant pairing separate from Manager access
+
+**Id:** ead2ebc0-95f4-4896-89f3-714e70e5b1c6
+**Type:** decision
+**Status:** active
+**Evidence:** confirmed
+**Source:** approved 3.1.0 plan and docs/decisions/ADR-20261220-ha-access.md
+**Revisit when:** ESPHome changes its provisioning or action response semantics
+
+HA owns the native key. A shared default would give every installation
+the same authority. A short pairing window limits first-controller access
+without requiring HA for local operation. Manager gets a separate revocable
+credential over the paired connection. Reading HA secrets or reusing the
+web password would prevent independent revocation. A revoked grant must
+stay disabled during automatic rediscovery.

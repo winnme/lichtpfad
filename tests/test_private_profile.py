@@ -15,6 +15,17 @@ from private_profile import BOARDS, ROOT, generate
 
 
 class Profiles(unittest.TestCase):
+    def test_default_boards_offer_timed_dynamic_encryption(self):
+        for board in BOARDS.values():
+            config = ROOT / "esphome" / f"lichtpfad-{board.name}.yaml"
+            result = subprocess.run(
+                [os.environ.get("ESPHOME", "esphome"), "config", config],
+                capture_output=True, check=True, text=True,
+            ).stdout
+            self.assertIn("  encryption: {}", result)
+            self.assertIn("  timeout: 10min", result)
+            self.assertIn("action: lichtpfad_authorize", result)
+
     def test_isolation(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -42,7 +53,7 @@ class Profiles(unittest.TestCase):
                     check=False,
                 )
                 self.assertEqual(result.returncode, 0, board.name)
-                self.assertIn(b"encryption:", result.stdout)
+                self.assertIn(b"encryption:\n    key: !secret ", result.stdout)
                 self.assertIn(f"build/private-{board.name}".encode(), result.stdout)
             with self.assertRaises(ValueError):
                 generate(board, "../not-a-label", root)

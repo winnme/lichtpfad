@@ -3,7 +3,7 @@ substitutions:
   friendly_name: "Lichtpfad Gateway"
   device_description: "Lichtpfad Gateway for Steinel Bluetooth Mesh on ESP32-C3"
   project_name: "winnme.lichtpfad"
-  project_version: "3.0.0"
+  project_version: "3.1.0"
   factory_username: "admin"
   factory_password: "12345678"
 
@@ -139,7 +139,30 @@ time:
       then:
         - lambda: id(steinel_gateway).clock_synced();
 
+provisioning:
+  timeout: 10min
+
 api:
+  encryption: {}
+  actions:
+    - action: lichtpfad_authorize
+      supports_response: only
+      variables:
+        station: string
+      then:
+        - api.respond:
+            data: !lambda |-
+              if (station == esphome::get_mac_address()) {
+                char address[48];
+                root["host"] = std::string(esphome::network::get_ip_addresses()[0].str_to(address));
+                root["credential"] = id(steinel_gateway).manager_access();
+              }
+    - action: lichtpfad_access
+      variables:
+        enabled: bool
+      then:
+        - lambda: |-
+            id(steinel_gateway).manager_access(enabled ? 1 : 0);
   reboot_timeout: 0s
   max_connections: 2
   listen_backlog: 1

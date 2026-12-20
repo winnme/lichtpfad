@@ -219,7 +219,7 @@ void SteinelMesh::config_chunk_(AsyncWebServerRequest *req, uint8_t *data, size_
   if (std::string_view(static_cast<httpd_req_t *>(*req)->uri) == "/api/v2/config/areas") {
     if (!index) {
       t.expire();
-      if (!req->authenticate(web_username_.c_str(), web_password_.c_str()) || !t.issued ||
+      if (!authorized_(req) || !t.issued ||
           (t.store.phase() != Phase::VALIDATED && (t.store.phase() != Phase::IDLE || !t.store.size())) ||
           total <= 44 || total > areas::MAX_SEALED)
         return;
@@ -242,7 +242,7 @@ void SteinelMesh::config_chunk_(AsyncWebServerRequest *req, uint8_t *data, size_
     LpcfgStore::Binding binding;
     uint8_t device[6];
     if (std::string_view(static_cast<httpd_req_t *>(*req)->uri) != "/api/v2/config/import" ||
-        !req->authenticate(web_username_.c_str(), web_password_.c_str()) ||
+        !authorized_(req) ||
         t.store.phase() != Phase::IDLE || !t.issued || t.restart_allowed || esp_read_mac(device, ESP_MAC_WIFI_STA) != ESP_OK ||
         !t.store.binding(device, configured_, config_.mesh_uuid, config_.app_key, binding) ||
         !read_digest(req, "X-LP-SHA256", t.expected) ||

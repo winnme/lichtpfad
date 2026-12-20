@@ -48,6 +48,7 @@ namespace esphome::steinel_mesh {
 struct SteinelMesh {
   struct { std::array<uint8_t,16> app_key{}, mesh_uuid{}; int app_key_index{}; } config_;
   std::string web_username_, web_password_;
+  bool authorized_(AsyncWebServerRequest *req) const { return req->authenticate(web_username_.c_str(), web_password_.c_str()); }
   std::atomic<bool> reboot_pending_{}, cloud_busy_{}, auto_update_running_{};
   uint32_t reboot_at_{};
   bool configured_{}, catalog_valid_{}, can_bootstrap_{true};

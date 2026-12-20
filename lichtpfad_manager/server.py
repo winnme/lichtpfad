@@ -1,8 +1,7 @@
-"""Ingress-only gateway inventory. Credentials are read from Supervisor options."""
+"""Ingress-only gateway inventory. Manual options and Home Assistant discovery."""
 
 import asyncio
 import hashlib
-import ipaddress
 import json
 import logging
 import os
@@ -21,8 +20,10 @@ import httpx
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from websockets.exceptions import WebSocketException
 
 import dfu
+import discovery
 import gateway_config
 import journal
 import live_reference
@@ -43,12 +44,19 @@ async def lifespan(app):
         return
     stop = threading.Event()
     worker = threading.Thread(target=schedule, args=(stop,), daemon=True)
-    worker.start()
+    workers = [worker]
+    if token := os.getenv("SUPERVISOR_TOKEN"):
+        workers.append(
+            threading.Thread(target=watch_gateways, args=(stop, token), daemon=True)
+        )
+    for task in workers:
+        task.start()
     try:
         yield
     finally:
         stop.set()
-        await asyncio.to_thread(worker.join, 5)
+        for task in workers:
+            await asyncio.to_thread(task.join, 5)
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -114,8 +122,37 @@ def database():
         db.close()
 
 
-def gateways():
+managed = None
+
+
+def manual_gateways():
     return json.loads((DATA / "options.json").read_text())["gateways"]
+
+
+def watch_gateways(stop, token):
+    global managed
+    while not stop.is_set():
+        try:
+            found = discovery.discover(token)
+            with database() as db:
+                updated = discovery.merge(db, manual_gateways(), found)
+            managed = updated
+        except (
+            OSError,
+            ValueError,
+            TypeError,
+            KeyError,
+            AttributeError,
+            sqlite3.Error,
+            WebSocketException,
+        ):
+            # Protocol errors can contain credentials. Never include a payload in logs.
+            logging.getLogger(__name__).warning("Home Assistant discovery unavailable")
+        stop.wait(45)
+
+
+def gateways():
+    return managed if managed is not None and not LIVE_READONLY else manual_gateways()
 
 
 def gateway(index):
@@ -123,16 +160,13 @@ def gateway(index):
     if not 0 <= index < len(options):
         raise HTTPException(404)
     item = options[index]
-    try:
-        host = ipaddress.IPv4Address(item["host"])
-    except ValueError:
-        raise HTTPException(422) from None
-    if not any(
-        host in ipaddress.ip_network(cidr)
-        for cidr in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
-    ):
+    if not item["host"] and "net" in item:
+        raise HTTPException(503, "Gateway offline or access revoked")
+    if not discovery.private(item["host"]):
         raise HTTPException(422)
-    return item, json.dumps([item["project"], item["network"], str(host)])
+    return item, item.get("net") or json.dumps(
+        [item["project"], item["network"], item["host"]]
+    )
 
 
 def fetch(item, path, values=None):

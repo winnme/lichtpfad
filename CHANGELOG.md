@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented in this file.
 
+## 3.1.0 - Unreleased
+
+- Enable per-device ESPHome encryption with a ten-minute pairing window.
+- Allow Home Assistant to authorize Manager 2.0.0-alpha.17 for automatic discovery and revocable gateway access.
+
 ## 3.0.0 - Unreleased
 
 - **Breaking change:** use Lichtpfad Manager for Steinel account access and

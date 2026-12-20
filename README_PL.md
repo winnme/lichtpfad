@@ -20,13 +20,13 @@ Przygotuj **ESP32-C3, ESP32-WROOM-32 lub ESP32-S3 z co najmniej 4 MB pamięci fl
 
 Masz już starszą wersję? Przed aktualizacją przeczytaj [instrukcję migracji](docs/migration.md).
 
-W wersji 3.0.0 [sparuj pustą bramkę przed pierwszym uruchomieniem](lichtpfad_manager/README.md#pair-archive-storage-on-a-blank-usb-test-board). Otwórz kopię Steinel w Lichtpfad Manager i sprawdź konfigurację Mesh. Aktualizacja OTA zachowuje ustawienia. Wersje do rc.6 obsługują JSON w sekcji **Sieć Mesh**.
+W wersji 3.1.0 [sparuj pustą bramkę przed pierwszym uruchomieniem](lichtpfad_manager/README.md#pair-archive-storage-on-a-blank-usb-test-board). Otwórz kopię Steinel w Lichtpfad Manager i sprawdź konfigurację Mesh. Aktualizacja OTA zachowuje ustawienia. Wersje do rc.6 obsługują JSON w sekcji **Sieć Mesh**.
 
 1. Z [najnowszego wydania](https://github.com/winnme/lichtpfad/releases/latest) pobierz plik `-factory.bin` dla swojej płytki. Zainstaluj go przez USB za pomocą [ESPHome Web](https://web.esphome.io/). Jeśli pliku brakuje, [skompiluj oprogramowanie ze źródeł](docs/guide.md).
 2. Połącz się z punktem dostępowym bramki przy użyciu hasła `12345678` i wybierz swoją sieć Wi-Fi. Otwórz adres IP przydzielony przez router. Zaloguj się jako `admin` z hasłem `12345678`. Od razu zmień hasło w sekcji **System → Dostęp administratora**.
 3. W sekcji **Urządzenia → Wybierz urządzenia** zaznacz urządzenia i potwierdź restart. Kliknij nazwę urządzenia, aby zobaczyć odczyty i ustawienia.
 
-Korzystaj z zaufanej sieci lokalnej. Połączenie HTTP i domyślne połączenie z API ESPHome są nieszyfrowane. Kolejne aktualizacje wykonuj w sekcji **System → Aktualizacja firmware** za pomocą pliku `-ota.bin` dla swojej płytki.
+Korzystaj z zaufanej sieci lokalnej. HTTP pozostaje nieszyfrowane. Połącz Home Assistant w ciągu dziesięciu minut od uruchomienia, aby automatycznie włączyć szyfrowanie ESPHome. Kolejne aktualizacje wykonuj w sekcji **System → Aktualizacja firmware** za pomocą pliku `-ota.bin` dla swojej płytki.
 
 ## Sterowanie oświetleniem
 
@@ -39,7 +39,7 @@ Korzystaj z zaufanej sieci lokalnej. Połączenie HTTP i domyślne połączenie 
 
 ## Stan projektu
 
-Wersja **3.0.0** (wersja bazowa 2.12.1) jest [przygotowana lokalnie](docs/releases/v3.0.0.md) i czeka na publikację. Trwa [weryfikacja na sprzęcie](docs/esp32-2.9.0.md). Dodawanie nowych urządzeń testuj w osobnej sieci. Więcej informacji znajdziesz w [dokumentacji API Mesh](docs/mesh-api-v2.md), [zestawieniu funkcji](docs/mesh-matrix.md) i [historii zmian](CHANGELOG.md).
+Wersja **3.1.0** (wersja bazowa 2.12.1) jest [przygotowana lokalnie](docs/releases/v3.1.0.md) i czeka na publikację. Trwa [weryfikacja na sprzęcie](docs/esp32-2.9.0.md). Dodawanie nowych urządzeń testuj w osobnej sieci. Więcej informacji znajdziesz w [dokumentacji API Mesh](docs/mesh-api-v2.md), [zestawieniu funkcji](docs/mesh-matrix.md) i [historii zmian](CHANGELOG.md).
 
 ## Podziękowania i licencja
 

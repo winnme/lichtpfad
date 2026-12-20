@@ -14,6 +14,7 @@
 #include <utility>
 
 #include "esp_bt.h"
+#include "esp_random.h"
 #include "nvs.h"
 #include "esp_bt_main.h"
 #include "esp_crt_bundle.h"
@@ -440,8 +441,38 @@ void SteinelMesh::send_json_(AsyncWebServerRequest *request, int code, std::stri
   httpd_resp_send(raw, body.data(), body.size());
 }
 
+// A zero record is a persistent opt-out. Discovery must never undo revocation.
+static std::mutex manager_mutex;
+static std::string manager_secret(bool issue, int change = -1) {
+  std::lock_guard<std::mutex> lock(manager_mutex);
+  nvs_handle_t h;
+  if (nvs_open("lp_manager", issue ? NVS_READWRITE : NVS_READONLY, &h) != ESP_OK) return {};
+  std::array<uint8_t, 32> key{}, zero{};
+  size_t len = key.size();
+  auto result = nvs_get_blob(h, "digest", key.data(), &len);
+  if (issue && (change >= 0 || result == ESP_ERR_NVS_NOT_FOUND)) {
+    if (change == 0) key = zero;
+    else esp_fill_random(key.data(), key.size());
+    len = key.size();
+    result = nvs_set_blob(h, "digest", key.data(), len);
+    if (result == ESP_OK) result = nvs_commit(h);
+  }
+  nvs_close(h);
+  if (result != ESP_OK || len != key.size() || key == zero) return {};
+  char encoded[65];
+  format_hex_to(encoded, key);
+  return encoded;
+}
+
+std::string SteinelMesh::manager_access(int change) {
+#ifdef USE_API_NOISE
+  if (api::global_api_server->get_noise_ctx().has_psk()) return manager_secret(true, change);
+#endif
+  return {};
+}
+
 bool SteinelMesh::authenticate_(AsyncWebServerRequest *request) const {
-  if (request->authenticate(this->web_username_.c_str(), this->web_password_.c_str())) return true;
+  if (authorized_(request)) return true;
   request->requestAuthentication();
   return false;
 }
@@ -813,7 +844,7 @@ enum class Route : uint8_t {
   STEINEL_MODE,
   STEINEL_THRESHOLD,
   STEINEL_REFRESH,
-  STEINEL_PASSWORD,
+  API_SETUP, STEINEL_PASSWORD,
   STEINEL_WIFI,
   STEINEL_UPDATE,
   STEINEL_FACTORY_RESET,
@@ -865,6 +896,7 @@ static Route find_route(AsyncWebServerRequest *request) {
       {"/steinel/mode", Route::STEINEL_MODE, WRITE},
       {"/steinel/threshold", Route::STEINEL_THRESHOLD, WRITE},
       {"/steinel/refresh", Route::STEINEL_REFRESH, WRITE},
+      {"/steinel/api-setup", Route::API_SETUP, WRITE},
       {"/steinel/password", Route::STEINEL_PASSWORD, WRITE},
       {"/steinel/wifi", Route::STEINEL_WIFI, WRITE},
       {"/steinel/update", Route::STEINEL_UPDATE, WRITE},
@@ -877,6 +909,17 @@ static Route find_route(AsyncWebServerRequest *request) {
   for (const auto &entry : endpoints)
     if ((entry.methods & mask) && path == entry.path) return entry.route;
   return Route::UNKNOWN;
+}
+
+bool SteinelMesh::authorized_(AsyncWebServerRequest *request) const {
+  if (request->authenticate(web_username_.c_str(), web_password_.c_str())) return true;
+  char decoded[32];
+  auto path = route_path(request, decoded);
+  if (path.substr(0, 8) != "/api/v2/" && path != "/steinel/node" &&
+      !(request->method() == HTTP_GET && (path == "/api/health" || path == "/api/schedules")))
+    return false;
+  auto secret = manager_secret(false);
+  return secret.size() == 64 && request->authenticate("lp-manager", secret.c_str());
 }
 
 bool SteinelMesh::canHandle(AsyncWebServerRequest *request) const {
@@ -897,7 +940,7 @@ void SteinelMesh::lamp_chunk_(AsyncWebServerRequest *request, uint8_t *data, siz
                              size_t index, size_t total) {
   if (index == 0) {
     if (total != SPOT_SIZE || find_route(request) != Route::LAMP_PACKAGE ||
-        using_factory_admin_password_ || !request->authenticate(web_username_.c_str(), web_password_.c_str()))
+        using_factory_admin_password_ || !authorized_(request))
       return;
     if (psa_hash_setup(&lamp_hash, PSA_ALG_SHA_256) != PSA_SUCCESS) return;
     lamp_request = request;
@@ -1053,6 +1096,13 @@ void SteinelMesh::handleRequest(AsyncWebServerRequest *request) {
     case Route::STEINEL_MODE: return this->handle_mode_(request);
     case Route::STEINEL_THRESHOLD: return this->handle_threshold_(request);
     case Route::STEINEL_REFRESH: return this->handle_refresh_(request);
+    case Route::API_SETUP:
+      if (!request->get_header("X-Lichtpfad-Setup").has_value() ||
+          reboot_pending_.load() || auto_update_running_.load() || cloud_busy_.load())
+        return send_json_(request, 409, "{}");
+      reboot_at_ = millis() + 1500;
+      reboot_pending_.store(true);
+      return send_json_(request, 200, R"({"restarting":true})");
     case Route::STEINEL_PASSWORD: return this->handle_password_(request);
     case Route::STEINEL_WIFI: return this->handle_wifi_(request);
     case Route::STEINEL_UPDATE: return this->handle_auto_update_(request);

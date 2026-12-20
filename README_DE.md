@@ -20,13 +20,13 @@ Du brauchst einen **ESP32-C3, ESP32-WROOM-32 oder ESP32-S3 mit mindestens 4 MB F
 
 Du nutzt bereits eine ältere Version? Lies vor dem Update die [Anleitung zum Umstieg](docs/migration.md).
 
-Ein leeres Gateway mit 3.0.0 [vor dem ersten Start koppeln](lichtpfad_manager/README.md#pair-archive-storage-on-a-blank-usb-test-board). Öffne die Steinel-Sicherung im Lichtpfad Manager und prüfe die Mesh-Einrichtung. Bei OTA bleiben bestehende Einstellungen erhalten. Versionen bis rc.6 akzeptieren JSON unter **Mesh-Netzwerk**.
+Ein leeres Gateway mit 3.1.0 [vor dem ersten Start koppeln](lichtpfad_manager/README.md#pair-archive-storage-on-a-blank-usb-test-board). Öffne die Steinel-Sicherung im Lichtpfad Manager und prüfe die Mesh-Einrichtung. Bei OTA bleiben bestehende Einstellungen erhalten. Versionen bis rc.6 akzeptieren JSON unter **Mesh-Netzwerk**.
 
 1. Lade unter [Releases](https://github.com/winnme/lichtpfad/releases/latest) die passende `-factory.bin` für dein Board. Installiere sie per USB über [ESPHome Web](https://web.esphome.io/). Fehlt das passende Abbild, kannst du die [Firmware selbst bauen](docs/guide.md).
 2. Verbinde dich mit dem Zugangspunkt des Gateways über das Passwort `12345678` und wähle dein WLAN. Öffne die vom Router vergebene IP-Adresse. Melde dich mit `admin` und `12345678` an. Ändere das Passwort sofort unter **System → Administratorzugang**.
 3. Wähle unter **Geräte → Geräte auswählen** deine Geräte aus und bestätige den Neustart. Ein Klick auf den Gerätenamen öffnet Messwerte und Einstellungen.
 
-Nutze dafür ein vertrauenswürdiges lokales Netz. HTTP und die ESPHome-API übertragen in der Standardkonfiguration unverschlüsselt. Für spätere Updates im Browser verwendest du unter **System → Firmware-Update** die passende `-ota.bin`.
+Nutze dafür ein vertrauenswürdiges lokales Netz. HTTP bleibt unverschlüsselt. Kopple Home Assistant innerhalb von zehn Minuten nach dem Start für die automatische ESPHome-Verschlüsselung. Für spätere Updates im Browser verwendest du unter **System → Firmware-Update** die passende `-ota.bin`.
 
 ## Licht im Alltag steuern
 
@@ -39,7 +39,7 @@ Nutze dafür ein vertrauenswürdiges lokales Netz. HTTP und die ESPHome-API übe
 
 ## Entwicklungsstand
 
-Die Firmware **3.0.0** (Basis 2.12.1) ist [lokal vorbereitet](docs/releases/v3.0.0.md). Die Veröffentlichung steht aus. Beachte die [Hardwareprüfungen](docs/esp32-2.9.0.md). Teste die Aufnahme neuer Geräte in einem separaten Netz. Weitere Details findest du in der [Mesh-API](docs/mesh-api-v2.md), der [Funktionsübersicht](docs/mesh-matrix.md) und im [Änderungsprotokoll](CHANGELOG.md).
+Die Firmware **3.1.0** (Basis 2.12.1) ist [lokal vorbereitet](docs/releases/v3.1.0.md). Die Veröffentlichung steht aus. Beachte die [Hardwareprüfungen](docs/esp32-2.9.0.md). Teste die Aufnahme neuer Geräte in einem separaten Netz. Weitere Details findest du in der [Mesh-API](docs/mesh-api-v2.md), der [Funktionsübersicht](docs/mesh-matrix.md) und im [Änderungsprotokoll](CHANGELOG.md).
 
 ## Dank und Lizenz
 
