@@ -51,6 +51,39 @@ threshold for product 0002. Offline simulation moved the reference from
 element 0005 to 0009 while preserving C001 and both motion elements.
 The account flow used mock responses.
 
+## Local check for 3.0.0-rc.2 and Manager 2.0.0-alpha.2
+
+The active WROOM-32 was left on rc.1. No hardware run or Home Assistant
+deployment was performed for rc.2. The opt-in [area mapping](lpcfg.md)
+adds reachability and, if configured, motion and illuminance. It leaves
+the native node and editor group entities untouched.
+
+| Target | OTA bytes | Slot used |
+| --- | ---: | ---: |
+| C3 | 1689216 | 92.05% |
+| WROOM-32 | 1581536 | 86.19% |
+| S3 | 1549904 | 84.46% |
+| C6 | 1935760 | 49.23% |
+| C5 | 1936944 | 49.26% |
+| C61 | 1891376 | 48.10% |
+| S31 | 1784864 | 45.39% |
+
+The compiler reported 800 to 944 bytes for the configuration handler
+and 448 to 592 bytes for area decryption. The WROOM-32 figures were 896
+and 480 bytes respectively. These individual frames exclude callees and
+do not establish the free stack during a live HTTP operation.
+
+The real archive produced 66 bytes of area data. The C++ parser accepted
+the two reference products, leader 0005 and motion elements 0004 and 0008
+after the production importer rebuilt the catalog on a host with both
+products selected. Tests cover catalog reordering, stale
+readings, rejected sensor groups and a missing leader without failover.
+A synthetic Manager transfer was authenticated using the production PSA
+reader on Linux with simulated NVS. A changed envelope or archive was
+rejected. The native API encoder was tested with up to 48 devices.
+The container passed an offline startup and Ingress middleware check
+with an empty options file containing no gateways.
+
 ## Gates before switching the gateway
 
 1. Preserve the active gateway state, original backup and separate recovery

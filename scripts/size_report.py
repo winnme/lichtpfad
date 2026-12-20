@@ -21,6 +21,8 @@ def frames(build):
             source = Path(entry["file"])
             if source.name not in {
                 "steinel_web.cpp",
+                "steinel_config.cpp",
+                "steinel_group_entities.cpp",
                 "steinel_groups.cpp",
                 "steinel_backup.cpp",
                 "steinel_commission.cpp",
@@ -33,7 +35,9 @@ def frames(build):
             subprocess.run([*args, "-fstack-usage"], cwd=entry["directory"], check=True)
             for line in obj.with_suffix(".su").read_text().splitlines():
                 name, size, _kind = line.split("\t")
-                if "SteinelMesh::" in name:
+                if "open_areas(" in name:
+                    yield int(size), "open_areas()"
+                elif "SteinelMesh::" in name:
                     yield int(size), name.split("SteinelMesh::", 1)[1][:110]
 
 
@@ -74,6 +78,12 @@ def report():
             if size >= 512 or name.startswith(
                 (
                     "handleRequest(",
+                    "config_api_(",
+                    "config_chunk_(",
+                    "load_areas_(",
+                    "open_areas(",
+                    "setup_areas_(",
+                    "publish_areas_(",
                     "commission_api_(",
                     "model_api_(",
                     "property_api_(",
