@@ -114,11 +114,13 @@ const units = (v: number | null | undefined, u: string) =>
         >
         <div
           v-for="c in compareProfile(z, p, devices, elapsed)"
-          :key="c.field"
+          :key="c.address + c.field"
           class="check"
           :class="{ different: c.matches === false }"
         >
-          {{ t[14] }} · {{ c.field === "threshold" ? t[12] : t[11] }}
+          <span v-if="p.address === z.group"
+            >{{ c.name }} · {{ hex(c.address) }} · </span
+          >{{ t[14] }} · {{ c.field === "threshold" ? t[12] : t[11] }}
           <strong>{{
             c.actual == null
               ? t[5]

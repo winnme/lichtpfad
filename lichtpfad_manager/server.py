@@ -15,6 +15,7 @@ from contextlib import asynccontextmanager, contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Literal
+from uuid import UUID
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -22,9 +23,13 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 import dfu
+import gateway_config
 import journal
 import live_reference
+import lpcfg
 import portable
+import profile_runtime
+import steinel
 from bluez_probe import local_adapters
 
 DATA = Path("/data")
@@ -432,6 +437,13 @@ def observed(item, address, field):
         (d for d in fetch(item, "/api/v2/devices")["nodes"] if d["address"] == address),
         None,
     )
+    check_observation(device, field)
+    if isinstance(field, int):
+        return lc_device(device, field, item)
+    return device
+
+
+def check_observation(device, field):
     mask = 8 if field == "threshold" else 16
     if (
         not device
@@ -441,15 +453,16 @@ def observed(item, address, field):
     ):
         raise HTTPException(409)
     if isinstance(field, int):
-        return lc_device(device, field, item)
+        return
     seen = device.get(field + "_seen_ms")
     if (
-        not seen
+        type(seen) is not int
+        or seen <= 0
+        or type(device.get(field)) is not int
         or not 0 <= device["uptime_ms"] - seen < min(180000, device["stale_after_ms"])
         or not 0 <= device[field] <= 0xFFFFFE
     ):
         raise HTTPException(409)
-    return device
 
 
 @app.post("/api/{index}/preview")
@@ -487,11 +500,15 @@ def preview(index: int, change: Change):
 write_lock = threading.Lock()
 
 
-def execute(item, row):
+def execute(item, row, *, deadline=None):
     field, address = row["field"], row["address"]
     if isinstance(field, int):
         time.sleep(5)
     current = observed(item, address, field).copy()
+    if deadline is not None and (
+        time.monotonic() >= deadline or current["uptime_ms"] < row["uptime"]
+    ):
+        return "interrupted"
     if current["uuid"] != row["uuid"] or current[field] != row["before"]:
         return "changed"
     if current[field] == row["desired"]:
@@ -561,6 +578,144 @@ def confirm(index: int, token: str):
                 "UPDATE transactions SET action='finished' WHERE id=?", (record[0],)
             )
         return rows
+    finally:
+        write_lock.release()
+
+
+# Keep at most one comparison per gateway. Neither passphrase nor archive
+# is retained here. Confirming one field invalidates the entire comparison.
+PROFILE_REVIEWS = {}
+
+
+def profile_archive(item):
+    with httpx.Client(
+        base_url="http://" + item["host"],
+        auth=httpx.DigestAuth(item["username"], item["password"]),
+        timeout=15,
+        trust_env=False,
+    ) as client:
+        status = gateway_config.request(client, "status")
+        if status["phase"] != 0 or not status["bytes"]:
+            raise HTTPException(409, "No idle archive")
+        blob = gateway_config.export(client)
+        if len(blob) != status["bytes"]:
+            raise HTTPException(409)
+        return blob, (
+            status["device"],
+            status["network"],
+            status["revision"],
+            hashlib.sha256(blob).digest(),
+        )
+
+
+def profile_review(item, net, secret):
+    with gateway_config.LOCK:
+        PROFILE_REVIEWS.pop(net, None)
+        blob, origin = profile_archive(item)
+        raw, revision, _ = lpcfg.decode(blob, secret)
+        data = steinel.parse(raw)
+        if revision != origin[2] or UUID(data["meshUUID"]).hex != origin[1]:
+            raise HTTPException(409)
+        gateway_config.area_plan(data)
+        products = profile_runtime.resolve(data)
+        devices = steinel.indexed(fetch(item, "/api/v2/devices")["nodes"], "address")
+        rows = []
+        actions = {}
+        for address, (uid, values, name, _) in products.items():
+            target = dict(zip(profile_runtime.FIELDS, values, strict=True))
+            node = devices.get(address)
+            if not node or UUID(node["uuid"]).bytes != uid:
+                raise HTTPException(409, "Product identity mismatch")
+            for field, desired in (
+                ("threshold", target["lux"] * 100),
+                ("run_time", target["seconds"] * 1000),
+            ):
+                view = {
+                    "address": address,
+                    "name": name,
+                    "source": target["source"],
+                    "scene": target["scene"],
+                    "field": field,
+                    "desired": desired,
+                }
+                rows.append(view)
+                try:
+                    check_observation(node, field)
+                except HTTPException:
+                    view["state"] = "unavailable"
+                    continue
+                view["before"] = node[field]
+                view["state"] = "equal" if node[field] == desired else "different"
+                if view["state"] == "different" and item.get("profile_writes") is True:
+                    token = secrets.token_urlsafe(24)
+                    actions[token] = {
+                        **view,
+                        "uuid": node["uuid"],
+                        "uptime": node["uptime_ms"],
+                    }
+                    view["token"] = token
+        if actions:
+            PROFILE_REVIEWS[net] = (time.monotonic() + 60, origin, actions)
+        return {"revision": str(revision), "rows": rows}
+
+
+@app.post("/api/{index}/profile-review")
+async def review_profiles(index: int, request: Request):
+    if LIVE_READONLY:
+        raise HTTPException(403)
+    item, net = gateway(index)
+    secret = bytearray()
+    async for part in request.stream():
+        if len(secret) + len(part) > 512:
+            raise HTTPException(413)
+        secret.extend(part)
+    try:
+        return await asyncio.to_thread(profile_review, item, net, bytes(secret))
+    except httpx.HTTPError:
+        raise HTTPException(502, "Gateway request failed") from None
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError):
+        raise HTTPException(422, "Invalid profile or archive") from None
+
+
+class ProfileApproval(BaseModel, extra="forbid"):
+    token: str = Field(min_length=32, max_length=32)
+
+
+@app.post("/api/{index}/profile-confirm")
+def confirm_profile(index: int, approval: ProfileApproval):
+    item, net = gateway(index)
+    if LIVE_READONLY or item.get("profile_writes") is not True:
+        raise HTTPException(403)
+    if not write_lock.acquire(blocking=False):
+        raise HTTPException(409)
+    try:
+        with gateway_config.LOCK:
+            review = PROFILE_REVIEWS.get(net)
+            if not review or approval.token not in review[2]:
+                raise HTTPException(409)
+            deadline, origin, actions = PROFILE_REVIEWS.pop(net)
+            if time.monotonic() >= deadline or profile_archive(item)[1] != origin:
+                raise HTTPException(409)
+            row = actions[approval.token]
+            row["revision"] = str(origin[2])
+            row["state"] = "applying"
+            with database() as db:
+                tx = db.execute(
+                    "INSERT INTO transactions(net,action,result) VALUES(?,?,?)",
+                    (net, "applying", json.dumps([row])),
+                ).lastrowid
+            try:
+                row["state"] = execute(item, row, deadline=deadline)
+            except (HTTPException, KeyError, ValueError, TypeError):
+                row["state"] = "unconfirmed"
+            with database() as db:
+                db.execute(
+                    "UPDATE transactions SET action='finished',result=? WHERE id=?",
+                    (json.dumps([row]), tx),
+                )
+            return {"id": tx, "state": row["state"], "actual": row.get("actual")}
+    except (httpx.HTTPError, ValueError, KeyError, TypeError):
+        raise HTTPException(502, "Gateway verification failed") from None
     finally:
         write_lock.release()
 

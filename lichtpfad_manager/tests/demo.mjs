@@ -180,6 +180,8 @@ try {
     "api/portable/login",
     "api/portable/gateway/0/stage",
     "api/portable/gateway/0/stage-profiles",
+    "api/0/profile-review",
+    "api/0/profile-confirm",
     "api/0/commission",
     "api/0/firmware",
   ]) {

@@ -1,6 +1,6 @@
 # Lichtpfad Manager
 
-Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.11 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 2.10.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
+Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.12 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 2.10.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
 
 For an existing installation, [export the previous manager configuration](../docs/migration.md) before changing the add-on ID.
 
@@ -401,3 +401,24 @@ Otherwise the result is **Unconfirmed**, including when observations expire
 after at most three minutes. This comparison leaves lamp settings unchanged.
 Use the offline demo to rehearse changes to sensor roles that the installed
 devices do not yet publish.
+
+### Review the saved defaults with each lamp
+
+In **Light profiles**, open **Targets from gateway backup**. Enter the
+passphrase and choose **Compare with lamps**. The Manager decrypts the
+archive held by this gateway, checks product UUIDs and compares the default
+scene with fresh threshold and run time readings. A product override takes
+precedence over a group setting. A missing, pending or stale reading cannot
+authorize an update.
+
+For an isolated test installation the optional per-gateway boolean
+`profile_writes` enables individual approvals. It defaults to false. The
+setting applies only to this archive workflow. Existing manual controls
+are separate. The read-only Docker proxy rejects both review and approval
+requests. The linked live view continues to use its local reference.
+
+Each approval covers one displayed change for 60 seconds. Confirming
+invalidates all sibling actions. The Manager checks the gateway, archive
+digest, previous observation and identity again. Only a newer matching
+readback confirms the change. Inspect history and compare again after any
+interruption. There is no automatic retry or rollback of a lamp command.

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import Overview from "./Overview.vue";
+import ProfileReview from "./ProfileReview.vue";
 import Portable from "./Portable.vue";
 import logo from "./lichtpfad.svg";
 import { ref, computed, onMounted, onUnmounted } from "vue";
@@ -473,6 +474,17 @@ onMounted(() => load(0));
           <button @click="save">{{ t[13] }}</button></template
         >
         <template v-if="section === 4 && !linked">
+          <ProfileReview
+            v-if="!readOnly && projects.length"
+            :key="index"
+            :lang="lang"
+            :gateway="index"
+            @changed="
+              run(async () => {
+                history = await request(api('history'));
+              })
+            "
+          />
           <label v-for="d in data"
             ><input
               type="checkbox"
@@ -547,6 +559,7 @@ onMounted(() => load(0));
               {{ row.desired }} · {{ row.state }}
               <button
                 v-if="
+                  !row.revision &&
                   row.state !== 'unchanged' &&
                   data?.some(
                     (d: any) =>

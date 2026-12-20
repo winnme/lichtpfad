@@ -33,6 +33,33 @@ try {
       return route.fulfill({ path: resolve("dist", path || "index.html") });
     if (request.method() === "POST") {
       assert.equal(request.headers()["x-steinel"], "1");
+      if (path === "api/0/profile-review") {
+        assert.equal(request.postData(), "test backup only");
+        return route.fulfill({
+          json: {
+            revision: "2",
+            rows: [
+              {
+                address: 2,
+                source: 49152,
+                name: "Lamp",
+                scene: 3,
+                field: "threshold",
+                desired: 2000,
+                before: 1800,
+                state: "different",
+                token: "example-only",
+              },
+            ],
+          },
+        });
+      }
+      if (path === "api/0/profile-confirm") {
+        assert.deepEqual(request.postDataJSON(), { token: "example-only" });
+        return route.fulfill({
+          json: { id: 5, state: "confirmed", actual: 2000 },
+        });
+      }
       if (path === "api/portable/history")
         return route.fulfill({
           json: [{ id: "f".repeat(64), bytes: 8807, time: 1 }],
@@ -294,6 +321,23 @@ try {
   assert.equal(simulations, 1);
   assert.equal(await page.getByRole("button", { name: /install/i }).count(), 0);
   await tabs.nth(4).click();
+  const review = page.locator("[data-profile-review]");
+  await review.locator("summary").click();
+  await review.locator("input").fill("test backup only");
+  await review.getByRole("button", { name: "Compare with lamps" }).click();
+  await review.getByText(/Lamp.*0002.*18 lx.*20 lx/).waitFor();
+  assert.equal(await review.locator("input").inputValue(), "");
+  page.once("dialog", (dialog) => dialog.accept());
+  await review
+    .getByRole("button", { name: "Send this value to the lamp" })
+    .click();
+  await review.getByText(/Device confirmed/).waitFor();
+  assert.equal(
+    await review
+      .getByRole("button", { name: "Send this value to the lamp" })
+      .count(),
+    0,
+  );
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await page.getByLabel("Name", { exact: true }).fill("Evening");
   await page.getByRole("button", { name: "Save locally only" }).click();

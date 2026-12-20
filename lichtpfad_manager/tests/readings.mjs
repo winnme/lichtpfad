@@ -173,3 +173,32 @@ test("compareProfile_uniqueDefault_checksOnlyFreshSetting", () => {
     [],
   );
 });
+
+test("compareProfile_groupFallback_excludesProductOverrides", () => {
+  const group = { address: 49152, scene: 3, lux: 25, seconds: 100 };
+  const z = {
+    ...zone,
+    group: 49152,
+    defaultScene: 3,
+    profiles: [...zone.profiles, group],
+    members: zone.members.map((m) => ({ ...m, defaultScene: null })),
+  };
+  const devices = [lamp, { ...lamp, address: 6 }];
+  const rows = compareProfile(z, group, devices, 0);
+  assert.deepEqual(
+    rows.map((r) => r.address),
+    [6, 6],
+  );
+  assert.equal(rows[0].matches, false);
+  assert.equal(compareProfile(z, z.profiles[0], devices, 0)[0].matches, true);
+  assert.deepEqual(
+    compareProfile(
+      { ...z, profiles: [...z.profiles, group] },
+      group,
+      devices,
+      0,
+    ),
+    [],
+  );
+  assert.equal(compareProfile(z, group, [lamp], 0)[0].matches, undefined);
+});

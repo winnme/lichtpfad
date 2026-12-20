@@ -523,3 +523,134 @@ def test_gateway_journal_production_readback_to_manager(setup, tmp_path):
         ("run_time", 120000, 180000),
         ("threshold", 2000, 3000),
     ]
+
+
+@pytest.mark.anyio
+async def test_profile_review_requires_opt_in_and_binds_one_field(
+    setup, monkeypatch, tmp_path
+):
+    import os
+    import subprocess
+    from pathlib import Path
+    from uuid import UUID
+
+    import lpcfg
+
+    raw = (
+        Path(os.environ["LICHTPFAD_REFERENCE"]).read_bytes()
+        if os.getenv("LICHTPFAD_REFERENCE")
+        else await server.asyncio.to_thread(
+            subprocess.check_output, ["node", Path(__file__).with_name("example.mjs")]
+        )
+    )
+    data = json.loads(raw)
+    secret = os.urandom(24)
+    blob = lpcfg.encode(raw, secret)
+    info = {
+        "phase": 0,
+        "device": "001122334455",
+        "network": UUID(data["meshUUID"]).hex,
+        "revision": 1,
+        "bytes": len(blob),
+    }
+    monkeypatch.setattr(server.gateway_config, "request", lambda c, action: info)
+    monkeypatch.setattr(server.gateway_config, "export", lambda c: blob)
+    monkeypatch.setattr(server.time, "sleep", lambda s: None)
+    nodes = [
+        {
+            "address": int(n["unicastAddress"], 16),
+            "uuid": n["UUID"],
+            "functions": 24,
+            "verified": True,
+            "available": True,
+            "selected": True,
+            "pending_controls": 0,
+            "threshold": 1900,
+            "run_time": 100000,
+            "threshold_seen_ms": 199,
+            "run_time_seen_ms": 191,
+            "uptime_ms": 200,
+            "stale_after_ms": 60000,
+        }
+        for n in data["nodes"]
+        if int(n["unicastAddress"], 16) in (2, 6)
+    ]
+    nodes.sort(key=lambda n: n["address"])
+    nodes[1].update(threshold=2000, run_time_seen_ms=0)
+    writes = []
+
+    def radio(item, path, values=None):
+        if values:
+            assert path == "/steinel/node"
+            writes.append(values)
+            if values["command"] == "threshold":
+                nodes[0].update(
+                    threshold=values["value"], threshold_seen_ms=210, uptime_ms=211
+                )
+        else:
+            assert path == "/api/v2/devices"
+        return {"nodes": nodes}
+
+    monkeypatch.setattr(server, "fetch", radio)
+    async with client() as c:
+        c.headers["x-steinel"] = "1"
+        url = "/api/0/profile-review"
+        confirm = "/api/0/profile-confirm"
+
+        async def review():
+            r = await c.post(url, content=secret)
+            assert r.status_code == 200 and "uuid" not in r.text and "key" not in r.text
+            return {(v["address"], v["field"]): v for v in r.json()["rows"]}
+
+        async def approval(field="threshold"):
+            return {"token": (await review())[2, field]["token"]}
+
+        assert (await c.post(url, content=b"X" * 513)).status_code == 413
+        assert (await c.post(url, content=os.urandom(24))).status_code == 422
+        rows = await review()
+        assert (
+            rows[6, "run_time"]["state"] == "unavailable"
+            and rows[6, "threshold"]["state"] == "equal"
+        )
+        assert not any("token" in v for v in rows.values())
+        assert (await c.post(confirm, json={"token": "x" * 32})).status_code == 403
+        for item in setup:
+            item["profile_writes"] = True
+        (tmp_path / "options.json").write_text(json.dumps({"gateways": setup}))
+        nodes[0]["pending_controls"] = 1
+        assert (await review())[2, "threshold"]["state"] == "unavailable"
+        nodes[0]["pending_controls"] = 0
+        uid = nodes[0]["uuid"]
+        nodes[0]["uuid"] = nodes[1]["uuid"]
+        assert (await c.post(url, content=secret)).status_code == 409
+        nodes[0]["uuid"] = uid
+        proof = await approval()
+        info["device"] = "112233445566"
+        assert (await c.post(confirm, json=proof)).status_code == 409
+        proof = await approval()
+        _, net = server.gateway(0)
+        _, origin, actions = server.PROFILE_REVIEWS[net]
+        server.PROFILE_REVIEWS[net] = (0, origin, actions)
+        assert (await c.post(confirm, json=proof)).status_code == 409
+        proof = await approval()
+        nodes[0]["threshold"] = 1800
+        assert (await c.post(confirm, json=proof)).json()["state"] == "changed"
+        proof = await approval()
+        assert (
+            await c.post(confirm.replace("/0/", "/1/"), json=proof)
+        ).status_code == 409
+        assert (await c.post(confirm, json={**proof, "value": 1})).status_code == 422
+        assert writes == []
+        result = (await c.post(confirm, json=proof)).json()
+        assert result["state"] == "confirmed" and result["actual"] == 2000
+        assert (await c.post(confirm, json=proof)).status_code == 409
+        assert writes == [{"address": 2, "command": "threshold", "value": 2000}]
+        assert (await c.post(confirm, json=await approval("run_time"))).json()[
+            "state"
+        ] == "unconfirmed"
+        assert len(writes) == 2 and writes[-1]["value"] == 120000
+        history = (await c.get("/api/0/history")).json()
+        assert (
+            history[1]["rows"][0]["before"] == 1800 and history[1]["id"] == result["id"]
+        )
+        assert "token" not in json.dumps(history)

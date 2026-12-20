@@ -205,28 +205,33 @@ export function compareProfile(
   devices: Product[],
   elapsed: number,
 ) {
-  const member = zone.members.find((m) => m.address === p.address);
-  const device = devices.find((d) => d.address === p.address);
-  if (
-    !member ||
-    !device ||
-    member.defaultScene == null ||
-    p.scene !== member.defaultScene ||
-    zone.profiles.filter((q) => q.address === p.address && q.scene === p.scene)
-      .length !== 1
-  )
-    return [];
-  return (["threshold", "run_time"] as const).map((field) => {
-    const expected = field === "threshold" ? p.lux : p.seconds;
-    const r = setting(device, field, elapsed);
-    return {
-      field,
-      expected,
-      actual: r.state === "fresh" ? r.value : undefined,
-      matches:
-        r.state === "fresh" && expected != null
-          ? r.value === expected
-          : undefined,
-    };
-  });
+  const rows = [];
+  for (const member of zone.members) {
+    const scene = member.defaultScene ?? zone.defaultScene;
+    if (scene == null || scene !== p.scene) continue;
+    const candidates = zone.profiles.filter((q) => q.scene === scene);
+    const specific = candidates.filter((q) => q.address === member.address);
+    const sources = specific.length
+      ? specific
+      : candidates.filter((q) => q.address === zone.group);
+    if (sources.length !== 1 || sources[0] !== p) continue;
+    const device = devices.find((d) => d.address === member.address);
+    for (const field of ["threshold", "run_time"] as const) {
+      const expected = field === "threshold" ? p.lux : p.seconds;
+      const r = device ? setting(device, field, elapsed) : undefined;
+      const actual = r?.state === "fresh" ? r.value : undefined;
+      rows.push({
+        address: member.address,
+        name: member.name,
+        field,
+        expected,
+        actual,
+        matches:
+          actual !== undefined && expected != null
+            ? actual === expected
+            : undefined,
+      });
+    }
+  }
+  return rows;
 }

@@ -93,6 +93,8 @@ try {
     "api/0/configuration",
     "api/portable/login",
     "api/portable/revise",
+    "api/0/profile-review",
+    "api/0/profile-confirm",
     "api/0/commission",
     "api/portable/gateway/0/stage",
     "api/portable/gateway/0/stage-profiles",
