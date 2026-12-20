@@ -3,7 +3,7 @@ substitutions:
   friendly_name: "Lichtpfad Gateway"
   device_description: "Lichtpfad Gateway for Steinel Bluetooth Mesh on ESP32-C3"
   project_name: "winnme.lichtpfad"
-  project_version: "3.0.0-rc.9"
+  project_version: "3.0.0"
   factory_username: "admin"
   factory_password: "12345678"
 

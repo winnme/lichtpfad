@@ -20,7 +20,7 @@ Prévoyez un **ESP32-C3, ESP32-WROOM-32 ou ESP32-S3 avec au moins 4 Mo de mémoi
 
 Vous utilisez une version antérieure ? Consultez le [guide de migration](docs/migration.md) avant la mise à jour.
 
-Pour 3.0.0-rc.9, [associez la passerelle vierge avant le premier démarrage](lichtpfad_manager/README.md#pair-archive-storage-on-a-blank-usb-test-board). Ouvrez la sauvegarde Steinel dans Lichtpfad Manager et vérifiez la configuration Mesh. La mise à jour OTA conserve les paramètres. Les versions jusqu’à rc.6 acceptent le JSON sous **Réseau Mesh**.
+Pour 3.0.0, [associez la passerelle vierge avant le premier démarrage](lichtpfad_manager/README.md#pair-archive-storage-on-a-blank-usb-test-board). Ouvrez la sauvegarde Steinel dans Lichtpfad Manager et vérifiez la configuration Mesh. La mise à jour OTA conserve les paramètres. Les versions jusqu’à rc.6 acceptent le JSON sous **Réseau Mesh**.
 
 1. Téléchargez le fichier `-factory.bin` de votre carte dans les [versions publiées](https://github.com/winnme/lichtpfad/releases/latest). Installez-le par USB avec [ESPHome Web](https://web.esphome.io/). Si le fichier manque, [compilez le micrologiciel](docs/guide.md).
 2. Connectez-vous au point d’accès de la passerelle avec `12345678`, puis sélectionnez votre Wi-Fi. Ouvrez l’adresse IP attribuée par le routeur. Identifiez-vous avec `admin` et `12345678`. Changez immédiatement le mot de passe dans **Système → Accès administrateur**.
@@ -39,7 +39,7 @@ Utilisez un réseau local de confiance. Les échanges HTTP et l’API ESPHome pa
 
 ## État du projet
 
-Le micrologiciel **3.0.0-rc.5** (base 2.12.1) est en développement. La [validation sur le matériel](docs/esp32-2.9.0.md) reste à terminer. Testez l’ajout de nouveaux appareils sur un réseau distinct. Consultez [l’API Mesh](docs/mesh-api-v2.md), [les fonctions implémentées](docs/mesh-matrix.md) et [le journal des modifications](CHANGELOG.md).
+Le micrologiciel **3.0.0** (base 2.12.1) est [préparé localement](docs/releases/v3.0.0.md) en attente de publication. La [validation sur le matériel](docs/esp32-2.9.0.md) reste à terminer. Testez l’ajout de nouveaux appareils sur un réseau distinct. Consultez [l’API Mesh](docs/mesh-api-v2.md), [les fonctions implémentées](docs/mesh-matrix.md) et [le journal des modifications](CHANGELOG.md).
 
 ## Remerciements et licence
 

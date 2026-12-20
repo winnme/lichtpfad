@@ -57,15 +57,12 @@ for path in \
   fi
 done
 
-for marker in \
-  'project_version: "3.0.0-rc.9"' \
-  '## 3.0.0-rc.9'; do
-  if grep -Fq "$marker" "$CONFIG" "$ROOT_DIR/CHANGELOG.md"; then
-    ok "release marker: $marker"
-  else
-    fail "missing release marker: $marker"
-  fi
-done
+if grep -Fxq '  project_version: "3.0.0"' "$CONFIG" &&
+  grep -Eq '^## 3[.]0[.]0( - .+)?$' "$ROOT_DIR/CHANGELOG.md"; then
+  ok 'firmware and changelog contain the final 3.0.0 version'
+else
+  fail 'missing final 3.0.0 version in firmware or changelog'
+fi
 
 for private_path in \
   "$ROOT_DIR/esphome/secrets.yaml"; do

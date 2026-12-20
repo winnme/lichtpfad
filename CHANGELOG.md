@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented in this file.
 
+## 3.0.0 - Unreleased
+
+- **Breaking change:** use Lichtpfad Manager for Steinel account access and
+  imports. Pair a blank controller over USB before commissioning it.
+- Preserve the installed sender identity and selection on compatible OTA
+  updates. Verify encrypted configuration and editor records after reboot.
+- Record confirmed setting changes and expose optional area sensors.
+- Let ESPHome initialize Bluetooth before Mesh starts. Allow offline startup
+  after the Wi-Fi grace period.
+- Track transmit intervals without new Mesh responses in the host monitor.
+
+See the [local release checklist](docs/releases/v3.0.0.md) before deployment.
+
 ## 3.0.0-rc.9 - Unreleased
 
 - Wait for ESPHome to enable Bluetooth before starting Mesh. Give Wi-Fi up to 12 seconds to connect on the direct startup path, then allow offline Mesh operation.
