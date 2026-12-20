@@ -56,6 +56,57 @@ def sample(get):
     return result
 
 
+READS = (
+    "composition",
+    "onoff",
+    "lightness",
+    "mode",
+    "threshold",
+    "runtime",
+    "sensor",
+    "metadata",
+)
+
+
+def traffic(rows):
+    elapsed = attempts = excluded = 0
+    devices = {}
+    for previous, current in itertools.pairwise(rows):
+        dt = (current["uptimeMs"] - previous["uptimeMs"]) & 0xFFFFFFFF
+        if (
+            not 0 < dt <= 0x7FFFFFFF
+            or current["version"] != previous["version"]
+            or current["tx"] < previous["tx"]
+        ):
+            excluded += 1
+            continue
+        elapsed += dt
+        attempts += current["tx"] - previous["tx"]
+        before = {n["address"]: n for n in previous["nodes"]}
+        for node in current["nodes"]:
+            address = node["address"]
+            old = before.get(address, {}).get("counts", [])
+            new = node.get("counts", [])
+            if len(old) != len(READS) or len(new) != len(READS):
+                continue
+            report = devices.setdefault(address, {"excluded": 0, "reads": {}})
+            for name, (ok, fail), (a, b) in zip(READS, old, new, strict=True):
+                # The firmware halves saturated pairs. Never infer counts across a drop.
+                if a < ok or b < fail:
+                    report["excluded"] += 1
+                    continue
+                if a == ok and b == fail:
+                    continue
+                count = report["reads"].setdefault(name, {"ok": 0, "failed": 0})
+                count["ok"] += a - ok
+                count["failed"] += b - fail
+    return {
+        "tx_per_minute": round(attempts * 60000 / elapsed, 2) if elapsed else None,
+        "excluded_intervals": excluded,
+        "devices": devices,
+    }
+
+
 def summarize(rows):
     good = [row for row in rows if "uptimeMs" in row]
     if not good:
@@ -69,6 +120,11 @@ def summarize(rows):
         "samples": len(rows),
         "errors": len(rows) - len(good),
         "restarts": resets,
+        "max_gap_s": max(
+            (b["time"] - a["time"] for a, b in itertools.pairwise(good)), default=None
+        ),
+        "pending_validation_samples": sum(r["pending"] for r in good),
+        **traffic(good),
         "duration_s": good[-1]["time"] - good[0]["time"],
         "versions": sorted({r["version"] for r in good}),
         "heap_min": min(r["heapFreeMin"] for r in good),

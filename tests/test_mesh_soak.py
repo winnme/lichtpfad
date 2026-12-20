@@ -73,6 +73,31 @@ class SoakTest(unittest.TestCase):
         self.assertEqual(result["duration_s"], 3)
         self.assertEqual(mesh_soak.summarize([])["samples"], 0)
 
+    def test_traffic(self):
+        def snapshot(t, uptime, tx, counts):
+            row = mesh_soak.sample(self.payload.__getitem__)
+            row["nodes"][0]["counts"] = [[0, 0], counts] + [[0, 0]] * 6
+            return dict(row, time=t, uptimeMs=uptime, tx=tx)
+
+        first = snapshot(0, 0x100000000 - 30000, 50, [12, 6])
+        self.assertIsNone(mesh_soak.summarize([first])["tx_per_minute"])
+        result = mesh_soak.summarize(
+            [
+                first,
+                {"error": "Timeout"},
+                snapshot(120, 90000, 90, [17, 8]),
+                snapshot(180, 150000, 110, [9, 5]),
+                snapshot(240, 1, 0, [0, 0]),
+            ]
+        )
+        self.assertEqual(result["tx_per_minute"], 20)
+        self.assertEqual(result["max_gap_s"], 120)
+        self.assertEqual(result["excluded_intervals"], 1)
+        self.assertEqual(
+            result["devices"][6],
+            {"excluded": 1, "reads": {"onoff": {"ok": 5, "failed": 2}}},
+        )
+
     def test_gateway(self):
         with (
             tempfile.TemporaryDirectory() as temp,
