@@ -223,7 +223,19 @@ struct ConfirmedMode {
 static_assert(sizeof(ConfirmedMode) <= 12);
 struct PendingControls {
   std::array<uint32_t, 6> values{}, after{};
-  uint8_t pending{0}, writing{0};
+  uint8_t pending{0}, writing{0}, changed{0};
+  // LC properties occupy three bytes on the wire, including the unknown sentinel.
+  struct Property {
+    uint8_t bytes[3]{0xff, 0xff, 0xff};
+    operator uint32_t() const { return le24(bytes); }
+    Property &operator=(uint32_t value) {
+      bytes[0] = uint8_t(value);
+      bytes[1] = uint8_t(value >> 8);
+      bytes[2] = uint8_t(value >> 16);
+      return *this;
+    }
+  };
+  std::array<Property, 2> previous{}, readback{};
 
   bool has(size_t index) const { return index < values.size() && (pending & (1U << index)); }
   void cancel(size_t index) { pending &= ~(1U << index); writing &= ~(1U << index); }
@@ -236,14 +248,24 @@ struct PendingControls {
     after[index] = now; writing &= ~(1U << index);
   }
   bool observe(size_t index, int64_t value, uint32_t seen, uint32_t now) {
-    if (!has(index)) return false;
+    if (!has(index)) {
+      if ((index == 3 || index == 4) && !(changed & (1U << index)))
+        previous[index - 3] = seen && now - seen < 180000 && value >= 0 ? uint32_t(value) : UNKNOWN_24;
+      return false;
+    }
     const bool confirmed = !(writing & (1U << index)) && value >= 0 && uint32_t(value) == values[index] &&
         seen != 0 && int32_t(seen - after[index]) >= 0;
     if (!confirmed && now - after[index] < 60000) return false;
+    if (confirmed && (index == 3 || index == 4) && value < UNKNOWN_24 &&
+        int32_t(seen - after[index]) > 0 && now - after[index] < 60000 &&
+        previous[index - 3] != uint32_t(value)) {
+      readback[index - 3] = uint32_t(value);
+      changed |= 1U << index;
+    }
     cancel(index); return true;
   }
 };
-static_assert(sizeof(PendingControls) <= 52);
+static_assert(sizeof(PendingControls) <= 64);
 inline bool matching_reply(uint16_t expected_address, uint32_t expected_request,
                            uint32_t expected_status, uint16_t expected_property,
                            uint16_t address, uint32_t request, uint32_t status,

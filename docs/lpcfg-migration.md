@@ -1,6 +1,6 @@
 # LPCFG migration status, 2026-12-20
 
-Manager 2.0.0-alpha.1 supports offline file conversion. Gateway 2.12.1 at
+Manager 2.0.0-alpha.9 supports offline editing and recovery. Gateway 2.12.1 at
 `a4d8b97` is the development baseline and still has the legacy import paths.
 Keep the installed firmware image and existing gateway recovery material.
 No firmware 3 release or production migration is approved by these tests.
@@ -83,6 +83,44 @@ reader on Linux with simulated NVS. A changed envelope or archive was
 rejected. The native API encoder was tested with up to 48 devices.
 The container passed an offline startup and Ingress middleware check
 with an empty options file containing no gateways.
+
+## Local check for 3.0.0-rc.3 and Manager 2.0.0-alpha.9
+
+The WROOM-32 remains on rc.1. The linked Docker Manager exercised all
+11 views and the simulation editor against the live read-only proxy.
+Both 390 and 1260 pixel viewports exposed 97 editable fields without
+horizontal overflow. The gateway journal is new in rc.3. Its production
+readback, NVS and response logic ran on a host with simulated flash.
+A reboot preserved both settings. A failed commit returned HTTP 503.
+See the [journal design](decisions/ADR-20261220-confirmed-changes.md).
+
+| Target | OTA bytes | Slot used | Change from 2.12.1 in bytes | Static RAM bytes |
+| --- | ---: | ---: | ---: | ---: |
+| C3 | 1691968 | 92.20% | +12144 | 156096 |
+| WROOM-32 | 1584000 | 86.32% | +11568 | 92524 |
+| S3 | 1552464 | 84.60% | +11536 | 151835 |
+| C6 | 1938560 | 49.30% | +12912 | 200766 |
+| C5 | 1939680 | 49.33% | +12656 | 188132 |
+| C61 | 1894128 | 48.17% | +12656 | 177858 |
+| S31 | 1787328 | 45.45% | +11328 | 166910 |
+
+The C5 ESPHome summary skips DRAM because the IDF map uses HP SRAM.
+The project report reads HP SRAM directly. Its separate static RAM
+regression check compares C3 and WROOM-32 with the older project budget.
+Runtime heap and stack headroom on rc.3 still need hardware measurements.
+
+A new Manager container without network, mounts or prior state restored
+the 8807-byte encrypted export from rc.1 to all 55118 original bytes.
+In an independent three-edit run the fourth revision occupied 13129 bytes
+including the first original. Each revision recovered the exact original.
+An offline browser test also checked changed JSON and the original as
+distinct downloads with both synthetic and private reference inputs.
+
+The installation model exercised 2400 scenarios. When packet loss was
+enabled, 96 manual-command scenarios missed at least one lamp. All
+loss-free manual-on scenarios reached all three simulated lamps. The
+captured cycle comparison remains conditional. Physical behavior under
+loss and real timing require separate validation.
 
 ## Gates before switching the gateway
 

@@ -219,16 +219,27 @@ int main() {
     assert(!controls.observe(5,0,2999,3100));
     assert(!controls.observe(5,1,3100,3100));
     assert(controls.observe(5,0,3200,3200) && !controls.has(5));
+    assert(!controls.changed);
+    assert(!controls.observe(3,400,3100,3200));
     controls.begin(3,500,4000);controls.begin(3,600,5000);
     controls.ready(3,6000);
     assert(!controls.observe(3,500,6100,6100));
     assert(controls.observe(3,600,6200,6200));
+    assert(controls.changed == 8 && controls.previous[0] == 400 && controls.readback[0] == 600);
+    controls.changed = 0;
+    controls.begin(4,100,6200); controls.ready(4,6201);
+    assert(controls.observe(4,100,6201,6202) && !controls.changed);
+    controls.begin(4,100,6203); controls.ready(4,6204);
+    assert(controls.observe(4,100,6205,6205) && controls.changed == 16);
+    controls.changed = 0;
+    controls.begin(4,200,6300); controls.ready(4,6301);
+    assert(controls.observe(4,100,6400,67000) && !controls.changed);
     controls.begin(0,1,0xFFFFFF00);controls.ready(0,0xFFFFFFF0);
     assert(controls.observe(0,1,10,10));
     controls.begin(2,0,1000);controls.ready(2,2000);
     assert(!controls.observe(2,-1,0,61999));
     assert(controls.observe(2,-1,0,62000));
-    assert(!controls.has(6));
+    assert(!controls.has(6) && !controls.changed);
   }
   StateTrace trace;
   uint8_t value=1;

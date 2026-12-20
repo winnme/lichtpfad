@@ -2508,7 +2508,10 @@ void SteinelMesh::loop() {
   this->expire_diagnostic_groups_(now);
   schedules_tick_(now);
   publish_groups_(now);
-  if (!this->advance_group_(now)) this->advance_nodes_(now);
+  if (!this->advance_group_(now)) {
+    this->advance_nodes_(now);
+    if (catalog_valid_) flush_changes_();
+  }
   if (config_.flags & FLAG_LOCAL) advance_commission_(now);
   this->advance_property_(now);
   this->advance_model_(now);

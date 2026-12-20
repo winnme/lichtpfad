@@ -1,5 +1,6 @@
 #include "steinel_mesh.h"
 #include "lpcfg_store.h"
+#include "lpcfg_changes.h"
 #include "esp_mac.h"
 #include "esp_random.h"
 #include "psa/crypto.h"
@@ -215,6 +216,43 @@ void SteinelMesh::config_chunk_(AsyncWebServerRequest *req, uint8_t *data, size_
   if (t.upload == req && !t.store.append(index, data, len)) t.reset();
 }
 
+namespace {
+std::mutex changes_mutex;
+bool changes_error{};
+
+bool access_changes(ConfigChanges &log, const Identity &mesh, const ConfigChanges::Change *change) {
+  nvs_handle_t handle{};
+  if (nvs_open("lpcfg_v1", NVS_READWRITE, &handle) != ESP_OK) return false;
+  const bool ok = log.load(handle, mesh) && (!change || log.append(handle, *change));
+  nvs_close(handle);
+  return ok;
+}
+}  // namespace
+
+void SteinelMesh::flush_changes_() {
+  // Only the loop task sets and clears changed. Never hold the Bluetooth
+  // state lock across a flash operation.
+  for (size_t i = 0; i < catalog_.count; ++i) {
+    auto &controls = node_states_[i].controls;
+    if (!controls.changed) continue;
+    for (uint8_t field : {3, 4}) {
+      if (!(controls.changed & (1U << field))) continue;
+      ConfigChanges::Change change;
+      {
+        // HTTP inventory copies the entire node state under this lock.
+        std::lock_guard<std::mutex> lock(node_mutex_);
+        const auto &node = catalog_.nodes[i];
+        change = {node.uuid, controls.previous[field - 3], controls.readback[field - 3], node.address, field};
+        controls.previous[field - 3] = change.actual;
+        controls.changed &= ~(1U << field);
+      }
+      std::lock_guard<std::mutex> guard(changes_mutex);
+      ConfigChanges log;
+      if (!access_changes(log, config_.mesh_uuid, &change)) changes_error = true;
+    }
+  }
+}
+
 void SteinelMesh::config_api_(AsyncWebServerRequest *req) {
   auto &t = transfer();
   auto &store = t.store;
@@ -287,7 +325,25 @@ void SteinelMesh::config_api_(AsyncWebServerRequest *req) {
       "\",\"device\":\"" + hex_bytes(device, 6) + "\",\"phase\":" + std::to_string(unsigned(store.phase())) +
       ",\"received\":" + std::to_string(store.received()) + ",\"pending\":" + std::to_string(t.pending);
   if (t.issued) result += ",\"challenge\":\"" + hex_bytes(t.challenge.data(), 16) + "\"";
-  if (path == "/api/v2/config/changes") result += ",\"journalSupported\":false";
+  if (path == "/api/v2/config/changes") {
+    std::unique_ptr<ConfigChanges> log(new (std::nothrow) ConfigChanges{});
+    {
+      std::lock_guard<std::mutex> guard(changes_mutex);
+      if (!log || changes_error || !access_changes(*log, config_.mesh_uuid, nullptr))
+        return send_json_(req, 503, R"({"error":"journal"})");
+    }
+    const uint32_t start = log->sequence > log->LIMIT ? log->sequence - log->LIMIT : 0;
+    result += ",\"journalSupported\":true,\"sequence\":" + std::to_string(log->sequence) + ",\"changes\":[";
+    for (uint32_t i = start; i < log->sequence; ++i) {
+      const auto &c = log->events[i % log->LIMIT];
+      if (i != start) result += ",";
+      result += "{\"sequence\":" + std::to_string(i + 1) + ",\"address\":" + std::to_string(c.address) +
+                ",\"uuid\":\"" + hex_bytes(c.uuid.data(), 16) + "\",\"field\":\"" +
+                (c.field == 3 ? "threshold" : "run_time") + "\",\"before\":" + std::to_string(c.before) +
+                ",\"actual\":" + std::to_string(c.actual) + "}";
+    }
+    result += "]";
+  }
   result += "}";
   httpd_resp_set_hdr(raw, "Cache-Control", "no-store");
   send_json_(req, 200, result);

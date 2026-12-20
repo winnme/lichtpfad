@@ -471,3 +471,55 @@ async def test_journal_reconnect_deduplicates_reports_gaps_and_fails_closed(
         assert len((await c.post(path)).json()["entries"]) == 16
         report = {"journalSupported": False}
         assert not (await c.post(path)).json()["supported"]
+
+
+def test_gateway_journal_production_readback_to_manager(setup, tmp_path):
+    import subprocess
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    firmware = root / "esphome/components/steinel_mesh"
+    source = (firmware / "steinel_config.cpp").read_text()
+    fixture = (root / "tests/lpcfg/changes.cpp").read_text()
+    helpers = source[
+        source.index("std::string hex_bytes(") : source.index("bool read_digest(")
+    ]
+    helpers += source[
+        source.index("namespace {\nstd::mutex changes_mutex;") : source.index(
+            "void SteinelMesh::config_api_("
+        )
+    ]
+    start = source.index('if (path == "/api/v2/config/changes")')
+    response = source[start : source.index('  result += "}";', start)]
+    generated = tmp_path / "test.cpp"
+    generated.write_text(
+        fixture.replace("// PRODUCTION_HELPERS", helpers).replace(
+            "// PRODUCTION_RESPONSE", response
+        )
+    )
+    binary = tmp_path / "journal"
+    subprocess.run(
+        [
+            "c++",
+            "-std=c++17",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-I",
+            root / "tests/lpcfg",
+            "-I",
+            firmware,
+            generated,
+            "-o",
+            binary,
+        ],
+        check=True,
+    )
+    data = json.loads(subprocess.check_output([binary]))
+    with server.database() as db:
+        result = server.journal.ingest(db, "test", data)
+    assert result["sequence"] == 2
+    assert [(e["field"], e["before"], e["actual"]) for e in result["entries"]] == [
+        ("run_time", 120000, 180000),
+        ("threshold", 2000, 3000),
+    ]

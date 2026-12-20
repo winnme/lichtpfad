@@ -144,3 +144,37 @@ A new plan becomes effective at the next startup. Replacing the archive
 invalidates the saved plan for the next startup, even if the new archive
 contains the same JSON. An invalid plan prevents area registration. The
 existing devices, command routes and sender identity remain unchanged.
+
+### Confirmed node changes in 3.0.0-rc.3
+
+GET `/api/v2/config/changes` adds `journalSupported`, `sequence` and
+`changes`. Sequence numbers start at one and belong to the gateway and
+Mesh network. They are independent of archive revisions. One NVS blob
+retains the last 16 events in chronological order across restarts. A
+different network starts a new stream on its first write. A storage error
+makes the endpoint return 503 for the rest of the boot. A power cut before
+the NVS commit can lose the latest observation.
+
+Events identify the product address and UUID, field, previous observation
+and confirmed value. Thresholds use centilux and run times milliseconds.
+The previous value 16777215 means unknown. Only node control fields 3
+and 4 qualify after a matching, newer readback within the confirmation
+window. Switches, temporary overrides, sensor readings, raw property jobs
+and group commands without node control readback are outside this journal.
+
+The Manager stores each event once, exposes gaps and refuses conflicting
+overlaps. A selected event can enter the three-way comparison after
+checking device and network origin. The existing profile, UUID, freshness
+and prior-value checks still apply. The journal cannot be used directly
+for the unverified JSON export.
+
+### Original in edited archives
+
+Manager 2.0.0-alpha.9 adds an optional record 0x8101 with prefix
+`LPO1` and a single gzip payload containing the exact initial JSON bytes.
+Record 14 continues to represent the current configuration. The editor
+copies the initial source once and preserves the extension on every later
+revision. For original recovery it rejects duplicate matching records,
+expanded data above 4 MiB and inconsistent network UUIDs. Other optional
+records retain their order and content. Older readers see the current
+configuration and should preserve the optional record on export.

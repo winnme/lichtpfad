@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented in this file.
 
+## 3.0.0-rc.3 - Unreleased
+
+- Record confirmed node threshold and run time changes locally for later Manager reconciliation.
+
 ## 3.0.0-rc.2 - Unreleased
 
 - Add opt-in read-only area sensors for matching provisioned devices.

@@ -38,7 +38,7 @@ Use a trusted LAN. HTTP traffic and the default ESPHome API are unencrypted. For
 
 ## Development status
 
-Firmware **3.0.0-rc.2** (baseline 2.12.1) is a development build. [Hardware acceptance and recovery](docs/esp32-2.9.0.md) remain part of the release process. Test commissioning on a separate network. See the [Mesh API](docs/mesh-api-v2.md), [implementation matrix](docs/mesh-matrix.md) and [changelog](CHANGELOG.md).
+Firmware **3.0.0-rc.3** (baseline 2.12.1) is a development build. [Hardware acceptance and recovery](docs/esp32-2.9.0.md) remain part of the release process. Test commissioning on a separate network. See the [Mesh API](docs/mesh-api-v2.md), [implementation matrix](docs/mesh-matrix.md) and [changelog](CHANGELOG.md).
 
 ## Credits
 

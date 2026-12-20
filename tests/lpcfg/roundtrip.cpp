@@ -1,4 +1,5 @@
 #include "lpcfg_store.h"
+#include "lpcfg_changes.h"
 #include <cassert>
 #include <iostream>
 using esphome::steinel_mesh::LpcfgStore;
@@ -66,5 +67,21 @@ int main() {
   fail_commit = false;
   // Simulate power loss after the selector reached flash but before acknowledgment.
   assert(read_active() == input);
+  using esphome::steinel_mesh::ConfigChanges;
+  ConfigChanges changes;
+  assert(changes.load(1, {1}) && changes.sequence == 0);
+  assert(!changes.append(1, {{2}, 100, 200, 2, 1}));
+  assert(!changes.append(1, {{2}, 100, 100, 2, 3}));
+  for (uint32_t i = 0; i < 20; ++i)
+    assert(changes.append(1, {{2}, i, i+1, 2, 3}));
+  ConfigChanges reopened;
+  assert(reopened.load(1, {1}) && reopened.sequence == 20);
+  assert(reopened.events[3].actual == 20 && reopened.events[4].before == 4);
+  assert(reopened.load(1, {2}) && !reopened.sequence);
+  fail_commit = true;
+  assert(!reopened.append(1, {{2}, 100, 200, 2, 4}));
+  fail_commit = false;
+  flash["changes"].resize(10);
+  assert(!reopened.load(1, {2}));
   std::cout << read_active();
 }
