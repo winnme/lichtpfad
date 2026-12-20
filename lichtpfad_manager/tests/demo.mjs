@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 
@@ -59,6 +60,47 @@ try {
     );
   }
   assert.deepEqual(errors, []);
+  if (process.env.LICHTPFAD_REFERENCE) {
+    await tabs.nth(9).click();
+    await page
+      .locator('input[accept=".json,.lpcfg"]')
+      .setInputFiles(process.env.LICHTPFAD_REFERENCE);
+    await page
+      .getByPlaceholder("Backup passphrase", { exact: false })
+      .fill(randomBytes(24).toString("hex"));
+    const preview = page.getByRole("button", { name: "Preview", exact: true });
+    await preview.click();
+    const editor = page.locator("[data-editor]");
+    await editor.locator("summary").click();
+    await editor.locator("[data-edit=leader]").selectOption("9");
+    await editor.locator("[data-edit=lux]").first().fill("30");
+    await editor.locator("[data-edit=motion]").first().selectOption("false");
+    assert.equal(await editor.locator("[data-change]").count(), 3);
+    const saved = page.waitForEvent("download");
+    await editor.locator("[data-download]").click();
+    await page.getByRole("button", { name: "Reset", exact: true }).click();
+    assert.equal(await editor.locator("[data-change]").count(), 0);
+    await editor
+      .locator("[data-load]")
+      .setInputFiles(await (await saved).path());
+    await editor.locator("[data-change]").nth(2).waitFor();
+    page.once("dialog", (dialog) => dialog.accept());
+    const backup = page.waitForEvent("download");
+    await editor.locator("[data-save]").click();
+    assert.equal((await backup).suggestedFilename(), "lichtpfad-draft.lpcfg");
+    await preview.click();
+    await editor.locator("summary").click();
+    assert.equal(await editor.locator("[data-edit=leader]").inputValue(), "9");
+    assert.equal(
+      await editor.locator("[data-edit=lux]").first().inputValue(),
+      "30",
+    );
+    assert.equal(
+      await editor.locator("[data-edit=motion]").first().inputValue(),
+      "false",
+    );
+    assert.deepEqual(errors, []);
+  }
   for (const action of [
     "api/portable/login",
     "api/portable/gateway/0/stage",

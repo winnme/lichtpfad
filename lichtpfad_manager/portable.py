@@ -15,6 +15,7 @@ from cryptography.exceptions import InvalidTag
 from fastapi import HTTPException, Request, Response
 from starlette.concurrency import run_in_threadpool
 
+import editor
 import gateway_config
 import lpcfg
 import steinel
@@ -83,7 +84,11 @@ def convert(action, password, body, rows):
         }
     data = steinel.parse(raw)
     if action == "preview":
-        return {"revision": revision, "view": steinel.project(data)}
+        return {
+            "revision": revision,
+            "view": steinel.project(data),
+            "editor": editor.model(raw, revision),
+        }
     if action == "protect":
         return download(
             "lichtpfad.lpcfg", lpcfg.encode(raw, password, revision, optional)
@@ -195,6 +200,8 @@ async def handle(action, request: Request, directory, rows=None, peer=None):
         if action in ("login", "networks", "network", "logout")
         else lpcfg.LIMIT + 514
     )
+    if action == "revise" and not peer:
+        limit += editor.MAX_PATCH + 4
     body = bytearray()
     async for chunk in request.stream():
         if len(body) + len(chunk) > limit:
@@ -225,6 +232,9 @@ async def handle(action, request: Request, directory, rows=None, peer=None):
                 if isinstance(result, bytes)
                 else result
             )
+        if action == "revise":
+            draft = await run_in_threadpool(editor.revise, directory, password, payload)
+            return download("lichtpfad-draft.lpcfg", draft)
         if action in ("history", "recall"):
             return await run_in_threadpool(
                 history, directory, action, password, payload

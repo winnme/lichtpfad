@@ -147,7 +147,27 @@ export interface Zone {
   luxGroups: number[];
   controlGroups: number[];
 }
+export type Value = string | number | boolean;
+export interface Field {
+  kind: string;
+  label: string;
+  field: string;
+  value: Value;
+  maximum?: number;
+  options?: Value[];
+  choices?: Record<number, string>;
+  affected?: number[];
+  targets?: number[];
+  scene?: number;
+}
+export interface Model {
+  source: string;
+  revision: string;
+  fields: Field[];
+}
 export interface Reference {
+  editor?: Model;
+  scenes?: { name: string; number: number; members: number[] }[];
   error?: "archive" | "identity";
   revision?: number;
   zones?: Zone[];

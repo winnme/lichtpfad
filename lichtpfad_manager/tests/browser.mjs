@@ -221,7 +221,9 @@ try {
     await page.locator("header select").last().selectOption(language);
     for (let i = 0; i < 11; i++) {
       await tabs.nth(i).click();
-      await page.waitForSelector("fieldset:enabled");
+      await page.waitForSelector(
+        [0, 2, 5].includes(i) ? ".summary" : "fieldset:enabled",
+      );
       assert.equal(
         await page.locator("h1").innerText(),
         await tabs.nth(i).innerText(),

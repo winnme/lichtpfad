@@ -228,7 +228,7 @@ const linked = computed(
   () => readOnly.value && projects.value[index.value]?.reference === true,
 );
 const dashboard = (page: number) =>
-  [0, 2, 5].includes(page) || (linked.value && [3, 4].includes(page));
+  [0, 2, 5].includes(page) || (linked.value && [3, 4, 6].includes(page));
 async function snapshot(page: number) {
   const result = linked.value
     ? await request(api("areas"))
@@ -426,7 +426,20 @@ onMounted(() => load(0));
       </div>
       <p role="status" v-if="message">{{ t[message] }}</p>
       <p v-if="!projects.length && !busy && !message">{{ t[11] }}</p>
-      <fieldset v-if="projects.length" :disabled="busy || readOnly">
+      <Overview
+        v-if="dashboard(section) && data"
+        :devices="data.devices"
+        :reference="data.reference"
+        :health="data.health"
+        :received="received"
+        :lang="lang"
+        :section="section"
+        :live="readOnly"
+      />
+      <fieldset
+        v-if="projects.length && !(dashboard(section) && data)"
+        :disabled="busy || readOnly"
+      >
         <template v-if="section === 1"
           ><article v-for="p in projects">
             {{ p.project }} / {{ p.network }}
@@ -720,16 +733,6 @@ onMounted(() => load(0));
             <pre>{{ data.job }}</pre>
           </article></template
         >
-        <Overview
-          v-else-if="dashboard(section) && data"
-          :devices="data.devices"
-          :reference="data.reference"
-          :health="data.health"
-          :received="received"
-          :lang="lang"
-          :section="section"
-          :live="readOnly"
-        />
         <template v-else-if="Array.isArray(data)">
           <p v-if="!data.length">{{ t[22] }}</p>
           <article v-for="d in data">

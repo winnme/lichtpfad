@@ -9,6 +9,7 @@ import zlib
 from pathlib import Path
 from uuid import UUID
 
+import editor
 import lpcfg
 import steinel
 
@@ -106,6 +107,8 @@ def reference(blob, password):
         "bytes": len(blob),
         "identities": identities,
         "zones": zones,
+        "editor": editor.model(raw, revision),
+        "scenes": view["scenes"],
     }
 
 
@@ -120,7 +123,7 @@ def match(plan, status, devices):
                 return {"error": "identity"}
     except (ValueError, TypeError, KeyError, AttributeError):
         return {"error": "identity"}
-    return {"revision": plan["revision"], "zones": plan["zones"]}
+    return {k: plan[k] for k in ("revision", "zones", "editor", "scenes") if k in plan}
 
 
 def install(stream, directory):

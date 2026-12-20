@@ -23,6 +23,13 @@ try {
     assert.ok(r.ok());
     return (await r.json()).uptimeMs;
   };
+  for (let retry = 0; retry < 30; retry++) {
+    const r = await page.request
+      .get("api/projects", { timeout: 1500 })
+      .catch(() => undefined);
+    if (r?.ok()) break;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
   const initial = await health();
   await page.goto(baseURL);
   await page.getByText("Live · Nur lesen", { exact: true }).waitFor();
@@ -54,12 +61,30 @@ try {
       await tabs.nth(i).innerText(),
     );
     assert.equal(await page.getByRole("status").count(), 0);
-    assert.equal(await page.locator("fieldset:enabled").count(), 0);
+    assert.equal(
+      await page.locator("fieldset:enabled:not([data-simulation])").count(),
+      0,
+    );
     if (linked && [0, 2, 3, 4, 5].includes(i)) {
       assert.ok((await page.locator("[data-zone]").count()) > 0);
       assert.equal(await page.getByRole("alert").count(), 0);
       if (i === 4)
         assert.ok((await page.locator("[data-profile]").count()) > 0);
+    }
+    if (linked && i === 4) {
+      const editor = page.locator("[data-editor]");
+      await editor.locator("summary").click();
+      const light = editor.locator("[data-edit=main]").first();
+      if (await light.count()) {
+        const before = await light.inputValue();
+        await light.fill(before === "70" ? "75" : "70");
+        assert.equal(await editor.locator("[data-change]").count(), 1);
+        await page
+          .getByRole("button", { name: "Rückgängig", exact: true })
+          .click();
+        assert.equal(await light.inputValue(), before);
+      }
+      assert.equal(await page.locator("[data-save]").count(), 0);
     }
     if (i === 2) assert.ok((await page.locator("main article").count()) > 0);
   }
@@ -67,6 +92,7 @@ try {
   for (const path of [
     "api/0/configuration",
     "api/portable/login",
+    "api/portable/revise",
     "api/0/commission",
     "api/portable/gateway/0/stage",
   ]) {

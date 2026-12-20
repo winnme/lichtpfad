@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Editor from "./Editor.vue";
 import { computed } from "vue";
 import {
   zoneReading,
@@ -36,7 +37,20 @@ const units = (v: number | null | undefined, u: string) =>
   <p v-if="reference.error" role="alert">
     {{ t[reference.error === "archive" ? 18 : 17] }}
   </p>
-  <section v-for="z in zones" :key="z.group" :data-zone="hex(z.group)">
+  <Editor
+    v-if="reference.editor && [3, 4, 5, 6].includes(section)"
+    :model="reference.editor"
+    :lang="lang"
+    :reference="reference"
+    :devices="devices"
+    :elapsed="elapsed"
+  />
+  <section v-if="section === 6">
+    <p v-for="s in reference.scenes">
+      {{ s.name }} · {{ hex(s.number) }} · {{ s.members.map(hex).join(", ") }}
+    </p>
+  </section>
+  <section v-else v-for="z in zones" :key="z.group" :data-zone="hex(z.group)">
     <div class="top">
       <h2>
         {{ z.name }} <small>{{ hex(z.group) }}</small>

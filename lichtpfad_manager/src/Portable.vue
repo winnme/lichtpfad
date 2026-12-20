@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Editor from "./Editor.vue";
 import { computed, ref, watch } from "vue";
 const props = defineProps<{ lang: string; gateway: number }>();
 const labels: Record<string, string> = {
@@ -120,6 +121,7 @@ async function gatewayAction(action: string) {
       const result = await res.json();
       transfer.value = result;
       if (result.view) {
+        model.value = undefined;
         simulated.value = false;
         preview.value = result.view;
       }
@@ -154,6 +156,7 @@ const areas = computed(() => {
     }))
     .filter((area) => area.id !== null || area.products.length);
 });
+const model = ref<any>();
 const simulated = ref(false);
 const simulationLabel = computed(
   () =>
@@ -167,6 +170,7 @@ const simulationLabel = computed(
 function select(next?: File) {
   simulated.value = false;
   file.value = next;
+  model.value = undefined;
   preview.value = null;
   failed.value = false;
 }
@@ -198,6 +202,9 @@ async function run(action: string, id = "") {
         : file.value!;
     if (action === "login" || action === "networks") networks.value = [];
     password.value = "";
+    const edits = new TextEncoder().encode(id);
+    const size = new Uint8Array(4);
+    new DataView(size.buffer).setUint32(0, edits.length, true);
     const response = await fetch(
       "api/portable/" +
         action +
@@ -210,6 +217,7 @@ async function run(action: string, id = "") {
         body: new Blob([
           new Uint8Array([secret.length & 255, secret.length >> 8]),
           secret,
+          ...(action === "revise" ? [size, edits] : []),
           payload,
         ]),
       },
@@ -231,10 +239,16 @@ async function run(action: string, id = "") {
     }
     if (action === "preview" || action.startsWith("leader-")) {
       simulated.value = action !== "preview";
-      preview.value = (await response.json()).view;
+      const result = await response.json();
+      model.value = result.editor;
+      preview.value = result.view;
       return;
     }
     const blob = await response.blob();
+    if (action === "revise") {
+      history.value = undefined;
+      select(new File([blob], "lichtpfad-draft.lpcfg"));
+    }
     if (action === "recall") {
       select(new File([blob], id + ".lpcfg"));
       return;
@@ -246,13 +260,15 @@ async function run(action: string, id = "") {
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
     link.download =
-      action === "updated"
-        ? "steinel-updated-backup.json"
-        : action === "protect"
-          ? "lichtpfad.lpcfg"
-          : action === "original"
-            ? "steinel-backup.json"
-            : "diagnostics.json";
+      action === "revise"
+        ? "lichtpfad-draft.lpcfg"
+        : action === "updated"
+          ? "steinel-updated-backup.json"
+          : action === "protect"
+            ? "lichtpfad.lpcfg"
+            : action === "original"
+              ? "steinel-backup.json"
+              : "diagnostics.json";
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   } catch {
@@ -401,6 +417,14 @@ async function run(action: string, id = "") {
     </fieldset>
     <template v-if="preview">
       <h3>{{ preview.network }}</h3>
+      <Editor
+        v-if="model"
+        :model="model"
+        :lang="lang"
+        offline
+        :busy="busy"
+        @save="run('revise', $event)"
+      />
       <p>{{ simulationLabel }}</p>
       <button v-if="simulated" :disabled="busy" @click="run('preview')">
         ↶ {{ t[0] }}

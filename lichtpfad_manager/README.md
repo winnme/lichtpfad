@@ -1,6 +1,6 @@
 # Lichtpfad Manager
 
-Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.5 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 2.10.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
+Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.6 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 2.10.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
 
 For an existing installation, [export the previous manager configuration](../docs/migration.md) before changing the add-on ID.
 
@@ -260,3 +260,34 @@ live instance. The stop target also removes its private Docker networks.
 make manager-live-check
 make manager-live-stop DOCKER=docker.exe
 ```
+
+## Configuration editor
+
+In a linked live view open **Light profiles → Simulate configuration**.
+Use the editor to review area, device and scene names, profile targets,
+levels, timers, mode, light threshold, constant lighting and sensor roles.
+Each profile lists its assigned products. A group edit changes only the
+group profile. Individual overrides remain separate. The side-by-side
+live readings are limited to verified default product settings.
+
+Changes and undo history stay in the current view. Before navigating away,
+choose **Download draft**. Keep this JSON private. It contains previous
+and proposed values in plain text and a fingerprint of the original file.
+It contains no Mesh credentials. Live mode sends no edits to the server.
+
+For an offline revision, open **Backup and diagnostics**, select the
+same protected backup, enter the recovery passphrase and select **Preview**.
+Under **Simulate configuration**, load the draft or edit directly.
+Check all differences, then select **Create encrypted copy**. This performs
+server-side validation including the sensor publication and binding checks.
+The Manager rejects conflicting source fingerprints, revisions, field
+values and duplicate edits. The download becomes the selected file. Use
+**Preview** again to inspect the new revision. Protected profiles and
+unknown modes stay unchanged. Product-specific hardware limits still need
+verification before deployment.
+
+The Manager retains the encrypted source and revised copy in its local
+history. The offline Docker demo uses temporary storage. Keep downloads
+and the passphrase separately before it stops. Creating a revision leaves
+the gateway, lamps and cloud unchanged. A draft represents desired values,
+not a device confirmation.

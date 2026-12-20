@@ -485,7 +485,10 @@ def reconcile(base_raw, latest_raw, devices, rows=()):
 
 def preview_leader(raw, element):
     """Simulate one reassignment on a fresh parse. Return no deployable bytes."""
-    data = parse(raw)
+    return change_leader(parse(raw), element)
+
+
+def change_leader(data, element):
     before = project(data)
     vendor = data["steinel"]
     sensors = indexed(vendor["presentAmbientLightLevelSensors"], "elementAddress")

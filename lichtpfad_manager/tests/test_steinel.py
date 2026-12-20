@@ -855,3 +855,104 @@ def test_live_reference_real_roles_and_profiles():
         (m["address"], m["leader"], m["motion"]) for m in zone["members"]
     ) == [(2, 5, [4]), (6, None, [8])]
     assert sorted(p["address"] for p in zone["profiles"]) == [2, 6, 0xC000]
+
+
+def test_editor_revision_keeps_original_and_rejects_conflicts(network, tmp_path):
+    import json
+
+    import editor
+    import lpcfg
+
+    raw = json.dumps(network).encode()
+    secret = os.urandom(24)
+    model = editor.model(raw, 1)
+    first = model.pop("fields")[0]
+    change = {"index": 0, "before": first["value"], "after": "B"}
+    patch = dict(**model, changes=[change])
+
+    def revise(patch):
+        body = json.dumps(patch).encode()
+        return editor.revise(
+            tmp_path, secret, len(body).to_bytes(4, "little") + body + raw
+        )
+
+    for bad in [
+        dict(patch, source=""),
+        dict(patch, revision="2"),
+        dict(patch, changes=[change, change]),
+        *[
+            dict(patch, changes=[dict(change, **edit)])
+            for edit in [
+                {"index": -1},
+                {"after": True},
+                {"after": ""},
+                {"after": "\n"},
+                {"after": "a" * 65},
+                {"before": "Z"},
+                {"index": False},
+                {"path": "netKeys"},
+            ]
+        ],
+    ]:
+        with pytest.raises(ValueError):
+            revise(bad)
+    assert not list(tmp_path.iterdir())
+    draft = revise(patch)
+    versions = {
+        rev: data
+        for data, rev, _ in [
+            lpcfg.decode(path.read_bytes(), secret)
+            for path in (tmp_path / "archives").glob("*.lpcfg")
+        ]
+    }
+    assert versions[1] == raw and versions[2] == lpcfg.decode(draft, secret)[0]
+    network["nodes"][0]["name"] = "B"
+    assert steinel.parse(versions[2]) == network
+
+
+@pytest.mark.skipif(not os.getenv("LICHTPFAD_REFERENCE"), reason="private reference")
+def test_editor_reference_profile_and_roles_round_trip(tmp_path):
+    import json
+
+    import editor
+    import lpcfg
+
+    raw = Path(os.environ["LICHTPFAD_REFERENCE"]).read_bytes()
+    secret = os.urandom(32)
+    source = lpcfg.encode(raw, secret, 7)
+    model = editor.model(raw, 7)
+    fields = model.pop("fields")
+    values = {
+        "main": 90,
+        "base": 15,
+        "lux": 30,
+        "seconds": 180,
+        "baseSeconds": 360,
+        "mode": "SEMI",
+        "constant": True,
+        "leader": 9,
+        "motion": False,
+    }
+    changes = []
+    for field, new in values.items():
+        i = next(i for i, f in enumerate(fields) if f["field"] == field)
+        changes.append({"index": i, "before": fields[i]["value"], "after": new})
+    for value in [True, 101, -1, 0.5, "100"]:
+        with pytest.raises(ValueError):
+            editor.apply(raw, 7, dict(**model, changes=[dict(changes[0], after=value)]))
+    body = json.dumps(dict(**model, changes=changes)).encode()
+    blob = editor.revise(
+        tmp_path, secret, len(body).to_bytes(4, "little") + body + source
+    )
+    new, rev, _ = lpcfg.decode(blob, secret)
+    assert rev == 8
+    assert source in [p.read_bytes() for p in (tmp_path / "archives").iterdir()]
+    view = steinel.project(steinel.parse(new))
+    assert view["functions"][0]["leader"] == 9
+    assert sum(s["enabled"] for s in view["sensors"] if s["kind"] == "motion") == 1
+    assert all(
+        view["profiles"][0][k] == v
+        for k, v in values.items()
+        if k not in ("leader", "motion")
+    )
+    assert view["profiles"][1:] == steinel.project(steinel.parse(raw))["profiles"][1:]
