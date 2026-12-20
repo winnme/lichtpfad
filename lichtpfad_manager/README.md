@@ -330,3 +330,18 @@ contain Mesh credentials. Keep them private.
 For drafts created before this extension, the oldest file available
 inside the archive is its current JSON. Recover an earlier source from
 the local copies list if available.
+
+## Verify recovery in an empty Manager
+
+After building the image, set `LIVE_ARCHIVE` to an exported LPCFG and
+`LICHTPFAD_REFERENCE` to the exact original JSON. Set `LIVE_KEY_FILE`
+to a private passphrase file or enter the passphrase at the prompt.
+
+```sh
+make manager-recovery-check DOCKER=docker.exe
+```
+
+The check starts a fresh, read-only container without network, mounts or
+Docker logging. It exercises the Ingress application in process, passes the
+backup and password over stdin, and compares the returned bytes on the
+host. Only byte counts reach the console. It does not activate a gateway.
