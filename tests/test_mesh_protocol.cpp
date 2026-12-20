@@ -12,6 +12,17 @@ using namespace esphome::steinel_mesh::protocol;
 
 int main() {
   {
+    ReadHealth link;
+    for (int i=0;i<8;i++) {
+      link.observe_signal(-91);
+      link.onoff.add(i<2);
+      link.level.add(i<4);
+    }
+    assert(link.weak_link() && link.prefer_level());
+    for (int i=0;i<16;i++) link.onoff.add(true);
+    assert(!link.weak_link() && !link.prefer_level());
+    for (int i=0;i<16;i++) {link.observe_signal(-60);link.onoff.add(false);}
+    assert(!link.weak_link());
     ReadHealth h;
     h.started = UINT32_MAX-9;
     h.complete(4,true,20);

@@ -19,6 +19,31 @@ struct ReadHealth {
   uint32_t started{};
   uint8_t cursor{}, samples{}, signal_cursor{}, signal_count{};
 
+  struct Window {
+    uint16_t bits{};
+    uint8_t used{};
+    void add(bool success) {
+      bits = uint16_t((bits << 1) | success);
+      if (used < 16) ++used;
+    }
+    unsigned successes() const { return __builtin_popcount(static_cast<unsigned>(bits)); }
+  };
+  Window onoff{}, level{};
+
+  bool weak_link() const {
+    // At least eight actual OnOff reads and four recent radio observations.
+    if (onoff.used < 8 || 2 * onoff.successes() > onoff.used || signal_count < 4) return false;
+    int total = 0;
+    for (size_t i = 0; i < signal_count; ++i) total += signal[i];
+    return total <= -85 * signal_count;
+  }
+
+  bool prefer_level() const {
+    // Switch only for a 12.5 percentage point advantage. Keep probing both routes.
+    return weak_link() && level.used >= 8 &&
+        8 * level.successes() * onoff.used >= (8 * onoff.successes() + onoff.used) * level.used;
+  }
+
   void observe_signal(int rssi) {
     if (rssi >= 0 || rssi < -127) return;
     signal[signal_cursor] = rssi;

@@ -1241,7 +1241,12 @@ void SteinelMesh::advance_nodes_(uint32_t now) {
       std::lock_guard<std::mutex> lock(this->node_mutex_);
       auto &state = this->node_states_[request.node];
       now = millis();
-      if (!writing && !is_write(request.kind)) state.health.complete(request.kind, success, now);
+      if (!writing && !is_write(request.kind)) {
+        state.health.complete(request.kind, success, now);
+        if (request.kind == ON) state.health.onoff.add(success);
+        if (request.kind == LEVEL && protocol::output_element(this->catalog_.nodes[request.node]) == request.element)
+          state.health.level.add(success);
+      }
       const bool optional = request.kind == DESCRIPTORS || request.kind == SENSOR_PROPERTY ||
           request.kind == THRESHOLD || request.kind == RUN ||
           request.kind == COMPOSITION;
@@ -1483,7 +1488,8 @@ void SteinelMesh::poll_nodes_(uint32_t now) {
       for (size_t offset = 0; offset < 5; ++offset) {
         const uint8_t field = (state.verify_next + offset) % 5;
         if (!(state.verify_fields & (1U << field))) continue;
-        const bool lightness = field == 0 && (state.verify_attempts[0] & 1U) &&
+        const bool lightness = field == 0 &&
+            (bool(state.verify_attempts[0] & 1U) != state.health.prefer_level()) &&
             output_lightness_supported(node, state.supported);
         const uint8_t kind = lightness ? uint8_t(LEVEL) : uint8_t(ON + field);
         const int element = field == 0 ? protocol::output_element(node) : protocol::element_with(node, required_cap(kind));
@@ -1676,7 +1682,13 @@ bool SteinelMesh::poll_priority_(uint32_t now) {
         const uint32_t age = seen ? now - seen : now;
         const uint32_t retry_interval = std::min<uint32_t>(POLL_INTERVAL,
             STATE_READ_TIMEOUT << (state.output_failures ? state.output_failures - 1 : 0));
-        if ((unanswered ? now - attempted < retry_interval : age < interval) ||
+        // An idle lamp on a weak link can otherwise monopolize the shared
+        // transaction slot. Explicit command verification runs before this path.
+        const bool quiet = selected <= 4 && state.motion == 0 && state.on == 0 &&
+            !state.force_poll && !state.controls.pending && state.health.weak_link();
+        const uint32_t idle_floor = quiet ? 4500U + node.address % 251U : 0U;
+        if ((unanswered ? now - attempted < std::max(retry_interval, idle_floor) :
+                          age < std::max(interval, idle_floor)) ||
             (found && age <= oldest)) continue;
         // Keep the usual read after an isolated miss; alternate after repeated failures.
         const bool lightness = state.output_failures >= 2 && state.output_lightness_next &&

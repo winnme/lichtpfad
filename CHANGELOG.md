@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented in this file.
 
+## 2.12.1 - Unreleased
+
+- Adapt idle polling and the first verification read to recent responses from the output element. Keep explicit controls, discovery and sensor polling independent.
+
 ## 2.12.0 - Unreleased
 
 - Add per-device read results, response times and signal history. Reserve more stack for the web server and retry missing LC properties independently.

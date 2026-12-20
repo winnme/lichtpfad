@@ -5,7 +5,7 @@
     "mesh_ready": true,
     "busy": false,
     "message": "Mesh client ready; polling selected devices",
-    "gateway_version": "2.12.0",
+    "gateway_version": "2.12.1",
     "firmware_chip_id": 5,
     "ota_slot_size": 1835008,
     "release_asset_prefix": "lichtpfad-esp32-c3-gateway-v",

@@ -1,6 +1,6 @@
 # Lichtpfad Gateway operator guide
 
-[Quick start](../README.md) · [Device support](DEVICE_COMPATIBILITY.md) · [Hardware checks](esp32-2.9.0.md) · [Lichtpfad Manager](../lichtpfad_manager/README.md) · [Brand assets](brand.md)
+[Quick start](../README.md) · [Device support](DEVICE_COMPATIBILITY.md) · [Hardware checks](esp32-2.12.md) · [Recovery](esp32-2.9.0.md) · [Lichtpfad Manager](../lichtpfad_manager/README.md) · [Brand assets](brand.md)
 
 ## Pick a board and an image
 

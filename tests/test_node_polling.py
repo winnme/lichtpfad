@@ -106,6 +106,24 @@ int main() {
     assert(s.value_poll_at[0]==test_now);
     test_now=previous_now;
   }
+  {
+    SteinelMesh weak;weak.catalog_.count=1;
+    auto &node=weak.catalog_.nodes[0];node.selected=true;node.address=2;node.element_count=1;
+    node.elements[0].capabilities=protocol::ONOFF|protocol::LIGHTNESS;
+    auto &s=weak.node_states_[0];s.composition_checked=s.composition_matches=true;
+    s.supported=protocol::F_OUTPUT|protocol::F_BRIGHTNESS;s.discovery_complete=true;
+    s.on=0;s.motion=0;
+    const auto previous=test_now;test_now=10000;
+    s.last_seen=s.value_seen[0]=test_now-2400;
+    for(int i=0;i<8;i++){s.health.observe_signal(-92);s.health.onoff.add(i<2);s.health.level.add(i<6);}
+    assert(!weak.poll_priority_(test_now));
+    s.motion=1;assert(weak.poll_priority_(test_now));
+    s.motion=0;s.verify_fields=1;weak.poll_nodes_(test_now);
+    assert(weak.captured.kind==LEVEL && weak.captured.verification);
+    s.verify_fields=1;s.verify_attempts[0]=1;weak.poll_nodes_(test_now);
+    assert(weak.captured.kind==ON && weak.captured.verification);
+    test_now=previous;
+  }
   // Offline nodes must not hold back entity registration for responding devices.
   SteinelMesh discovery;discovery.catalog_.count=16;
   for(size_t i=0;i<16;++i)discovery.catalog_.nodes[i].selected=true;
