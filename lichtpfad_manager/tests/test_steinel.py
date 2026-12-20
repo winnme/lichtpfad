@@ -202,3 +202,40 @@ def test_updated_only_confirmed_independent_profile(network):
     ):
         with pytest.raises(ValueError):
             steinel.updated(raw, [row | change])
+
+
+def test_store_interruption_and_recovery(network, tmp_path):
+    import json
+    import subprocess
+
+    import lpcfg
+
+    root = Path(__file__).resolve().parents[2]
+    binary = tmp_path / "store"
+    subprocess.run(
+        [
+            "c++",
+            "-std=c++17",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-I",
+            root / "tests/lpcfg",
+            "-I",
+            root / "esphome/components/steinel_mesh",
+            root / "tests/lpcfg/roundtrip.cpp",
+            "-o",
+            binary,
+        ],
+        check=True,
+    )
+    secret = os.urandom(24)
+    raw = (
+        Path(os.environ["LICHTPFAD_REFERENCE"]).read_bytes()
+        if os.getenv("LICHTPFAD_REFERENCE")
+        else json.dumps(network).encode()
+    )
+    blob = lpcfg.encode(raw, secret)
+    restored = subprocess.run([binary], input=blob, capture_output=True, check=True)
+    assert restored.stdout == blob
+    assert lpcfg.decode(restored.stdout, secret) == (raw, 1, [])

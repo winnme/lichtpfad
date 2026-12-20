@@ -45,3 +45,16 @@ and local overrides have no operational encoding in this draft.
 Run the synthetic reference and corruption tests with
 `make manager-check`. Set `LICHTPFAD_REFERENCE` to an absolute private
 backup path for the additional offline round trip. Never commit that file.
+
+## Storage prototype
+
+The C++ store writes 512-byte blocks in an inactive NVS slot and switches
+one selector only after a verifier accepts the stored bytes. Reopen after
+an uncertain selector write. Discard invalidates the pending transaction
+in RAM. It does not erase encrypted inactive blocks, which consume space
+until reused. Capacity is a conservative estimate and writes can still fail.
+
+The host test substitutes an in-memory NVS and compares against the exact
+Manager ciphertext. Production authentication, pairing, active Mesh import
+and HTTP routes remain pending. The prototype is deliberately disconnected
+from the running firmware. This test is not a hardware recovery test.
