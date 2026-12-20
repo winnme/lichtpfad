@@ -344,3 +344,35 @@ def test_persistent_notification_dedup_and_dismiss(setup, monkeypatch):
     server.notification("A", d)
     assert [url.split("/")[-1] for url, _ in calls] == ["create", "dismiss"]
     assert calls[0][1]["notification_id"] == calls[1][1]["notification_id"]
+
+
+@pytest.mark.anyio
+async def test_live_readonly_limits_ingress_and_disables_scheduler(setup, monkeypatch):
+    monkeypatch.setattr(server, "LIVE_READONLY", True)
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            server.threading,
+            "Thread",
+            lambda *a, **kw: pytest.fail("Unexpected scheduler"),
+        )
+        async with server.lifespan(server.app):
+            pass
+    async with client() as c:
+        assert (await c.get("/api/projects")).status_code == 403
+    async with client("172.30.32.18") as c:
+        result = await c.get("/api/projects")
+        assert (
+            result.status_code == 200 and result.headers["X-Lichtpfad-Read-Only"] == "1"
+        )
+        for path in (
+            "0/configuration",
+            "portable/login",
+            "0/commission",
+            "portable/gateway/0/stage",
+        ):
+            assert (
+                await c.post("/api/" + path, headers={"X-Steinel": "1"}, json={})
+            ).status_code == 403
+    with pytest.raises(server.HTTPException) as exc:
+        server.fetch(setup[0], "/api/v2/lc/apply", {})
+    assert exc.value.status_code == 403

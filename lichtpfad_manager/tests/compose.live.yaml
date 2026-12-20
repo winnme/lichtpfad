@@ -1,0 +1,68 @@
+name: lichtpfad-live-readonly
+services:
+  manager:
+    image: lichtpfad-manager:offline-demo
+    pull_policy: never
+    environment:
+      LICHTPFAD_LIVE_READONLY: "1"
+    networks:
+      isolated:
+        ipv4_address: 172.30.32.19
+    tmpfs:
+      - /data
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        exec timeout 1740 sh -ec '
+          until test -s /data/options.json; do sleep 0.2; done
+          exec uvicorn server:app --host 0.0.0.0 --port 8099 --no-proxy-headers --no-access-log
+        '
+  ingress:
+    image: nginx:1.28-alpine
+    networks:
+      isolated:
+        ipv4_address: 172.30.32.18
+      frontend: {}
+    ports:
+      - "127.0.0.1:18100:8080"
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        cat > /tmp/live.conf <<'NGINX'
+        events {}
+        http {
+          access_log off;
+          server {
+            listen 172.30.32.18:80;
+            allow 172.30.32.19;
+            deny all;
+            if ($$request_method != GET) { return 403; }
+            if ($$args != "") { return 403; }
+            location ~ ^/api/(health|schedules|v2/(devices|topology|jobs|properties|capabilities|commission))$$ {
+              proxy_pass_request_body off;
+              proxy_set_header Content-Length "";
+              proxy_set_header Host 192.168.1.6;
+              proxy_pass http://192.168.1.6:80;
+            }
+            location / { return 403; }
+          }
+          server {
+            listen 8080;
+            if ($$host != 127.0.0.1) { return 403; }
+            if ($$request_method != GET) { return 403; }
+            add_header X-Frame-Options DENY always;
+            add_header Cross-Origin-Resource-Policy same-origin always;
+            location / { proxy_pass http://172.30.32.19:8099; }
+          }
+        }
+        NGINX
+        exec timeout 1740 nginx -c /tmp/live.conf -g 'daemon off;'
+networks:
+  isolated:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.32.16/28
+  frontend: {}

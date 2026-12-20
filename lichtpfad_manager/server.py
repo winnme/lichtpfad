@@ -26,10 +26,14 @@ import portable
 from bluez_probe import local_adapters
 
 DATA = Path("/data")
+LIVE_READONLY = os.environ.get("LICHTPFAD_LIVE_READONLY") == "1"
 
 
 @asynccontextmanager
 async def lifespan(app):
+    if LIVE_READONLY:
+        yield
+        return
     stop = threading.Event()
     worker = threading.Thread(target=schedule, args=(stop,), daemon=True)
     worker.start()
@@ -45,11 +49,16 @@ app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
 
 @app.middleware("http")
 async def ingress(request: Request, call_next):
-    if not request.client or request.client.host != "172.30.32.2":
+    ingress_ip = "172.30.32.18" if LIVE_READONLY else "172.30.32.2"
+    if not request.client or request.client.host != ingress_ip:
+        return Response(status_code=403)
+    if LIVE_READONLY and request.method != "GET":
         return Response(status_code=403)
     if request.method != "GET" and request.headers.get("x-steinel") != "1":
         return Response(status_code=403)
     response = await call_next(request)
+    if LIVE_READONLY:
+        response.headers["X-Lichtpfad-Read-Only"] = "1"
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Content-Type-Options"] = "nosniff"
     return response
@@ -120,6 +129,8 @@ def gateway(index):
 
 
 def fetch(item, path, values=None):
+    if LIVE_READONLY and values is not None:
+        raise HTTPException(403)
     auth = httpx.DigestAuth(item["username"], item["password"])
     try:
         with httpx.Client(

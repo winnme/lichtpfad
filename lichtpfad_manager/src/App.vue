@@ -22,6 +22,16 @@ const lang = ref(
     : "en",
 );
 const t = computed(() => labels[lang.value]);
+const readOnly = ref(false);
+const liveLabel = computed(
+  () =>
+    ({
+      de: "Live · Nur lesen",
+      en: "Live · Read only",
+      fr: "Direct · Lecture seule",
+      pl: "Na żywo · Tylko odczyt",
+    })[lang.value],
+);
 const projects = ref<{ project: string; network: string }[]>([]),
   index = ref(0),
   section = ref(0);
@@ -67,6 +77,8 @@ async function request(path: string, body?: unknown) {
         },
   );
   if (!r.ok) throw Error();
+  if (path === "api/projects")
+    readOnly.value = r.headers.get("X-Lichtpfad-Read-Only") === "1";
   return r.json();
 }
 async function run(action: () => Promise<void>) {
@@ -317,7 +329,8 @@ onMounted(() => load(0));
 <template>
   <header>
     <img :src="logo" alt="" width="40" height="40" />
-    <strong>Lichtpfad Manager</strong>
+    <strong>Lichtpfad Manager</strong
+    ><strong v-if="readOnly">{{ liveLabel }}</strong>
     <select
       v-model="index"
       @change="load(section)"
@@ -347,7 +360,7 @@ onMounted(() => load(0));
       <Portable
         :key="index"
         :gateway="index"
-        v-if="section === 9"
+        v-if="section === 9 && !readOnly"
         :lang="lang"
       />
       <div class="line">
@@ -358,7 +371,7 @@ onMounted(() => load(0));
       </div>
       <p role="status" v-if="message">{{ t[message] }}</p>
       <p v-if="!projects.length && !busy && !message">{{ t[11] }}</p>
-      <fieldset v-if="projects.length" :disabled="busy">
+      <fieldset v-if="projects.length" :disabled="busy || readOnly">
         <template v-if="section === 1"
           ><article v-for="p in projects">
             {{ p.project }} / {{ p.network }}

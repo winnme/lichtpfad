@@ -1,7 +1,7 @@
 ESPHOME ?= esphome
 .PHONY: help lint test check build size-report
 help:
-	@echo 'make lint | test | check | build | release | size-report | dfu-test SFU=path | manager-check | manager-audit | manager-image | manager-demo | manager-demo-check | manager-demo-stop (ESPHome 2026.12.1, Node 24, npm ci in tests/)'
+	@echo 'make lint | test | check | build | release | size-report | dfu-test SFU=path | manager-check | manager-audit | manager-image | manager-demo | manager-demo-check | manager-demo-stop | manager-live | manager-live-check | manager-live-stop (ESPHome 2026.12.1, Node 24, npm ci in tests/)'
 lint:
 	ESPHOME="$(ESPHOME)" scripts/03_validate_all.sh
 test:
@@ -23,7 +23,7 @@ size-report: build
 .PHONY: manager-check manager-audit
 manager-check:
 	cd lichtpfad_manager && ruff check server.py dfu.py bluez_probe.py steinel.py lpcfg.py portable.py gateway_config.py tests && ruff format --check server.py dfu.py bluez_probe.py steinel.py lpcfg.py portable.py gateway_config.py tests
-	cd lichtpfad_manager && npm exec -- prettier --check src tests/browser.mjs tests/demo.mjs index.html vite.config.ts tsconfig.json package.json
+	cd lichtpfad_manager && npm exec -- prettier --check src tests/browser.mjs tests/demo.mjs tests/live.mjs index.html vite.config.ts tsconfig.json package.json
 	npm --prefix lichtpfad_manager run build
 	cd lichtpfad_manager && python3 -m pytest -q tests
 	npm --prefix lichtpfad_manager run browser
@@ -57,3 +57,11 @@ manager-demo-check:
 
 manager-demo-stop:
 	$(DEMO_COMPOSE) down < $(DEMO_CONFIG)
+
+.PHONY: manager-live manager-live-check manager-live-stop
+manager-live:
+	python3 scripts/manager_live.py "$(DOCKER)" $(if $(filter 1,$(FACTORY)),--factory)
+manager-live-check:
+	node lichtpfad_manager/tests/live.mjs
+manager-live-stop:
+	$(DEMO_COMPOSE) down < lichtpfad_manager/tests/compose.live.yaml

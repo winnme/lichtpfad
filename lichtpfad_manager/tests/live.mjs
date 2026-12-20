@@ -1,0 +1,58 @@
+import { chromium } from "playwright";
+import assert from "node:assert/strict";
+
+const baseURL = "http://127.0.0.1:18100/";
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM_PATH,
+});
+try {
+  const page = await browser.newPage({ locale: "de", baseURL });
+  page.setDefaultTimeout(15000);
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("response", (response) => {
+    if (response.status() >= 400)
+      errors.push([response.status(), response.url()]);
+  });
+  page.on("request", (request) => {
+    if (request.method() !== "GET") errors.push(request.method());
+  });
+  const health = async () => {
+    const r = await page.request.get("api/0/health");
+    assert.equal(r.headers()["x-lichtpfad-read-only"], "1");
+    assert.ok(r.ok());
+    return (await r.json()).uptimeMs;
+  };
+  const initial = await health();
+  await page.goto(baseURL);
+  await page.getByText("Live · Nur lesen", { exact: true }).waitFor();
+  const tabs = page.locator("nav button");
+  assert.equal(await tabs.count(), 11);
+  for (let i = 0; i < 11; i++) {
+    await tabs.nth(i).click();
+    await page.locator("nav button:enabled").first().waitFor();
+    assert.deepEqual(errors, []);
+    assert.equal(
+      await page.locator("h1").innerText(),
+      await tabs.nth(i).innerText(),
+    );
+    assert.equal(await page.getByRole("status").count(), 0);
+    assert.equal(await page.locator("fieldset:enabled").count(), 0);
+    if (i === 2) assert.ok((await page.locator("main article").count()) > 0);
+  }
+  assert.ok((await health()) > initial);
+  for (const path of [
+    "api/0/configuration",
+    "api/portable/login",
+    "api/0/commission",
+    "api/portable/gateway/0/stage",
+  ]) {
+    const r = await page.request.post(path, { headers: { "X-Steinel": "1" } });
+    assert.equal(r.status(), 403);
+  }
+  console.log(
+    "Live read-only mode: all 11 tabs, increasing ESP uptime and write rejection passed",
+  );
+} finally {
+  await browser.close();
+}

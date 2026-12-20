@@ -1,6 +1,6 @@
 # Lichtpfad Manager
 
-Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.2 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 2.10.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
+Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.3 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 2.10.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
 
 For an existing installation, [export the previous manager configuration](../docs/migration.md) before changing the add-on ID.
 
@@ -173,4 +173,42 @@ when finished.
 ```sh
 make manager-demo-check
 make manager-demo-stop
+```
+
+## Local live view outside Home Assistant
+
+Run this profile only on a trusted host. Anyone with local access can view
+live device names and diagnostics without a separate browser login.
+The test targets the gateway at `192.168.1.6`. The two containers use
+`172.30.32.16/28` and stop automatically after 29 minutes.
+
+From the repository root, build the image and start the live view.
+
+```sh
+make manager-image manager-live DOCKER=docker.exe
+```
+
+On Linux with native Docker omit `DOCKER=docker.exe`. The launcher prompts
+for the ESP administrator credentials. Append `FACTORY=1` to use the factory
+settings from the firmware configuration on a gateway that still uses them.
+Credentials are sent over stdin into a temporary file in a memory-backed
+volume. They are absent from the Compose file and command line.
+
+Open [the live view](http://127.0.0.1:18100/) on the Docker host. Use
+**Refresh** to request current gateway data. A reachable device can still
+have old property readings. Check the last observation timestamps before
+using a value. The local database disappears when the container stops.
+
+The dedicated Manager profile disables the scheduler and rejects non-GET
+requests. The Manager has no default route. A separate proxy exposes
+only the local UI and permits selected read endpoints on the specified ESP.
+No Home Assistant token, cloud account or Bluetooth adapter is mounted.
+Regular Home Assistant deployments keep their original Ingress address.
+
+With Playwright installed, run the browser checks against the running
+live instance. The stop target also removes its private Docker networks.
+
+```sh
+make manager-live-check
+make manager-live-stop DOCKER=docker.exe
 ```

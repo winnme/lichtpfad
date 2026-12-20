@@ -51,6 +51,7 @@ jobs:
       - run: make manager-check manager-audit
         env:
           LICHTPFAD_PSA_ROOT: /usr
+      - run: docker compose -f lichtpfad_manager/tests/compose.live.yaml config --quiet
       - run: make manager-image manager-demo manager-demo-check
       - if: always()
         run: make manager-demo-stop
