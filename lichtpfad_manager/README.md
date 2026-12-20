@@ -1,6 +1,6 @@
 # Lichtpfad Manager
 
-Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.19 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 3.2.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
+Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.20 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 3.2.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
 
 For an existing installation, [export the previous manager configuration](../docs/migration.md) before changing the add-on ID.
 
@@ -505,3 +505,9 @@ while leaving the field count at zero. Neither file is replaced.
 Under Light profiles, compare the 18 standard LC properties of a selected lamp. Each successful read replaces the previous sample for that UUID, element and property. Missing samples stay unknown. Four regulator coefficients are read-only. For the other 14 fields review the raw value and confirm the individual write. A fresh observation and the existing LC proof are required.
 
 For a saved directed neighbor edge, scan in Groups, reload, then check neighbors. The source must have a verified sensor publishing to its group. Review the LC role for each receiving light, reload and review the subscription separately. Rescan to verify membership. This routes standard LC events and may activate lights. It does not configure proprietary neighbor brightness or automatically remove existing subscriptions.
+
+### Portable recovery (alpha.20)
+
+In Projects and networks, open Manage gateway and Portable recovery. Enter the LPCFG password and download an LPR file from a successful snapshot. Keep it off the HA host. Open it again with the same password to check the archive, revision, network and editor checksums. Extract the encrypted LPCFG or editor JSON separately. Keep the JSON private.
+
+For a new controller, USB-pair the blank device to this network, configure its pairing in Manager, and choose that gateway. Inspect the LPR, reserve a new sender address outside all existing allocations to devices and other senders within the provisioner range, then stage the migration. Confirm the sender before activation. After reboot, verify the nodes and select them individually. Restore local profiles and links only after the stored network export matches. Check device identity before restoring any editor records. This workflow requires an existing LPCFG. For autonomous networks and exact offline controller recovery see [network_snapshot.py](../scripts/network_snapshot.py). Neither passwords nor hardware pairing credentials are included in LPR.

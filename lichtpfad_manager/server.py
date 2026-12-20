@@ -33,6 +33,7 @@ import live_reference
 import lpcfg
 import portable
 import profile_runtime
+import recovery
 import steinel
 from bluez_probe import local_adapters
 
@@ -1397,6 +1398,87 @@ def submit(index: int, token: str, request: Request):
             (net, "edit/" + result["resource"], json.dumps([result])),
         )
     return result
+
+
+def recover(index, action, password, payload):
+    try:
+        if action == "export":
+            record = administration.snapshot(
+                DATA, selected(index)["net"], payload.decode("ascii")
+            )
+            return portable.download("lichtpfad.lpr", recovery.seal(record, password))
+        sender = None
+        if action == "stage":
+            sender = int.from_bytes(payload[:2], "little")
+            payload = payload[2:]
+        record, raw = recovery.unpack(payload, password)
+        config = Configuration.model_validate(record["configuration"])
+        if action == "editor":
+            return portable.download(
+                "editor.json",
+                json.dumps(record["editor"], separators=(",", ":")).encode(),
+            )
+        if action == "archive":
+            return portable.download("network.lpcfg", bytes.fromhex(record["archive"]))
+        if action == "inspect":
+            return {
+                "revision": str(record["revision"]),
+                "profiles": len(config.profiles),
+                "edges": len(config.neighbors),
+                "records": len(record["editor"]["records"]),
+                "nodes": len(steinel.parse(raw)["nodes"]),
+            }
+        item, net = gateway(index)
+        with gateway_config.LOCK, gateway_config.client_connection(item) as client:
+            info = gateway_config.request(client, "status")
+            administration.require(
+                info["network"] == record["network"] and info["phase"] == 0
+            )
+            if action == "restore":
+                current = lpcfg.decode(gateway_config.export(client), password)[0]
+                administration.require(current == raw, "Archive mismatch")
+                save(index, config)
+                return {"verified": configuration(index) == config.model_dump()}
+            administration.require(
+                action == "stage"
+                and sender
+                and info["device"] != record["device"]
+                and info.get("archiveOnly")
+                and not info["bytes"]
+            )
+            result = gateway_config.stage(
+                client,
+                DATA,
+                net,
+                bytes.fromhex(record["archive"]),
+                password,
+                sender=sender,
+                pairing=item.get("archive_pairing"),
+            )
+            return {
+                k: result[k] for k in ("token", "revision", "sender", "setupRestart")
+            }
+    except (ValueError, TypeError, KeyError, OSError, IndexError, httpx.HTTPError):
+        raise HTTPException(422, "Recovery verification failed") from None
+
+
+@app.post("/api/{index}/recovery/{action}")
+async def recovery_action(
+    index: int,
+    action: Literal["export", "inspect", "editor", "archive", "restore", "stage"],
+    request: Request,
+):
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > recovery.LIMIT + 516:
+            raise HTTPException(413)
+        body.extend(chunk)
+    length = int.from_bytes(body[:2], "little")
+    if not 12 <= length <= 512 or len(body) <= 2 + length:
+        raise HTTPException(422)
+    return await asyncio.to_thread(
+        recover, index, action, bytes(body[2 : 2 + length]), bytes(body[2 + length :])
+    )
 
 
 @app.get("/api/{index}/{view}")

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Recovery from "./Recovery.vue";
 import { ref, computed } from "vue";
 const p = defineProps<{
   base: string;
@@ -266,6 +267,7 @@ function toggleRole(id: number, bit: number) {
             </button>
           </template>
           <h3>{{ t("Lokale Sicherungen", "Local backups") }}</h3>
+          <Recovery :base="base" :lang="lang" :snapshots="info.snapshots" />
           <button @click="submit('backup')">
             {{ t("Jetzt sichern", "Back up now") }}
           </button>

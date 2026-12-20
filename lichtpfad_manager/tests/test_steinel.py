@@ -1095,3 +1095,41 @@ def test_original_embedded_revisions_separate_downloads_and_invalid_origin(netwo
         lpcfg.original(raw, extensions + extensions)
     with pytest.raises(OSError):
         lpcfg.original(raw, [(lpcfg.ORIGIN, b"LPO1broken")])
+
+
+def test_recovery_bundle_authenticates_all_components(network):
+    import json
+    import zlib
+
+    import lpcfg
+    import recovery
+
+    password = b"synthetic archive only"
+    raw = json.dumps(network).encode()
+    archive = lpcfg.encode(raw, password, 4)
+    value = "aa" * 27
+    rows = [[80, value, zlib.crc32(value.encode())]]
+    record = {
+        "archive": archive.hex(),
+        "revision": 4,
+        "device": "01" * 6,
+        "network": network["meshUUID"],
+        "configuration": {"profiles": [], "neighbors": []},
+        "editor": {
+            "version": 1,
+            "records": rows,
+            "crc": zlib.crc32(json.dumps(rows, separators=(",", ":")).encode()),
+        },
+    }
+    bundle = recovery.seal(record, password)
+    assert archive not in bundle
+    assert recovery.unpack(bundle, password) == (record, raw)
+    with pytest.raises(ValueError):
+        recovery.unpack(bundle[:-1] + bytes([bundle[-1] ^ 1]), password)
+    with pytest.raises(ValueError):
+        recovery.unpack(bundle, b"wrong test phrase")
+    with pytest.raises(ValueError):
+        recovery.seal(record | {"revision": 7}, password)
+    record["editor"]["crc"] += 1
+    with pytest.raises(ValueError):
+        recovery.seal(record, password)

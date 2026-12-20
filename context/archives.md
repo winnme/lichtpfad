@@ -30,3 +30,18 @@ device and network identity before replacing local settings. Keep the
 archive and editor separate from sender state because replaying an old
 sender counter could invalidate subsequent Mesh traffic. The local key
 lives in add-on data, so a complete HA backup also needs protection.
+
+## Make snapshots portable without transferring sender authority
+
+**Id:** 7d239dcb-39b2-44b8-830b-636a336d94af
+**Type:** decision
+**Status:** active
+**Evidence:** confirmed
+**Source:** lichtpfad_manager/recovery.py, gateway_config.py and tests/test_steinel.py
+**Revisit when:** the controller exposes an authoritative cross-controller sender registry
+
+Loss of the add-on data also loses its snapshot key. Wrapping a verified
+snapshot with the archive passphrase makes a separately saved copy usable
+on another installation. Check the original export after migration because
+resealing on a replacement changes the ciphertext and revision. Leave editor
+replay separate because the recorded node slots can belong to other devices.
