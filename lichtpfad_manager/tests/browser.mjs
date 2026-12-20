@@ -98,7 +98,13 @@ try {
       if (path === "api/portable/gateway/0/status")
         return route.fulfill({
           json: archiveOnly
-            ? { revision: 0, bytes: 0, archiveOnly: true, pairing: 1 }
+            ? {
+                revision: 0,
+                bytes: 0,
+                archiveOnly: true,
+                pairing: 1,
+                bootstrapFormat: 1,
+              }
             : { revision: 4, bytes: 970, areaFormat: 1, profileFormat: 1 },
         });
       if (path === "api/portable/gateway/0/area-preview")
@@ -123,6 +129,19 @@ try {
             bytes: 970,
             savedAreas: 1,
             restartRequired: true,
+          },
+        });
+      }
+      if (path === "api/portable/gateway/0/stage-mesh") {
+        const body = request.postDataBuffer();
+        assert.equal(body.readUInt16LE(2 + body.readUInt16LE(0)), 0x1901);
+        return route.fulfill({
+          json: {
+            archiveOnly: true,
+            sender: 0x1901,
+            token: "preview-id",
+            revision: 1,
+            bytes: 1024,
           },
         });
       }
@@ -423,7 +442,16 @@ try {
     .waitFor();
   archiveOnly = true;
   await page.getByRole("button", { name: "Check status", exact: true }).click();
-  await page.getByText(/Backups only/).waitFor();
+  const sender = page.getByLabel(/New exclusively reserved/);
+  const setup = page.getByRole("button", { name: "Preview Mesh setup" });
+  await sender.fill("8000");
+  assert.ok(await setup.isDisabled());
+  await sender.fill("1901");
+  await setup.click();
+  await page.getByRole("button", { name: "Save setup" }).waitFor();
+  await page.getByRole("button", { name: "Discard", exact: true }).click();
+  await page.getByRole("button", { name: "Check status", exact: true }).click();
+  await sender.waitFor();
   assert.equal(
     await page
       .getByRole("button", { name: "Stage backup with area profiles" })

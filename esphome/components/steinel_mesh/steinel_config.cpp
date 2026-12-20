@@ -118,8 +118,8 @@ using Sealed = std::array<uint8_t, areas::MAX_SEALED>;
 
 bool open_areas(LpcfgStore &store, const Identity &app, const Identity &network,
                 const protocol::Catalog &catalog, const Sealed &sealed, size_t length,
-                areas::Plan &plan, bool pending = false) {
-  if (length <= 44 || length > sealed.size() || network != catalog.mesh_uuid) return false;
+                areas::Plan &plan, bool pending = false, bootstrap::Plan *initial = nullptr) {
+  if (length <= 44 || length > sealed.size() || (!initial && network != catalog.mesh_uuid)) return false;
   uint8_t device[6];
   Digest digest{}, key{};
   size_t size{};
@@ -154,6 +154,7 @@ bool open_areas(LpcfgStore &store, const Identity &app, const Identity &network,
                        plain.get(), areas::MAX_PLAIN, &size) == PSA_SUCCESS;
   psa_destroy_key(id);
   if (!ok) return false;
+  if (initial) return bootstrap::decode(plain.get(), size, network, *initial);
   if (pending || (size >= 4 && !std::memcmp(plain.get(), "LPA2", 4)))
     return areas::decode_profiles(plain.get(), size, header, catalog, plan);
   return areas::decode(plain.get(), size, catalog, plan);
@@ -176,6 +177,25 @@ bool access_areas(Sealed &sealed, size_t &n, bool write, const char *key = "area
   return ok;
 }
 }  // namespace
+
+bool SteinelMesh::bootstrap_mesh_() {
+  // Called before starting Bluetooth. Only a paired, unconfigured board
+  // can consume a committed setup. A cleared gateway keeps its tombstone.
+  if (!can_bootstrap_) return false;
+  std::unique_ptr<LpcfgStore> store(new (std::nothrow) LpcfgStore{});
+  LpcfgStore::Binding binding;
+  uint8_t device[6];
+  if (!store || !store->open() || !store->size() || esp_read_mac(device, ESP_MAC_WIFI_STA) != ESP_OK ||
+      !store->binding(device, false, {}, {}, binding) || !binding.paired) return false;
+  std::unique_ptr<Sealed> data(new (std::nothrow) Sealed{});
+  std::unique_ptr<bootstrap::Plan> initial(new (std::nothrow) bootstrap::Plan{});
+  std::unique_ptr<areas::Plan> unused(new (std::nothrow) areas::Plan{});
+  size_t n = areas::MAX_SEALED;
+  if (!data || !initial || !unused || !access_areas(*data, n, false, store->area_key()) ||
+      !open_areas(*store, binding.key, binding.network, catalog_, *data, n, *unused, false, initial.get()))
+    return false;
+  return persist_bootstrap_(*initial);
+}
 
 bool SteinelMesh::load_areas_(areas::Plan &plan) {
   std::unique_ptr<Sealed> data(new (std::nothrow) Sealed{});
@@ -287,7 +307,7 @@ void SteinelMesh::config_api_(AsyncWebServerRequest *req) {
   uint8_t device[6];
   if (esp_read_mac(device, ESP_MAC_WIFI_STA) != ESP_OK ||
       !store.binding(device, configured_, config_.mesh_uuid, config_.app_key, binding) ||
-      (!configured_ && (path == "/api/v2/config/areas" || path == "/api/v2/config/changes"))) return reject();
+      (!configured_ && path == "/api/v2/config/changes")) return reject();
   if (path == "/api/v2/config/import") {
     if (t.upload != req || store.phase() != Phase::COMPLETE) return reject();
     t.upload = nullptr;
@@ -303,7 +323,15 @@ void SteinelMesh::config_api_(AsyncWebServerRequest *req) {
     const bool pending = store.phase() == Phase::VALIDATED;
     bool ok = plan && t.area_request == req && t.area_received == t.area_size && t.issued &&
               !std::memcmp(t.sealed->data(), t.challenge.data(), t.challenge.size());
-    if (ok) {
+    uint16_t sender = 0;
+    if (ok && !configured_) {
+      std::unique_ptr<bootstrap::Plan> initial(new (std::nothrow) bootstrap::Plan{});
+      ok = pending && binding.paired && initial && can_bootstrap_ &&
+           open_areas(store, binding.key, binding.network, catalog_, *t.sealed, t.area_size,
+                      *plan, true, initial.get()) &&
+           access_areas(*t.sealed, t.area_size, true, store.area_key(true));
+      if (ok) sender = initial->sender;
+    } else if (ok) {
       std::lock_guard<std::mutex> lock(node_mutex_);
       ok = catalog_valid_ && open_areas(store, binding.key, binding.network, catalog_,
                                         *t.sealed, t.area_size, *plan, pending) &&
@@ -315,6 +343,9 @@ void SteinelMesh::config_api_(AsyncWebServerRequest *req) {
       if (!pending) t.reset();
     }
     if (!ok) return reject();
+    if (sender)
+      return send_json_(req, 200, "{\"pending\":" + std::to_string(t.pending) +
+                        ",\"sender\":" + std::to_string(sender) + "}");
     if (pending)
       return send_json_(req, 200, "{\"pending\":" + std::to_string(t.pending) +
                         ",\"profiles\":" + std::to_string(plan->profiles.count) + "}");
@@ -357,6 +388,7 @@ void SteinelMesh::config_api_(AsyncWebServerRequest *req) {
       "\",\"device\":\"" + hex_bytes(device, 6) + "\",\"phase\":" + std::to_string(unsigned(store.phase())) +
       ",\"received\":" + std::to_string(store.received()) + ",\"pending\":" + std::to_string(t.pending);
   if (t.issued) result += ",\"challenge\":\"" + hex_bytes(t.challenge.data(), 16) + "\"";
+  if (!configured_ && binding.paired && can_bootstrap_) result += ",\"bootstrapFormat\":1";
   if (path == "/api/v2/config/changes") {
     std::unique_ptr<ConfigChanges> log(new (std::nothrow) ConfigChanges{});
     {

@@ -1068,8 +1068,15 @@ void SteinelMesh::setup() {
   if (this->ready_binary_sensor_ != nullptr)
     this->ready_binary_sensor_->publish_state(false);
   bool interrupted_import = false;
-  this->import_guard_preference_.load(&interrupted_import);
-  const bool has_config = !interrupted_import && this->load_config_();
+  const bool guarded = this->import_guard_preference_.load(&interrupted_import);
+  bool has_config = !interrupted_import && this->load_config_();
+  can_bootstrap_ = !has_config && !auto_update_pending && (!guarded || interrupted_import);
+  if (can_bootstrap_ && this->bootstrap_mesh_()) {
+    can_bootstrap_ = false;
+    this->load_address_policy_();
+    has_config = this->load_config_();
+    interrupted_import = !has_config;
+  }
   if (interrupted_import && !auto_update_pending) {
     this->set_status_("Import was interrupted. Import the network again before enabling Mesh.");
     return;
@@ -1095,7 +1102,7 @@ void SteinelMesh::setup() {
     return;
   }
   if (!has_config) {
-    this->set_status_("Gateway ready; import a Steinel Mesh network on this page");
+    this->set_status_("Gateway ready. Connect Lichtpfad Manager to set up Mesh.");
     return;
   }
   if (!this->mesh_mode_enabled_) {
@@ -2447,7 +2454,6 @@ void SteinelMesh::update_radio_coexistence_() {
 
 void SteinelMesh::loop() {
   this->update_radio_coexistence_();
-  this->expire_upload_();
   this->advance_factory_reset_();
   this->persist_pending_advertised_identity_();
   this->publish_pending_();

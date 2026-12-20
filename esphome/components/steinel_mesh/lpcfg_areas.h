@@ -1,6 +1,7 @@
 #pragma once
 
 #include "mesh_protocol.h"
+#include "lpcfg_mesh.h"
 #include "lpcfg_runtime.h"
 
 namespace esphome::steinel_mesh::areas {
@@ -8,7 +9,7 @@ namespace esphome::steinel_mesh::areas {
 // inferred from a light sensor or from an area's switching address.
 constexpr size_t LIMIT = 16;
 constexpr size_t MAX_AREAS = 5 + LIMIT * (8 + 32 + 20);
-constexpr size_t MAX_PLAIN = 6 + MAX_AREAS + runtime::HEADER + runtime::ROW * runtime::LIMIT;
+constexpr size_t MAX_PLAIN = 2304;  // Also fits sixteen LPM1 nodes.
 constexpr size_t MAX_SEALED = MAX_PLAIN + 16 + 12 + 16;
 
 struct Area {

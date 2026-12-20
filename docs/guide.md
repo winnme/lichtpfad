@@ -60,11 +60,12 @@ The gateway requires Wi-Fi and ESP-BLE-MESH with Bluedroid on the same chip. ESP
 ## Install and connect
 
 For new installations, [private gateway builds](private-gateways.md) offer individual initial credentials and native API encryption.
+For a blank rc.7 gateway follow the USB pairing instructions below before the first application boot.
 
 1. Open [ESPHome Web](https://web.esphome.io/) in a browser with Web Serial support. Connect the board, choose its serial port and install the matching factory image. For a local C3 build on Linux, `bash scripts/09_upload_usb.sh /dev/ttyACM0` compiles and uploads over USB. Substitute your actual port, preferably a stable path under `/dev/serial/by-id/`.
 2. Connect to `lichtpfad-gateway-XXXXXX` using `12345678`. The suffix identifies the board. Select your 2.4 GHz Wi-Fi network in the captive portal. If the configured network remains unavailable for 60 seconds, the setup access point returns.
 3. Find the gateway IP in your router. Open it on a trusted LAN and sign in with `admin` and `12345678`. Change the password under **System → Administrator access**. Sign in again after restart. Each gateway should have its own password.
-4. In **Mesh network**, import a local Steinel network JSON. Starting with firmware 3.0.0-rc.6, use the Manager to download backups from your Steinel account. Handle the original file as a secret.
+4. On 3.0.0-rc.7 use Lichtpfad Manager to import the original JSON or encrypted LPCFG. A blank board requires [USB pairing before first boot](../lichtpfad_manager/README.md#pair-archive-storage-on-a-blank-usb-test-board). For firmware up to rc.6, local JSON import is under **Mesh network**.
 5. Under **Devices → Select devices**, choose the nodes to expose and save. Allow the restart and wait for device replies. Mesh synchronization may take several polling cycles.
 
 New installations use `winnme.lichtpfad`. For an existing installation, read the [migration guide](migration.md) before updating the device or changing the manager slug.

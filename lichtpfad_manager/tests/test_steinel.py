@@ -796,9 +796,23 @@ int main() {
   }
   catalog = protocol::Catalog{};  // A fresh staging catalog for each import.
   if (!import()) { std::cerr << error << std::endl; return 2; }
+  bootstrap::Plan setup;
+  auto start=input.find("LPM1",split+1);
+  assert(start!=std::string::npos);
+  assert(bootstrap::decode(reinterpret_cast<const uint8_t *>(input.data()+start),input.size()-start,config.mesh_uuid,setup));
+  assert(setup.app_key==config.app_key && setup.net_key==config.net_key && setup.catalog.count==catalog.count);
+  for(size_t i=0;i<catalog.count;++i){
+    const auto &a=catalog.nodes[i],&b=setup.catalog.nodes[i];
+    assert(a.address==b.address && a.uuid==b.uuid && a.device_key==b.device_key && a.scene==b.scene);
+    assert(!b.selected && a.element_count==b.element_count && a.company_id==b.company_id && a.product_id==b.product_id);
+    for(size_t j=0;j<a.element_count;++j){
+      assert(a.elements[j].capabilities==b.elements[j].capabilities);
+      assert(a.elements[j].sensor_group==b.elements[j].sensor_group);
+    }
+  }
   areas::Plan plan;
   assert(areas::decode(reinterpret_cast<const uint8_t *>(input.data()+split+1),
-                       input.size()-split-1,catalog,plan));
+                       start-split-1,catalog,plan));
   assert(plan.count==1 && plan.entries[0].group==0xc000);
   const auto &area=plan.entries[0];
   assert(area.lux_node<catalog.count);
@@ -826,7 +840,10 @@ int main() {
     )
     raw = Path(os.environ["LICHTPFAD_REFERENCE"]).read_bytes()
     plain, _ = gw.area_plan(steinel.parse(raw))
-    subprocess.run([executable], input=raw + b"\0" + plain, check=True)
+    import mesh_setup
+
+    setup = mesh_setup.encode(steinel.parse(raw), 0x1901)
+    subprocess.run([executable], input=raw + b"\0" + plain + setup, check=True)
 
 
 def test_live_reference_key_free_and_matching(network, tmp_path):

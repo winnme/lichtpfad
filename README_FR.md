@@ -20,10 +20,11 @@ Prévoyez un **ESP32-C3, ESP32-WROOM-32 ou ESP32-S3 avec au moins 4 Mo de mémoi
 
 Vous utilisez une version antérieure ? Consultez le [guide de migration](docs/migration.md) avant la mise à jour.
 
+Pour 3.0.0-rc.7, [associez la passerelle vierge avant le premier démarrage](lichtpfad_manager/README.md#pair-archive-storage-on-a-blank-usb-test-board). Ouvrez la sauvegarde Steinel dans Lichtpfad Manager et vérifiez la configuration Mesh. La mise à jour OTA conserve les paramètres. Les versions antérieures acceptent le JSON sous **Réseau Mesh**.
+
 1. Téléchargez le fichier `-factory.bin` de votre carte dans les [versions publiées](https://github.com/winnme/lichtpfad/releases/latest). Installez-le par USB avec [ESPHome Web](https://web.esphome.io/). Si le fichier manque, [compilez le micrologiciel](docs/guide.md).
 2. Connectez-vous au point d’accès de la passerelle avec `12345678`, puis sélectionnez votre Wi-Fi. Ouvrez l’adresse IP attribuée par le routeur. Identifiez-vous avec `admin` et `12345678`. Changez immédiatement le mot de passe dans **Système → Accès administrateur**.
-3. Dans **Réseau Mesh**, importez la sauvegarde JSON locale de l’application Steinel. À partir du firmware 3.0.0-rc.6, utilisez Lichtpfad Manager pour accéder au cloud Steinel. Conservez la sauvegarde originale en lieu sûr.
-4. Dans **Appareils → Sélectionner**, choisissez les appareils et confirmez le redémarrage. Ouvrez un appareil par son nom pour consulter les mesures et les réglages.
+3. Dans **Appareils → Sélectionner**, choisissez les appareils et confirmez le redémarrage. Ouvrez un appareil par son nom pour consulter les mesures et les réglages.
 
 Utilisez un réseau local de confiance. Les échanges HTTP et l’API ESPHome par défaut ne sont pas chiffrés. Pour les mises à jour suivantes, utilisez le fichier `-ota.bin` de votre carte dans **Système → Mise à jour du micrologiciel**.
 

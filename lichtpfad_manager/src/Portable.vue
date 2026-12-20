@@ -10,6 +10,17 @@ const labels: Record<string, string> = {
   pl: "Podgląd|Hasło kopii (minimum 12 bajtów)|Szyfruj|Pobierz oryginał (zawiera klucze)|Diagnostyka|Sprawdź plik i hasła|Hasło w chmurze|Hasło sejfu (minimum 12 bajtów)|Zaloguj i zapisz|Wczytaj sieci|Usuń konto|Obszary|Produkty|Światło główne|Światło bazowe|Próg zmierzchu|Czujnik jasności grupy|Pełna automatyka|Przechowuj hasła oddzielnie. Brak zapisu do urządzeń.|Nr historii|Zaktualizowany JSON (zawiera klucze)|Czujnik ruchu|Sceny|Regulacja stałego światła|Wł.|Wył.|Nieprzypisane|Czas świecenia|Czas pracy|Czas oszczędzania|Grupy sąsiednie|Harmonogramy|Podsceny",
 };
 const t = computed(() => labels[props.lang].split("|"));
+const senderHex = ref("");
+const setupText = computed(() =>
+  (
+    ({
+      de: "Neue, exklusiv reservierte Senderadresse (hex)|Mesh-Einrichtung prüfen|Nach dem Neustart Geräte auswählen. Mesh bleibt bis dahin deaktiviert.|Einrichtung speichern",
+      en: "New exclusively reserved sender address (hex)|Preview Mesh setup|Select devices after restart. Mesh stays disabled until then.|Save setup",
+      pl: "Nowy zarezerwowany adres nadawcy (hex)|Sprawdź konfigurację Mesh|Wybierz urządzenia po ponownym uruchomieniu. Do tego czasu Mesh pozostaje wyłączony.|Zapisz konfigurację",
+      fr: "Nouvelle adresse réservée à cet émetteur (hex)|Vérifier la configuration Mesh|Choisissez les appareils après redémarrage. Le Mesh reste désactivé jusque-là.|Enregistrer la configuration",
+    })[props.lang] ?? ""
+  ).split("|"),
+);
 const transfer = ref<{
   token?: string;
   revision: number;
@@ -20,6 +31,8 @@ const transfer = ref<{
   pairing?: number;
   archiveOnly?: boolean;
   profileFormat?: number;
+  bootstrapFormat?: number;
+  sender?: number;
   restartRequired?: boolean;
   targets?: {
     address: number;
@@ -110,6 +123,7 @@ async function gatewayAction(action: string) {
       [
         "stage",
         "stage-profiles",
+        "stage-mesh",
         "export",
         "compare",
         "merge",
@@ -119,10 +133,22 @@ async function gatewayAction(action: string) {
         : "",
     );
     if (secret.length > 512) throw Error();
-    const payload = ["stage", "stage-profiles", "compare", "merge"].includes(
-      action,
-    )
-      ? file.value!
+    const payload = [
+      "stage",
+      "stage-profiles",
+      "stage-mesh",
+      "compare",
+      "merge",
+    ].includes(action)
+      ? action === "stage-mesh"
+        ? new Blob([
+            new Uint8Array([
+              parseInt(senderHex.value, 16) & 255,
+              parseInt(senderHex.value, 16) >> 8,
+            ]),
+            file.value!,
+          ])
+        : file.value!
       : (transfer.value?.token ?? "");
     const res = await fetch(
       "api/portable/gateway/" +
@@ -500,7 +526,12 @@ async function run(action: string, id = "") {
       <p v-if="transfer?.pairing === 1">
         {{ pairingText[0] }} · archive_pairing
       </p>
-      <p>{{ transfer?.archiveOnly ? pairingText[1] : archiveLabels[7] }}</p>
+      <p v-if="transfer?.bootstrapFormat === 1 || transfer?.sender">
+        {{ setupText[2] }}
+      </p>
+      <p v-else-if="!transfer?.restartRequired">
+        {{ transfer?.archiveOnly ? pairingText[1] : archiveLabels[7] }}
+      </p>
       <template v-if="transfer?.areas">
         <p>{{ areaText[2] }}</p>
         <p v-for="area in transfer.areas" :key="area.group">
@@ -521,9 +552,18 @@ async function run(action: string, id = "") {
             {{ target.seconds }} s
           </p>
         </template>
+        <p v-else-if="transfer.sender">
+          {{ setupText[0] }} · {{ hex(transfer.sender) }}. {{ setupText[2] }}
+        </p>
         <p v-else-if="!transfer.archiveOnly">{{ areaText[4] }}</p>
         <button @click="gatewayAction('commit')">
-          {{ transfer.targets?.length ? profileLabels[3] : archiveLabels[3] }}
+          {{
+            transfer.sender
+              ? setupText[3]
+              : transfer.targets?.length
+                ? profileLabels[3]
+                : archiveLabels[3]
+          }}
         </button>
         <button @click="gatewayAction('discard')">
           {{ archiveLabels[4] }}
@@ -598,6 +638,29 @@ async function run(action: string, id = "") {
         >
           {{ profileLabels[0] }}
         </button>
+        <template
+          v-if="
+            transfer?.bootstrapFormat === 1 &&
+            transfer.archiveOnly &&
+            transfer.pairing === 1
+          "
+        >
+          <label
+            >{{ setupText[0] }}
+            <input v-model.trim="senderHex" maxlength="4" autocomplete="off"
+          /></label>
+          <button
+            :disabled="
+              !file ||
+              !pass ||
+              !/^[0-7][a-f0-9]{3}$/i.test(senderHex) ||
+              senderHex === '0000'
+            "
+            @click="gatewayAction('stage-mesh')"
+          >
+            {{ setupText[1] }}
+          </button>
+        </template>
         <button :disabled="!file || !pass" @click="gatewayAction('stage')">
           {{ archiveLabels[2] }}
         </button>

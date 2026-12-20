@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented in this file.
 
+## 3.0.0-rc.7 - Unreleased
+
+- Replace direct Steinel JSON uploads with encrypted Manager commissioning for USB-paired blank gateways. Preserve running Mesh identities.
+
 ## 3.0.0-rc.6 - Unreleased
 
 - Move Steinel Cloud access exclusively to the Manager. Remove gateway sign-in, discovery and remote installation. Keep local file commissioning available.

@@ -58,8 +58,8 @@ for path in \
 done
 
 for marker in \
-  'project_version: "3.0.0-rc.6"' \
-  '## 3.0.0-rc.6'; do
+  'project_version: "3.0.0-rc.7"' \
+  '## 3.0.0-rc.7'; do
   if grep -Fq "$marker" "$CONFIG" "$ROOT_DIR/CHANGELOG.md"; then
     ok "release marker: $marker"
   else
@@ -217,8 +217,8 @@ for source, marker in (
     (mesh, "esp_ota_mark_app_valid_cancel_rollback()"),
     (mesh, "current_address_confirmed_()"),
     (mesh, "!this->identity_found_this_boot_.load()"),
-    (web_source, "esp_read_mac(mac, ESP_MAC_WIFI_STA)"),
-    (web_source, "address_policy.installation_nonce = esp_random()"),
+    ((root / "esphome/components/steinel_mesh/steinel_config.cpp").read_text(), "esp_read_mac(device, ESP_MAC_WIFI_STA)"),
+    (web_source, "policy.installation_nonce = esp_random()"),
     (web_source, "mesh_rx_messages_.load() == 0"),
     (web_source, "Confirmed local Mesh address"),
     (mesh, "context.recv_rssi"),
@@ -382,7 +382,7 @@ for forbidden_source_marker in (
         errors.append(f"obsolete Mesh address interface remains public: {forbidden_source_marker}")
 
 control_handlers = web_source.split("void SteinelMesh::handle_mode_", 1)[1].split(
-    "bool SteinelMesh::parse_backup_", 1
+    "}  // namespace esphome::steinel_mesh", 1
 )[0]
 if "send_json_(request, 202" in control_handlers:
     errors.append("Mesh web controls must use an HTTP status supported by web_server_idf")

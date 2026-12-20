@@ -238,7 +238,7 @@ a paired device and mismatched device or network identifiers. A malformed
 record or read failure blocks access. Only an absent record on a configured
 gateway permits the original application-key path.
 
-An unconfigured paired ESP reports `archiveOnly` true. Import, validation,
+On rc.5 and rc.6 an unconfigured paired ESP reports `archiveOnly` true. Import, validation,
 discard, commit, status and export work without a device catalog. The
 gateway rejects area and journal operations in this state. No network
 keys are extracted from LPCFG. No sender, address allocation, sequence,
@@ -254,3 +254,48 @@ as a pairing bundle. Keep the two generated files private and separate.
 The generated NVS record resides in plaintext on the ESP. Physical access
 to flash can expose the key. Treat the Manager's options backup as secret.
 The separate LPCFG recovery password is still required to recover JSON.
+
+### Paired Mesh commissioning in 3.0.0-rc.7
+
+On a blank USB-paired board, status advertises `bootstrapFormat: 1`.
+The Manager accepts an explicitly reserved, unused unicast address.
+The `stage-mesh` request to the Manager prefixes the file with the two
+little-endian sender bytes after the passphrase. The Manager parses the
+network and chooses the usable AppKey covering the most control functions
+with preference for the most controllable nodes and then the lower index.
+It rejects excluded nodes, overlapping addresses, key refresh and a sender
+outside the first provisioner's ranges.
+
+The Manager stages the encrypted portable archive first. It sends LPM1
+through the existing AES-GCM projection transport to the areas endpoint
+after validation. The sealed projection binds the challenge, device,
+network and exact archive digest. The maximum projection plaintext is
+2304 bytes. The fixed-width LPM1 layout uses little-endian integers.
+
+| Field | Bytes |
+| --- | ---: |
+| ASCII LPM1 | 4 |
+| NetKey index, AppKey index, new sender | 6 |
+| Initial IV index | 4 |
+| NetKey and AppKey | 32 |
+| UTF-8 network name with zero padding | 48 |
+| 64 reserved scene numbers | 128 |
+| Node count from 1 to 16 | 1 |
+| Each node | 121 |
+
+Each node contains four 16-bit integers for unicast address, company,
+product and preferred scene. One element-count byte precedes the 16-byte
+UUID, 16-byte device key, 48-byte padded name and eight pairs of 16-bit
+capability flags and sensor publication group. Unused elements are zero.
+The Manager uses an explicit IV index when available, otherwise the
+highest exclusion-list IV index or zero. The initial value is unconfirmed.
+
+Only explicit commit selects the pending slot. A reboot authenticates
+the selected projection before writing preferences. Interrupted writes
+leave the guard set for a retry. A cleared configuration retains its
+guard record to prevent automatic reactivation. The gateway starts with
+Mesh disabled and all products unselected. The Manager keeps a local
+reservation even when commit acknowledgement is lost. No old sender
+sequence or replay records are imported.
+
+See the [commissioning decision](decisions/ADR-20261220-mesh-bootstrap.md).

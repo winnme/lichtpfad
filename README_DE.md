@@ -20,10 +20,11 @@ Du brauchst einen **ESP32-C3, ESP32-WROOM-32 oder ESP32-S3 mit mindestens 4 MB F
 
 Du nutzt bereits eine ältere Version? Lies vor dem Update die [Anleitung zum Umstieg](docs/migration.md).
 
+Ein leeres Gateway mit 3.0.0-rc.7 [vor dem ersten Start koppeln](lichtpfad_manager/README.md#pair-archive-storage-on-a-blank-usb-test-board). Öffne die Steinel-Sicherung im Lichtpfad Manager und prüfe die Mesh-Einrichtung. Bei OTA bleiben bestehende Einstellungen erhalten. Ältere Versionen akzeptieren JSON unter **Mesh-Netzwerk**.
+
 1. Lade unter [Releases](https://github.com/winnme/lichtpfad/releases/latest) die passende `-factory.bin` für dein Board. Installiere sie per USB über [ESPHome Web](https://web.esphome.io/). Fehlt das passende Abbild, kannst du die [Firmware selbst bauen](docs/guide.md).
 2. Verbinde dich mit dem Zugangspunkt des Gateways über das Passwort `12345678` und wähle dein WLAN. Öffne die vom Router vergebene IP-Adresse. Melde dich mit `admin` und `12345678` an. Ändere das Passwort sofort unter **System → Administratorzugang**.
-3. Importiere unter **Mesh-Netzwerk** die lokale JSON-Sicherung aus der Steinel-App. Ab Firmware 3.0.0-rc.6 übernimmt der Lichtpfad Manager den Zugriff auf die Steinel Cloud. Bewahre die ursprüngliche Sicherung geschützt auf.
-4. Wähle unter **Geräte → Geräte auswählen** deine Geräte aus und bestätige den Neustart. Ein Klick auf den Gerätenamen öffnet Messwerte und Einstellungen.
+3. Wähle unter **Geräte → Geräte auswählen** deine Geräte aus und bestätige den Neustart. Ein Klick auf den Gerätenamen öffnet Messwerte und Einstellungen.
 
 Nutze dafür ein vertrauenswürdiges lokales Netz. HTTP und die ESPHome-API übertragen in der Standardkonfiguration unverschlüsselt. Für spätere Updates im Browser verwendest du unter **System → Firmware-Update** die passende `-ota.bin`.
 

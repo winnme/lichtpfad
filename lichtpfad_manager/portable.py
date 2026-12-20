@@ -226,6 +226,8 @@ async def handle(action, request: Request, directory, rows=None, peer=None):
         if action in ("login", "networks", "network", "logout")
         else lpcfg.LIMIT + 514
     )
+    if action == "stage-mesh" and peer:
+        limit += 2
     if action == "compare-copy" and not peer:
         limit += 64
     if action == "revise" and not peer:

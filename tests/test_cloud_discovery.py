@@ -16,6 +16,8 @@ def verify(name, data):
         b"force_full_personal_sync",
         b"/project/network/",
         b"cloud_get_",
+        b"/steinel/import",
+        b"flashjsonreader",
     ):
         if marker in data.lower():
             raise ValueError(f"{name} contains forbidden cloud marker {marker!r}")

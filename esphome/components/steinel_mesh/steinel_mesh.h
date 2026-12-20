@@ -275,7 +275,6 @@ class SteinelMesh final : public PollingComponent, public AsyncWebHandler {
     THRESHOLD_SEND_SET,
     THRESHOLD_WAIT_SET,
   };
-  struct BackupBody;
   struct AutoUpdateContext;
   struct NodeEntities;
   struct NodeState {
@@ -469,12 +468,6 @@ class SteinelMesh final : public PollingComponent, public AsyncWebHandler {
                                uint32_t received, bool valid, uint16_t property = 0);
   std::array<uint8_t, 3> node_property_storage_{};
   net_buf_simple node_property_buffer_{};
-  BackupBody *upload_body_{nullptr};
-  std::string upload_error_;
-  bool upload_receiving_{false};
-  uint32_t upload_last_chunk_at_{0};
-  void *upload_request_{nullptr};
-  void expire_upload_();
   bool load_catalog_();
   bool save_catalog_(const protocol::Catalog &catalog);
   bool sync_node_functions_();
@@ -500,9 +493,6 @@ class SteinelMesh final : public PollingComponent, public AsyncWebHandler {
   void handle_nodes_(AsyncWebServerRequest *request);
   void handle_selection_(AsyncWebServerRequest *request);
   void handle_node_control_(AsyncWebServerRequest *request);
-  void handle_local_import_(AsyncWebServerRequest *request);
-  static void local_import_task_(void *parameter);
-  bool install_backup_(BackupBody &body, uint32_t iv_index, uint16_t address, std::string &error);
   static esp_ble_mesh_model_t *node_model_(uint8_t kind);
 
   bool initialize_bluetooth_();
@@ -519,6 +509,9 @@ class SteinelMesh final : public PollingComponent, public AsyncWebHandler {
   void advance_factory_reset_();
   void monitor_iv_index_();
   bool load_config_();
+  bool bootstrap_mesh_();
+  bool persist_bootstrap_(const bootstrap::Plan &plan);
+  bool can_bootstrap_{false};
   bool load_device_key_();
   bool load_admin_credentials_();
   bool save_admin_password_(const std::string &password);
@@ -554,10 +547,6 @@ class SteinelMesh final : public PollingComponent, public AsyncWebHandler {
   bool save_device_key_(const std::array<uint8_t, 16> &device_key);
   bool save_enabled_(bool enabled);
   void clear_config_();
-  bool parse_backup_(const BackupBody &body, uint32_t requested_iv_index,
-                     uint16_t requested_node_address, StoredConfig &config,
-                     std::array<uint8_t, 16> &device_key,
-                     StoredAddressPolicy &address_policy, protocol::Catalog &catalog, std::string &error);
   void resume_ble_after_cloud_();
 
   bool authenticate_(AsyncWebServerRequest *request) const;

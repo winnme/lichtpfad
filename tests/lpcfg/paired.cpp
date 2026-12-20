@@ -49,7 +49,13 @@ struct SteinelMesh {
   struct { std::array<uint8_t,16> app_key{}, mesh_uuid{}; int app_key_index{}; } config_;
   std::string web_username_, web_password_;
   std::atomic<bool> reboot_pending_{}, cloud_busy_{}, auto_update_running_{};
-  bool configured_{}, catalog_valid_{};
+  bool configured_{}, catalog_valid_{}, can_bootstrap_{true};
+  bool bootstrap_mesh_();
+  uint16_t sender{};
+  bool persist_bootstrap_(const bootstrap::Plan &plan) {
+    sender = plan.sender;
+    return plan.catalog.count && protocol::valid_catalog(plan.catalog);
+  }
   std::mutex node_mutex_;
   protocol::Catalog catalog_;
   struct State { protocol::PendingControls controls; };
@@ -88,7 +94,9 @@ int main() {
       assert(std::cin.read(reinterpret_cast<char *>(part), n));
       gateway.config_chunk_(&req, part, n, offset, size);
     }
-    gateway.config_api_(&req);
+    if (action == "boot") {
+      req.raw.result = std::to_string(gateway.bootstrap_mesh_() ? gateway.sender : 0);
+    } else gateway.config_api_(&req);
     if (req.disconnect) req.disconnect();
     assert(!gateway.configured_ && !gateway.catalog_valid_);
     std::cout << req.raw.status << " " << req.raw.result.size() << "\n" << req.raw.result << std::flush;

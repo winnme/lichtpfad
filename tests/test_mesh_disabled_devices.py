@@ -19,8 +19,8 @@ harness = r'''
 #include <vector>
 namespace esphome::steinel_mesh {
 struct Preference {
-  bool value{false};
-  bool load(bool *target) { *target=value; return true; }
+  bool value{false}, present{true};
+  bool load(bool *target) { *target=value; return present; }
 };
 struct Sensor { void publish_state(bool) {} };
 class SteinelMesh {
@@ -40,6 +40,9 @@ class SteinelMesh {
   std::string status;
   bool load_auto_update_() { return update_pending; }
   bool load_config_() { return has_config; }
+  bool can_bootstrap_{false}, staged{false};
+  unsigned imports{};
+  bool bootstrap_mesh_() { ++imports; if (!staged) return false; has_config=true; return true; }
   bool load_catalog_() { return catalog_valid_; }
   void load_group_() {}
   int schedules_[32]{};
@@ -83,13 +86,25 @@ int main() {
       assert(gateway.registrations==1 && gateway.devices.size()==count);
       if (!update && enabled) reference=gateway.devices;
       assert(gateway.devices==reference);
-      assert(gateway.identity_scans==0);
+      assert(gateway.identity_scans==0 && gateway.imports==0);
       assert(gateway.mesh_start_pending_==(!update && enabled));
       assert(gateway.actual_output_forced_unavailable_==(!enabled || update));
     }
   }
   SteinelMesh absent;absent.has_config=false;absent.setup();
   assert(absent.registrations==0 && !absent.mesh_start_pending_);
+  assert(absent.imports==0); // tombstone
+  for(bool updating : {false,true}) for(bool interrupted : {false,true}) {
+    SteinelMesh blank;
+    blank.has_config=false;
+    blank.update_pending=updating;
+    blank.staged=true;
+    blank.import_guard_preference_.present=interrupted;
+    blank.import_guard_preference_.value=interrupted;
+    blank.setup();
+    assert(blank.imports==unsigned(!updating) && blank.registrations==unsigned(!updating));
+    assert(!blank.mesh_start_pending_ && !blank.can_bootstrap_);
+  }
   SteinelMesh invalid;invalid.catalog_valid_=false;invalid.setup();
   assert(invalid.registrations==0 && !invalid.mesh_start_pending_);
   SteinelMesh interrupted;interrupted.import_guard_preference_.value=true;interrupted.setup();

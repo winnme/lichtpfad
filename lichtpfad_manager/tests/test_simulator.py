@@ -398,5 +398,49 @@ def test_pairing_native_handlers_reject_wrong_key_and_restore_exact_archive(
                 assert result["verified"] == (verb == "commit")
             assert lpcfg.decode(gw.export(client), password) == (raw, 1, [])
             assert gw.request(client, "status")["archiveOnly"]
+            assert gw.request(client, "boot") == 0
+            if os.getenv("LICHTPFAD_REFERENCE"):
+                assert info["bootstrapFormat"] == 1
+                for sender in (0, 2, 5, 0x8000):
+                    with pytest.raises(ValueError):
+                        gw.stage(
+                            client,
+                            tmp_path,
+                            "empty",
+                            raw,
+                            password,
+                            pairing=record.hex(),
+                            sender=sender,
+                        )
+                for verb in ("discard", "commit"):
+                    staged = gw.stage(
+                        client,
+                        tmp_path,
+                        "empty",
+                        raw,
+                        password,
+                        pairing=record.hex(),
+                        sender=0x1901,
+                    )
+                    assert (
+                        staged["sender"] == 0x1901 and gw.request(client, "boot") == 0
+                    )
+                    result = gw.finish(client, "empty", verb, staged["token"].encode())
+                    assert result["restartRequired"] == (verb == "commit")
+                    assert gw.request(client, "boot") == (
+                        0x1901 if verb == "commit" else 0
+                    )
+                assert lpcfg.decode(gw.export(client), password)[0] == raw
+                with pytest.raises(gw.HTTPException) as exc:
+                    gw.stage(
+                        client,
+                        tmp_path,
+                        "second",
+                        raw,
+                        password,
+                        pairing=record.hex(),
+                        sender=0x1901,
+                    )
+                assert exc.value.status_code == 409
         process.stdin.close()
         assert process.wait(timeout=5) == 0

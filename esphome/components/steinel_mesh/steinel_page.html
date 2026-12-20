@@ -284,12 +284,9 @@ h1{font-size:21px}
 <p id="traceStatus" class="notice">Ready to collect</p></div>
 </details><div class="actions"><button id="disable">DISABLE MESH</button><button id="enable" class="primary">ENABLE MESH</button><button id="remove" class="danger">REMOVE CONFIGURATION</button></div></section><details id="networkImport" class="panel network-import"><summary id="networkImportSummary">Set up a Mesh network</summary>
 <p id="importMeshHelp" class="notice hidden">Disable Mesh before changing or reimporting the network.</p>
-<section class="notice"><b>Disabling Mesh keeps the saved configuration and allows it to be enabled again later.</b> Use Lichtpfad Manager to download a backup. Only upload local files on a trusted LAN.</section>
+<section class="notice"><b>Disabling Mesh keeps the saved configuration and allows it to be enabled again later.</b> Use Lichtpfad Manager to import and verify encrypted LPCFG backups.</section>
 <section id="localBackup" class="maintenance-section">
-<h2>Import a local backup (optional)</h2>
-<p class="notice">Use the network JSON exported by the Steinel app. Keys are imported automatically; no editing or manual key extraction is needed. Disable Mesh before importing.</p>
-<label for="backupFile">Steinel network backup (.json)</label><input id="backupFile" type="file" accept=".json,application/json">
-<div class="actions"><button id="importBackup">IMPORT BACKUP</button></div>
+<h2>Lichtpfad Manager</h2><p>Pair a blank gateway over USB. Open the backup in Manager, reserve a new sender address and confirm setup. Restart before selecting devices.</p>
 </section>
 </details></div>
 <div data-view="groupPanel scenePanel diagnosis"><details class="panel hidden" id="garage">
@@ -1557,10 +1554,6 @@ saveSelection.onclick=async()=>{
   const addresses=[...q('#devicesPanel').querySelectorAll('input[type=checkbox]:checked')].map(input=>input.dataset.address);
   if(!confirm('Save this device selection and restart the gateway?'))return;
   try{saveSelection.disabled=true;const result=await post('/steinel/selection',new URLSearchParams({addresses:addresses.join(',')}));message.textContent=result.message;setTimeout(()=>location.reload(),6000)}catch(e){message.textContent=e.message;saveSelection.disabled=false}
-};
-q('#importBackup').onclick=async()=>{
-  const file=q('#backupFile').files[0];if(!file){message.textContent='Select a JSON network backup first.';return}
-  try{q('#importBackup').disabled=true;const response=await fetch('/steinel/import',{method:'POST',headers:{'Content-Type':'application/json'},body:file}),result=await response.json();if(!response.ok)throw Error(result.message);message.textContent=result.message;setTimeout(()=>location.reload(),7000)}catch(e){message.textContent=e.message;q('#importBackup').disabled=false}
 };
 enable.textContent='ENABLE MESH';disable.textContent='DISABLE MESH';
 navigate();

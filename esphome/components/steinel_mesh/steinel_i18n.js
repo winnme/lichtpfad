@@ -245,6 +245,8 @@
     'DISABLE MESH': ['WYŁĄCZ MESH', 'MESH DEAKTIVIEREN', 'DÉSACTIVER MESH'],
     'ENABLE MESH': ['WŁĄCZ MESH', 'MESH AKTIVIEREN', 'ACTIVER MESH'],
     'REMOVE CONFIGURATION': ['USUŃ KONFIGURACJĘ', 'KONFIGURATION ENTFERNEN', 'SUPPRIMER LA CONFIGURATION'],
+    'Use Lichtpfad Manager to import and verify encrypted LPCFG backups.': ['Importuj i sprawdzaj zaszyfrowane kopie LPCFG w Lichtpfad Manager.', 'Verschlüsselte LPCFG-Sicherungen im Lichtpfad Manager importieren und prüfen.', 'Importez et vérifiez les sauvegardes LPCFG chiffrées dans Lichtpfad Manager.'],
+    'Pair a blank gateway over USB. Open the backup in Manager, reserve a new sender address and confirm setup. Restart before selecting devices.': ['Sparuj pustą bramkę przez USB. Otwórz kopię w Managerze, zarezerwuj adres nadawcy i potwierdź. Uruchom ponownie przed wyborem urządzeń.', 'Leeres Gateway per USB koppeln. Im Manager die Sicherung öffnen, eine neue Senderadresse reservieren und die Einrichtung bestätigen. Vor der Geräteauswahl neu starten.', 'Associez la passerelle vierge par USB. Ouvrez la sauvegarde dans le Manager, réservez une nouvelle adresse et confirmez. Redémarrez avant de choisir les appareils.'],
     'Local import in progress': ['Trwa import lokalny', 'Lokaler Import läuft', 'Import local en cours'],
     'Use Lichtpfad Manager to download a backup. Only upload local files on a trusted LAN.': ['Pobierz kopię w Lichtpfad Manager. Przesyłaj pliki tylko w zaufanej sieci lokalnej.', 'Laden Sie die Sicherung im Lichtpfad Manager herunter. Übertragen Sie Dateien nur im vertrauenswürdigen lokalen Netz.', 'Téléchargez la sauvegarde dans Lichtpfad Manager. Transférez les fichiers uniquement sur un réseau local de confiance.'],
     'Email': ['E-mail', 'E-Mail', 'E-mail'],

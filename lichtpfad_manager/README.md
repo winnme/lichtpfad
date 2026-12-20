@@ -1,6 +1,6 @@
 # Lichtpfad Manager
 
-Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.14 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 2.10.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
+Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.15 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 2.10.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
 
 For an existing installation, [export the previous manager configuration](../docs/migration.md) before changing the add-on ID.
 
@@ -425,7 +425,7 @@ interruption. There is no automatic retry or rollback of a lamp command.
 
 ### Pair archive storage on a blank USB test board
 
-This workflow requires a blank board with the matching rc.5 firmware
+This workflow requires a blank board with the matching rc.7 firmware
 already flashed. Keep the board in the bootloader before its first app
 boot. Starting the app can populate NVS. Never use the pairing image to
 replace an existing installation. No erasure is part of this procedure.
@@ -459,9 +459,21 @@ replace an existing installation. No erasure is part of this procedure.
    **Check status**. Initially only archive storage is available. Test with
    **Stage backup**, **Save backup** and **Download from gateway**.
 
-This pairs archive access only. Commissioning and sender migration remain
-separate. Existing installations without a pairing record continue to
-use the original authentication path. See the [format](../docs/lpcfg.md#usb-archive-pairing-in-300-rc5).
+6. On rc.7, reserve a new unicast address exclusively for this sender in the
+   first provisioner's allocation. Check every other controller, including
+   offline devices. Never reuse a former sender address. Enter four hex digits
+   under **New exclusively reserved sender address**. Use **Preview Mesh
+   setup** and check the address before choosing **Save setup**. The Manager
+   records the reservation locally before commit. An uncertain result requires
+   inspection before retrying. Keep the Manager data directory with its
+   reservations when migrating.
+7. Restart after verified readback. The ESP loads its catalog with Mesh off.
+   Select devices manually to enable communication. An existing installation
+   continues to use its original credentials after an OTA upgrade. A portable
+   archive cannot clone the old sender's sequence or replay state.
+
+A failed or missing first-boot pairing cannot be repaired through this HTTP
+workflow. See the [format](../docs/lpcfg.md#usb-archive-pairing-in-300-rc5).
 
 ### Compare a local copy
 

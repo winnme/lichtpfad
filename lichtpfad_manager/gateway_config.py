@@ -16,6 +16,7 @@ from fastapi import HTTPException
 
 import journal
 import lpcfg
+import mesh_setup
 import profile_runtime
 import steinel
 
@@ -93,7 +94,26 @@ def archive_key(info, data, pairing):
     return app
 
 
-def stage(client, directory, net, body, password, *, profiles=False, pairing=None):
+def reserve_sender(path, digest):
+    # A missing acknowledgement cannot prove that the ESP did not commit.
+    try:
+        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    except FileExistsError:
+        raise HTTPException(409, "Sender address already reserved") from None
+    with os.fdopen(fd, "wb") as stream:
+        stream.write(digest.encode())
+        stream.flush()
+        os.fsync(stream.fileno())
+    parent = os.open(path.parent, os.O_DIRECTORY)
+    try:
+        os.fsync(parent)
+    finally:
+        os.close(parent)
+
+
+def stage(
+    client, directory, net, body, password, *, profiles=False, pairing=None, sender=None
+):
     optional = []
     if body.startswith(b"LPCF"):
         body, _, optional = lpcfg.decode(body, password)
@@ -112,6 +132,22 @@ def stage(client, directory, net, body, password, *, profiles=False, pairing=Non
     revision = info["revision"] + 1
     blob = lpcfg.encode(body, password, revision, optional)
     targets = []
+    reservation = None
+    if sender is not None:
+        if (
+            profiles
+            or info.get("bootstrapFormat") != 1
+            or info.get("pairing") != 1
+            or not info.get("archiveOnly")
+        ):
+            raise HTTPException(409, "Mesh setup requires a blank paired gateway")
+        sealed = seal_areas(mesh_setup.encode(data, sender), info, blob, app)
+        slot = hashlib.sha256(
+            UUID(data["meshUUID"]).bytes + sender.to_bytes(2, "little")
+        ).hexdigest()
+        reservation = Path(directory) / ("sender-" + slot)
+        if reservation.exists():
+            raise HTTPException(409, "Sender address already reserved")
     if profiles:
         if info.get("profileFormat") != 1:
             raise HTTPException(409, "Gateway does not support profile staging")
@@ -153,12 +189,17 @@ def stage(client, directory, net, body, password, *, profiles=False, pairing=Non
             and result["phase"] == 3
             and result["challenge"] == challenge
         )
-        if profiles:
+        if profiles or sender is not None:
             response = request(
                 client, "areas", sealed, {"Content-Type": "application/octet-stream"}
             )
             steinel.require(
-                response["pending"] == revision and response["profiles"] == len(targets)
+                response["pending"] == revision
+                and (
+                    response["sender"] == sender
+                    if sender is not None
+                    else response["profiles"] == len(targets)
+                )
             )
     except (httpx.HTTPError, ValueError, TypeError, KeyError):
         request(
@@ -175,7 +216,8 @@ def stage(client, directory, net, body, password, *, profiles=False, pairing=Non
         revision,
         digest,
         {v: proof(key, challenge, digest, v) for v in ("commit", "discard")},
-        len(targets),
+        len(targets) if sender is None else 1,
+        reservation,
     )
     return {
         "token": token,
@@ -183,6 +225,7 @@ def stage(client, directory, net, body, password, *, profiles=False, pairing=Non
         "bytes": len(blob),
         "view": view,
         "targets": targets,
+        **({"sender": sender} if sender is not None else {}),
         "archiveOnly": info.get("archiveOnly", False),
         "pairing": info.get("pairing", 0),
     }
@@ -196,7 +239,9 @@ def finish(client, net, verb, token):
         or time.monotonic() > staged[1]
     ):
         raise HTTPException(409, "Preview expired")
-    _, _, revision, digest, proofs, count = staged
+    _, _, revision, digest, proofs, count, reservation = staged
+    if verb == "commit" and reservation is not None:
+        reserve_sender(reservation, digest)
     try:
         result = request(client, verb, b"", {"X-LP-Proof": proofs[verb]})
     except httpx.TransportError:
@@ -252,7 +297,12 @@ def exchange(item, net, directory, action, body, password, rows=None):
             if merged is None:
                 raise HTTPException(409, "Unverified or conflicting settings")
             return merged
-        if action in ("stage", "stage-profiles"):
+        if action in ("stage", "stage-profiles", "stage-mesh"):
+            sender = None
+            if action == "stage-mesh":
+                steinel.require(len(body) > 2)
+                sender = int.from_bytes(body[:2], "little")
+                body = body[2:]
             return stage(
                 client,
                 directory,
@@ -260,6 +310,7 @@ def exchange(item, net, directory, action, body, password, rows=None):
                 body,
                 password,
                 profiles=action == "stage-profiles",
+                sender=sender,
                 pairing=item.get("archive_pairing"),
             )
         if action in ("commit", "discard"):

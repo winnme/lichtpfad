@@ -1,4 +1,4 @@
-"""Exercise the complete production importer, including per-model AppKey filtering."""
+"""Exercise the legacy rc.6 compatibility oracle, including per-model AppKey filtering."""
 from pathlib import Path
 import json
 import os
@@ -12,7 +12,7 @@ source = parser["SOURCE"]
 header = (ROOT / "esphome/components/steinel_mesh/steinel_mesh.h").read_text()
 constants = header[header.index("  static constexpr uint32_t CONFIG_MAGIC"):header.index("  struct StoredConfig")]
 structures = header[header.index("  struct StoredConfig"):header.index("  struct StoredAddressConfirmation")]
-method = source[source.index("bool SteinelMesh::parse_backup_("):source.index("bool SteinelMesh::install_backup_(")]
+method = source[source.index("bool SteinelMesh::parse_backup_("):len(source)]
 stub = r'''
 #include <new>
 #define ESP_LOGI(...) ((void)0)

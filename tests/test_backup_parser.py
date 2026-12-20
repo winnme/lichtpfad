@@ -1,4 +1,4 @@
-"""Exercise the flash-backed JSON parser with synthetic Mesh backups."""
+"""Check the retired rc.6 import oracle with synthetic Mesh backups."""
 from pathlib import Path
 import json
 import os
@@ -6,8 +6,8 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = (ROOT / "esphome/components/steinel_mesh/steinel_web.cpp").read_text()
-PARSER = SOURCE[SOURCE.index("bool decode_hex("):SOURCE.index("}  // namespace\n\nbool SteinelMesh::load_config_")]
+SOURCE = (ROOT / "tests/lpcfg/legacy_import.inc").read_text()
+PARSER = SOURCE[SOURCE.index("bool decode_hex("):SOURCE.index("}  // namespace\n\nbool SteinelMesh::parse_backup_")]
 PREFIX = r'''
 #include "mesh_protocol.h"
 #include <algorithm>
