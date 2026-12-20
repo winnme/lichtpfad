@@ -1,0 +1,6 @@
+developer_instructions = """
+At the start of every session in this repository, load the keep-the-why skill
+from .agents/skills/keep-the-why/SKILL.md and read .keep-the-why and
+context/index.md. Consult relevant topics before changing code. Capture
+durable rationale proactively and ask when unsure. Use the repo-local linter at .git/ktw/bin/ktw-lint when available.
+"""
