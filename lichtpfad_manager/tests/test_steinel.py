@@ -70,3 +70,37 @@ def test_project_reference_resolves_roles():
         profile[k]
         for k in ("mode", "main", "seconds", "base", "baseSeconds", "lux", "constant")
     ] == ["FULL", 100, 120, 10, 300, 20, False]
+
+
+def test_portable_authenticated_roundtrip(network):
+    import json
+
+    import lpcfg
+
+    raw = json.dumps(network, indent=2).encode()
+    secret = os.urandom(24)
+    extensions = [(32769, b"unknown")]
+    blob = lpcfg.encode(raw, secret, 42, extensions)
+    assert blob.startswith(b"LPCF") and b"Example" not in blob
+    assert lpcfg.decode(blob, secret) == (raw, 42, extensions)
+    for broken in (
+        blob[:40],
+        blob[:-1],
+        blob[:12] + bytes([blob[12] ^ 1]) + blob[13:],
+        blob[:-1] + bytes([blob[-1] ^ 1]),
+    ):
+        with pytest.raises(ValueError):
+            lpcfg.decode(broken, secret)
+    with pytest.raises(ValueError):
+        lpcfg.decode(blob, os.urandom(24))
+
+
+@pytest.mark.skipif(not os.getenv("LICHTPFAD_REFERENCE"), reason="private reference")
+def test_portable_reference_exact():
+    import lpcfg
+
+    raw = Path(os.environ["LICHTPFAD_REFERENCE"]).read_bytes()
+    secret = os.urandom(32)
+    blob = lpcfg.encode(raw, secret)
+    assert len(blob) < 16384
+    assert lpcfg.decode(blob, secret) == (raw, 1, [])
