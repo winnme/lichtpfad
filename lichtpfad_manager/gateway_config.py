@@ -147,7 +147,7 @@ def finish(client, net, verb, token):
     }
 
 
-def exchange(item, net, directory, action, body, password):
+def exchange(item, net, directory, action, body, password, rows=None):
     auth = httpx.DigestAuth(item["username"], item["password"])
     with (
         LOCK,
@@ -155,6 +155,21 @@ def exchange(item, net, directory, action, body, password):
             base_url="http://" + item["host"], auth=auth, timeout=15, trust_env=False
         ) as client,
     ):
+        if action in ("compare", "merge"):
+            base, _, _ = lpcfg.decode(export(client), password)
+            latest = (
+                lpcfg.decode(body, password)[0] if body.startswith(b"LPCF") else body
+            )
+            devices = client.get("/api/v2/devices")
+            devices.raise_for_status()
+            report, merged = steinel.reconcile(
+                base, latest, devices.json()["nodes"], rows or []
+            )
+            if action == "compare":
+                return report
+            if merged is None:
+                raise HTTPException(409, "Unverified or conflicting settings")
+            return merged
         if action == "stage":
             return stage(client, directory, net, body, password)
         if action in ("commit", "discard"):

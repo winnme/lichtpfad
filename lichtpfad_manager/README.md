@@ -86,3 +86,18 @@ The Manager retains encrypted copies in /data/archives, including the prior
 archive when replacing one. These files count toward add-on backup size.
 This operation preserves active Mesh identities and lamp settings. Use
 the gateway's existing provisioning flow for an empty 2.x device.
+
+## Local three-way comparison
+
+Use the stored gateway archive as the shared baseline. Select the most recent
+original JSON from the read-only cloud download or from disk. Enter the
+gateway archive passphrase. Choose **Compare with gateway** to compare
+individual product thresholds and run times against the live inventory.
+A missing, stale or pending device value prevents a merge.
+
+For a proposed local merge, enter a finished History ID before comparing.
+The Manager checks product identity, default profile ownership, the prior
+value and the current confirmed reading. A conflict blocks the complete
+download. If eligible, **Merged JSON** repeats the checks and returns an
+updated copy of the selected file. Independent incoming changes are preserved.
+The output contains unencrypted Mesh keys. The Manager does not upload it.

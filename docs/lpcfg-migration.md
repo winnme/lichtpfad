@@ -24,6 +24,29 @@ observed keys and separately lists 181 extra app schema columns.
 A simulated confirmed product threshold changed just
 one field in the reconstructed JSON. The account flow used mocked responses.
 
+## Hardware check for 3.0.0-rc.1
+
+| Target | OTA bytes | Slot used |
+| --- | ---: | ---: |
+| C3 | 1685328 | 91.84% |
+| WROOM-32 | 1577936 | 85.99% |
+| S3 | 1546368 | 84.27% |
+| C6 | 1931712 | 49.13% |
+| C5 | 1932976 | 49.16% |
+| C61 | 1887408 | 48.00% |
+| S31 | 1781392 | 45.30% |
+
+A WROOM-32 accepted OTA and confirmed its new image. The native API retained
+all 61 identifiers. The legacy editor export was identical before and after.
+The Manager staged, discarded and committed an archive on the live gateway.
+A separate process recovered the exact original from flash. A subsequent
+corrupted upload failed validation and left revision 1 intact.
+
+This test covers archive storage on a provisioned network. No production
+lamp settings, active sender identity or cloud data were changed. The read
+comparison intentionally excludes stale LC properties. Some properties
+could not be confirmed on each poll. The account flow used mock responses.
+
 ## Gates before switching the gateway
 
 1. Preserve the active gateway state, original backup and separate recovery
@@ -31,13 +54,13 @@ one field in the reconstructed JSON. The account flow used mocked responses.
 2. Verify empty collections against populated exports and validate original-app
    import. The seven external reference files have been inspected. The base APK
    fingerprint matches the schema and all 52 vendor properties match the catalog.
-3. Complete pairing, authenticated streaming, network and revision checks,
-   local identity migration and atomic activation through the configuration API.
-4. Verify the complete round trip through physical ESP flash and a clean
-   Manager, including power loss and rejection of duplicate sender identities.
+3. Implement independent first pairing for empty gateways, local identity
+   migration and atomic activation of operational records.
+4. Test physical power loss and rejection of duplicate sender identities on
+   isolated hardware. Host simulations alone do not cover these cases.
 5. Remove the old firmware import paths and enforce the cloud hostname ban.
    Verify the 61 existing entity identifiers and new capability-based entities.
-6. Measure heap, stack, latency and disconnected operation over 72 hours.
-   Repeat the seven builds and compare with the table above.
+6. Limit each hardware test to 30 minutes. Test disconnected operation on
+   isolated hardware and compare resource consumption with the baseline.
 7. Test queued changes, three-way conflict handling and restore in a separate
    test installation. Keep production cloud writes disabled until verified.

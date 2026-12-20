@@ -135,9 +135,12 @@ def fetch(item, path, values=None):
 
 
 @app.post("/api/portable/gateway/{index}/{action}")
-async def gateway_archive(index: int, action: str, request: Request):
+async def gateway_archive(
+    index: int, action: str, request: Request, transaction: int | None = None
+):
     item, net = gateway(index)
-    return await portable.handle(action, request, DATA, peer=(item, net))
+    rows = transaction_rows(net, transaction) if transaction is not None else []
+    return await portable.handle(action, request, DATA, rows, peer=(item, net))
 
 
 @app.post("/api/portable/{action}")
@@ -148,6 +151,12 @@ async def portable_backup(action: str, request: Request):
 @app.post("/api/portable/updated/{index}/{transaction}")
 async def updated_backup(index: int, transaction: int, request: Request):
     _, net = gateway(index)
+    return await portable.handle(
+        "updated", request, DATA, transaction_rows(net, transaction)
+    )
+
+
+def transaction_rows(net, transaction):
     with database() as db:
         record = db.execute(
             "SELECT result FROM transactions WHERE net=? AND id=? AND action='finished'",
@@ -155,7 +164,7 @@ async def updated_backup(index: int, transaction: int, request: Request):
         ).fetchone()
     if not record:
         raise HTTPException(404)
-    return await portable.handle("updated", request, DATA, json.loads(record[0]))
+    return json.loads(record[0])
 
 
 @app.get("/api/projects")

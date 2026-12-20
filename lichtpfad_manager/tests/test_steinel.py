@@ -405,3 +405,61 @@ def test_gateway_stage_commit_readback(network, tmp_path):
         with pytest.raises(gw.HTTPException):
             gw.finish(client, "test", "commit", token)
         assert next((tmp_path / "archives").glob("*.lpcfg")).read_bytes() == staged
+
+
+def test_reconcile_independent_changes_conflict_and_stale_device(network):
+    import json
+    from copy import deepcopy
+
+    vendor = network["steinel"]
+    network["nodes"][0]["UUID"] = "07" * 16
+    vendor["nodeInfos"][0]["defaultSceneNumber"] = 3
+    vendor["profiles"] = [{"name": "P", "id": "p", "sceneNumber": 3}]
+    vendor["addressProfiles"] = [{"address": 2, "profileId": "p"}]
+    vendor["lightingSettings"] = [{"profileId": "p", "mainLightTime": 120}]
+    vendor["brightnessSettings"] = [{"profileId": "p", "minAmbientLuxLevel": 20}]
+    row = {
+        "state": "confirmed",
+        "uuid": "07" * 16,
+        "field": "run_time",
+        "address": 2,
+        "before": 120000,
+        "actual": 90000,
+        "desired": 90000,
+    }
+    device = {
+        "uuid": row["uuid"],
+        "address": 2,
+        "verified": True,
+        "selected": True,
+        "available": True,
+        "uptime_ms": 100000,
+        "stale_after_ms": 60000,
+        "run_time_seen_ms": 98000,
+        "threshold_seen_ms": 97000,
+        "run_time": 90000,
+        "threshold": 2000,
+    }
+    base = json.dumps(network).encode()
+    incoming = deepcopy(network)
+    incoming["steinel"]["brightnessSettings"][0]["minAmbientLuxLevel"] = 25
+    incoming["unknown"] = True
+
+    def compare():
+        return steinel.reconcile(base, json.dumps(incoming).encode(), [device], [row])
+
+    report, merged = compare()
+    assert [r["status"] for r in report["fields"]] == ["incoming", "confirmed"]
+    assert report["mergeable"] and not report["cloudWrite"]
+    expected = deepcopy(incoming)
+    expected["steinel"]["lightingSettings"][0]["mainLightTime"] = 90
+    assert json.loads(merged) == expected
+    device["run_time_seen_ms"] = 1
+    assert compare()[1] is None
+    device["run_time_seen_ms"] = 98000
+    incoming["steinel"]["lightingSettings"][0]["mainLightTime"] = 75
+    report, merged = compare()
+    assert report["fields"][1]["status"] == "conflict" and merged is None
+    incoming["meshUUID"] = "03" * 16
+    with pytest.raises(ValueError):
+        compare()

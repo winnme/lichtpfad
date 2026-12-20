@@ -376,3 +376,108 @@ def updated(raw, rows):
     require(parse(result) == data)
     project(data)
     return result
+
+
+def reconcile(base_raw, latest_raw, devices, rows=()):
+    """Compare one network with a fresh gateway inventory, without issuing commands."""
+    base, latest = parse(base_raw), parse(latest_raw)
+    require(UUID(base["meshUUID"]) == UUID(latest["meshUUID"]))
+    previous, current = project(base), project(latest)
+    live = indexed(devices, "address")
+    changes = {(r["address"], r["field"]): r for r in rows if r["state"] == "confirmed"}
+    report = []
+    approved = []
+
+    def targets(data, view):
+        infos = indexed(data["steinel"]["nodeInfos"], "nodeAddress")
+        result = {}
+        for node in data["nodes"]:
+            addr = address(node["unicastAddress"])
+            if addr not in infos:
+                continue
+            scene = infos[addr].get("defaultSceneNumber")
+            candidates = [
+                p
+                for p in view["profiles"]
+                if p["addresses"] == [addr] and p["scene"] == scene
+            ]
+            if len(candidates) == 1:
+                result[addr] = (UUID(node["UUID"]), candidates[0])
+        return result
+
+    originals = targets(base, previous)
+    incoming = targets(latest, current)
+    for addr in sorted(originals.keys() | incoming.keys() | {a for a, _ in changes}):
+        device = live.get(addr)
+        if addr not in originals or addr not in incoming:
+            report.append({"address": addr, "status": "identity"})
+            continue
+        uid, old = originals[addr]
+        next_uid, new = incoming[addr]
+        if (
+            uid != next_uid
+            or old["id"] != new["id"]
+            or old["scene"] != new["scene"]
+            or not device
+            or UUID(device["uuid"]) != uid
+        ):
+            report.append({"address": addr, "status": "identity"})
+            continue
+        for field, k, scale in (
+            ("threshold", "lux", 100),
+            ("run_time", "seconds", 1000),
+        ):
+            original, remote = old[k], new[k]
+            if original is None and remote is None:
+                continue
+            row = changes.get((addr, field))
+            seen = device.get(field + "_seen_ms")
+            fresh = (
+                device.get("verified")
+                and device.get("selected")
+                and device.get("available")
+                and not device.get("pending_controls")
+                and seen
+                and ((device["uptime_ms"] - seen) & 0xFFFFFFFF)
+                < min(180000, device["stale_after_ms"])
+                and 0 <= device[field] <= 0xFFFFFE
+            )
+            actual = device[field] / scale if fresh else None
+            if not fresh or original is None or remote is None:
+                status = "unverified"
+            elif row and (
+                UUID(row["uuid"]) != uid
+                or row["before"] != original * scale
+                or row["actual"] != device[field]
+                or row["desired"] != device[field]
+            ):
+                status = "conflict"
+            elif remote == actual:
+                status = "equal"
+            elif actual == original:
+                status = "incoming"
+            elif remote != original:
+                status = "conflict"
+            elif row and device[field] % scale == 0:
+                status = "confirmed"
+                approved.append(row)
+            else:
+                status = "unverified"
+            report.append(
+                {
+                    "address": addr,
+                    "field": field,
+                    "base": original,
+                    "incoming": remote,
+                    "actual": actual,
+                    "status": status,
+                }
+            )
+    mergeable = (
+        bool(approved)
+        and all(r["status"] in ("equal", "incoming", "confirmed") for r in report)
+        and all(r["field"] in ("threshold", "run_time") for r in changes.values())
+    )
+    return {"fields": report, "mergeable": mergeable, "cloudWrite": False}, updated(
+        latest_raw, approved
+    ) if mergeable else None

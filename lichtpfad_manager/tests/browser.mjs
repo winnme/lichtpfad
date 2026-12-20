@@ -33,6 +33,38 @@ try {
       return route.fulfill({ path: resolve("dist", path || "index.html") });
     if (request.method() === "POST") {
       assert.equal(request.headers()["x-steinel"], "1");
+      if (path === "api/portable/gateway/0/compare") {
+        return route.fulfill({
+          json: {
+            mergeable: false,
+            cloudWrite: false,
+            fields: [
+              {
+                address: 2,
+                field: "threshold",
+                status: "conflict",
+                base: 20,
+                incoming: 22,
+                actual: 21,
+              },
+            ],
+          },
+        });
+      }
+      if (path === "api/portable/gateway/0/stage") {
+        return route.fulfill({
+          json: { token: "preview-id", revision: 5, bytes: 1024 },
+        });
+      }
+      if (path === "api/portable/gateway/0/discard") {
+        assert.equal(
+          request.postDataBuffer().subarray(2).toString(),
+          "preview-id",
+        );
+        return route.fulfill({
+          json: { revision: 4, bytes: 970, verified: false },
+        });
+      }
       if (path === "api/portable/preview") {
         assert.deepEqual(
           request.postDataBuffer(),
@@ -221,6 +253,19 @@ try {
       .getByRole("checkbox", { name: /Motion detector.*0004/ })
       .isChecked(),
   );
+  await page
+    .getByPlaceholder("Backup passphrase", { exact: false })
+    .fill("local example only");
+  await page.getByRole("button", { name: "Compare with gateway" }).click();
+  await page.getByText(/0002.*Twilight threshold.*Conflict/).waitFor();
+  assert.equal(
+    await page.getByRole("button", { name: /Merged JSON/ }).count(),
+    0,
+  );
+  await page.getByRole("button", { name: "Stage backup" }).click();
+  await page.getByText(/Revision 5/).waitFor();
+  await page.getByRole("button", { name: "Discard", exact: true }).click();
+  await page.getByText(/Revision 4/).waitFor();
   assert.deepEqual(errors, []);
   console.log(
     "Manager browser passed for 44 Ingress views and local profile save",

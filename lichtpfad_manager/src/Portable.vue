@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 const props = defineProps<{ lang: string; gateway: number }>();
 const labels: Record<string, string> = {
   de: "Vorschau|Sicherungspasswort (mind. 12 Bytes)|Verschlüsseln|Original herunterladen (enthält Schlüssel)|Diagnose|Datei, Zugang oder Passwort prüfen|Cloud-Passwort|Tresorpasswort (mind. 12 Bytes)|Anmelden und speichern|Netze laden|Zugang löschen|Bereiche|Produkte|Hauptlicht|Grundlicht|Dämmerungsschwelle|Helligkeitssensor der Gruppe|Vollautomatik|Passwörter getrennt sichern. Kein Schreiben auf Geräte.|Verlauf Nr.|Aktualisiertes JSON (enthält Schlüssel)|Bewegungsmelder|Szenen|Konstantlichtregelung|An|Aus|Nicht zugeordnet|Nachlaufzeit|Betriebszeit|Sparzeit|Nachbargruppen|Zeitprogramme|Unterszenen",
@@ -23,18 +23,60 @@ const archiveLabels = computed(() =>
     pl: "Kopia bramki|Stan|Przygotuj|Zapisz kopię|Odrzuć|Pobierz z bramki|Odczyt potwierdzony|Zastępuje tylko kopię na bramce. Aktywna konfiguracja Mesh pozostaje bez zmian.",
   })[props.lang]!.split("|"),
 );
+const comparison = ref<{
+  mergeable: boolean;
+  fields: {
+    address: number;
+    field?: string;
+    status: string;
+    base?: number;
+    incoming?: number;
+    actual?: number;
+  }[];
+}>();
+const compareText = computed(() =>
+  ({
+    de: "Mit Gateway vergleichen|Zusammengeführtes JSON (enthält Schlüssel)|Basis|Import|Gerät|Gleich|Nur Import geändert|Bestätigt|Konflikt|Unbestätigt|Zuordnung prüfen",
+    en: "Compare with gateway|Merged JSON (contains keys)|Base|Import|Device|Equal|Incoming only|Confirmed|Conflict|Unverified|Check identity",
+    fr: "Comparer avec la passerelle|JSON fusionné (contient des clés)|Base|Import|Appareil|Identique|Import seul|Confirmé|Conflit|Non vérifié|Vérifier l’identité",
+    pl: "Porównaj z bramką|Scalony JSON (zawiera klucze)|Baza|Import|Produkt|Zgodne|Tylko import|Potwierdzone|Konflikt|Niepotwierdzone|Sprawdź identyfikator",
+  })[props.lang]!.split("|"),
+);
+function stateLabel(status: string) {
+  return compareText.value[
+    5 +
+      [
+        "equal",
+        "incoming",
+        "confirmed",
+        "conflict",
+        "unverified",
+        "identity",
+      ].indexOf(status)
+  ];
+}
 async function gatewayAction(action: string) {
+  if (action !== "merge") comparison.value = undefined;
   busy.value = true;
   failed.value = false;
   try {
     const secret = new TextEncoder().encode(
-      ["stage", "export"].includes(action) ? pass.value : "",
+      ["stage", "export", "compare", "merge"].includes(action)
+        ? pass.value
+        : "",
     );
     if (secret.length > 512) throw Error();
-    const payload =
-      action === "stage" ? file.value! : (transfer.value?.token ?? "");
+    const payload = ["stage", "compare", "merge"].includes(action)
+      ? file.value!
+      : (transfer.value?.token ?? "");
     const res = await fetch(
-      "api/portable/gateway/" + props.gateway + "/" + action,
+      "api/portable/gateway/" +
+        props.gateway +
+        "/" +
+        action +
+        (transaction.value && ["compare", "merge"].includes(action)
+          ? "?transaction=" + transaction.value
+          : ""),
       {
         method: "POST",
         headers: { "X-Steinel": "1" },
@@ -46,10 +88,15 @@ async function gatewayAction(action: string) {
       },
     );
     if (!res.ok) throw Error();
-    if (action === "export") {
+    if (action === "compare") {
+      comparison.value = await res.json();
+      return;
+    }
+    if (action === "export" || action === "merge") {
       const link = document.createElement("a");
       link.href = URL.createObjectURL(await res.blob());
-      link.download = "lichtpfad.lpcfg";
+      link.download =
+        action === "merge" ? "steinel-merged-backup.json" : "lichtpfad.lpcfg";
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     } else {
@@ -73,6 +120,7 @@ const file = ref<File>(),
   busy = ref(false),
   failed = ref(false),
   networks = ref<{ name: string; id: string }[]>([]);
+watch([pass, file, transaction], () => (comparison.value = undefined));
 const hex = (n: number) => n.toString(16).padStart(4, "0").toUpperCase();
 const areas = computed(() => {
   const view = preview.value;
@@ -228,6 +276,31 @@ async function run(action: string, id = "") {
         </button>
       </template>
       <template v-else>
+        <button :disabled="!file || !pass" @click="gatewayAction('compare')">
+          {{ compareText[0] }}
+        </button>
+        <div v-if="comparison">
+          <p v-for="r in comparison.fields">
+            {{ hex(r.address) }} ·
+            {{
+              r.field === "threshold"
+                ? t[15]
+                : r.field === "run_time"
+                  ? t[27]
+                  : ""
+            }}
+            · {{ stateLabel(r.status) }}<br />
+            <span v-if="r.field"
+              >{{ compareText[2] }} {{ r.base ?? "–" }} · {{ compareText[3] }}
+              {{ r.incoming ?? "–" }} · {{ compareText[4] }}
+              {{ r.actual ?? "–" }}
+              {{ r.field === "threshold" ? "lx" : "s" }}</span
+            >
+          </p>
+          <button v-if="comparison.mergeable" @click="gatewayAction('merge')">
+            {{ compareText[1] }}
+          </button>
+        </div>
         <button @click="gatewayAction('status')">{{ archiveLabels[1] }}</button>
         <button :disabled="!file || !pass" @click="gatewayAction('stage')">
           {{ archiveLabels[2] }}

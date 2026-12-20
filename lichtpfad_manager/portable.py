@@ -164,10 +164,21 @@ async def handle(action, request: Request, directory, rows=None, peer=None):
         payload = bytes(body[size + 2 :])
         if peer:
             result = await run_in_threadpool(
-                gateway_config.exchange, *peer, directory, action, payload, password
+                gateway_config.exchange,
+                *peer,
+                directory,
+                action,
+                payload,
+                password,
+                rows,
             )
             return (
-                download("lichtpfad.lpcfg", result)
+                download(
+                    "steinel-merged-backup.json"
+                    if action == "merge"
+                    else "lichtpfad.lpcfg",
+                    result,
+                )
                 if isinstance(result, bytes)
                 else result
             )
