@@ -351,3 +351,60 @@ def snapshot(directory, net, name):
             encrypted=(backup_folder(directory, net) / name).read_bytes(),
         )
     )
+
+
+def neighbor_steps(mesh, edges):
+    """Offer one reversible LC subscription at a time. Never change publications."""
+    require(not mesh["busy"] and mesh["revision"], "Scan required")
+    groups = {row[1]: (i, row) for i, row in enumerate(mesh["groups"]) if row[1]}
+    results = []
+    for edge in edges:
+        source, target = edge["origin"], edge["target"]
+        if source not in groups or target not in groups:
+            results.append(edge | {"state": "missing-group"})
+            continue
+        index, (name, _, roles) = groups[source]
+        receivers = groups[target][1][2]
+        publishers = [
+            m for m in mesh["members"] if m["verified"] and m["publication"] == source
+        ]
+        if not publishers:
+            results.append(edge | {"state": "missing-publication"})
+            continue
+        base = {"revision": mesh["revision"], "index": index}
+        count = 0
+        for member in mesh["members"]:
+            node = member["id"]
+            if not int(receivers[node], 16) & 4:
+                continue
+            count += 1
+            row = edge | {"address": member["address"]}
+            if not member["verified"] or member["lc"] is None:
+                row["state"] = "unverified"
+            elif source in member["lc"]:
+                row["state"] = "confirmed"
+            elif not int(roles[node], 16) & 2:
+                updated = (
+                    roles[:node]
+                    + format(int(roles[node], 16) | 2, "x")
+                    + roles[node + 1 :]
+                )
+                row.update(
+                    state="role",
+                    fields=base
+                    | {
+                        "action": "save",
+                        "name": name,
+                        "value": source,
+                        "roles": updated,
+                    },
+                )
+            else:
+                row.update(
+                    state="subscribe",
+                    fields=base | {"action": "apply", "model": 3, "node": node},
+                )
+            results.append(row)
+        if not count:
+            results.append(edge | {"state": "missing-receiver"})
+    return results

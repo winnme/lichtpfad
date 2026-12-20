@@ -219,3 +219,41 @@ def test_release_rechecks_exact_asset_and_factory_lock(monkeypatch):
     asset["browser_download_url"] = "https://example.invalid/"
     with pytest.raises(HTTPException):
         a.preview(ITEM, "x", edit, fetch, "admin")
+
+
+def test_neighbor_subscription_steps_preserve_roles_and_require_readback():
+    edge = {"origin": 49152, "target": 49153}
+    member = {"id": 1, "verified": True, "lc": [], "publication": 49152, "address": 7}
+    groups = [["a", 49152, "1100000000000000"], ["b", 49153, "0400000000000000"]]
+    mesh = {"busy": 0, "revision": 7, "groups": groups, "members": [member]}
+
+    def step():
+        return a.neighbor_steps(mesh, [edge])[0]
+
+    groups[0][2] = step()["fields"]["roles"]
+    assert groups[0][2] == "1300000000000000"
+    assert step()["fields"] == {
+        "revision": 7,
+        "index": 0,
+        "model": 3,
+        "node": 1,
+        "action": "apply",
+    }
+    member["lc"] = [49152]
+    assert step()["state"] == "confirmed"
+    member["publication"] = 0
+    assert step()["state"] == "missing-publication"
+
+
+def test_lc_audit_preserves_previous_zero_and_separates_replacements(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(server, "DATA", tmp_path)
+    monkeypatch.setattr(server, "gateway", lambda _: ({}, "net"))
+    device = {"uuid": "first", "element": 2, 46: 0}
+    monkeypatch.setattr(server, "observed", lambda *_: device)
+    assert server.inspect_lc(0, 2, 46)["previous"] is None
+    device[46] = 255
+    assert server.inspect_lc(0, 2, 46)["previous"] == 0
+    device["uuid"] = "next"
+    assert server.inspect_lc(0, 2, 46)["previous"] is None

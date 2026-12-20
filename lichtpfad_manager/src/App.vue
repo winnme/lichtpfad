@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LampAudit from "./LampAudit.vue";
 import Administration from "./Administration.vue";
 import Overview from "./Overview.vue";
 import ProfileReview from "./ProfileReview.vue";
@@ -501,6 +502,15 @@ onMounted(() => load(0));
           <button @click="save">{{ t[13] }}</button></template
         >
         <template v-if="section === 4 && !linked">
+          <LampAudit
+            v-if="!readOnly && data"
+            :key="index"
+            :labels="properties"
+            :devices="data"
+            :lang="lang"
+            :base="api('')"
+            :request="request"
+          />
           <ProfileReview
             v-if="!readOnly && projects.length"
             :key="index"

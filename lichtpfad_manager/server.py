@@ -4,10 +4,12 @@ import asyncio
 import hashlib
 import json
 import logging
+import math
 import os
 import re
 import secrets
 import sqlite3
+import struct
 import threading
 import time
 from contextlib import asynccontextmanager, contextmanager
@@ -83,7 +85,7 @@ async def ingress(request: Request, call_next):
         and not (
             request.state.role == "operator"
             and re.fullmatch(
-                r"/api/[0-9]+/(read|journal|scan|profile-review|profile-confirm|preview|confirm/[a-zA-Z0-9_-]+)",
+                r"/api/[0-9]+/(read|lc/[0-9]+/[0-9]+|journal|scan|profile-review|profile-confirm|preview|confirm/[a-zA-Z0-9_-]+)",
                 request.url.path,
             )
         )
@@ -478,6 +480,13 @@ def lc_job(item, element, field, write=None):
             raw = bytes.fromhex(status["raw"])
         except (ValueError, TypeError):
             raise HTTPException(502) from None
+        if 50 <= field <= 53 and not write:
+            if len(raw) != 4:
+                raise HTTPException(409)
+            coefficient = struct.unpack("<f", raw)[0]
+            if not math.isfinite(coefficient):
+                raise HTTPException(409)
+            return coefficient, status["id"]
         maximum = lc_maximum(field)
         value = int.from_bytes(raw, "little")
         if value > maximum or len(raw) != (maximum.bit_length() + 7) // 8:
@@ -532,6 +541,40 @@ def check_observation(device, field):
         or not 0 <= device[field] <= 0xFFFFFE
     ):
         raise HTTPException(409)
+
+
+@app.post("/api/{index}/lc/{address}/{field}")
+def inspect_lc(index: int, address: int, field: int):
+    item, net = gateway(index)
+    if not 43 <= field <= 60:
+        raise HTTPException(422)
+    if not write_lock.acquire(blocking=False):
+        raise HTTPException(409)
+    try:
+        device = observed(item, address, field)
+        key = f"lc/{net}/{device['uuid']}/{device['element']}/{field}"
+        actual = device[field]
+        with database() as db:
+            previous = db.execute(
+                "SELECT value FROM settings WHERE key=?", (key,)
+            ).fetchone()
+            db.execute(
+                "INSERT OR REPLACE INTO settings VALUES(?,?)", (key, json.dumps(actual))
+            )
+        return {
+            "uuid": device["uuid"],
+            "actual": actual,
+            "previous": json.loads(previous[0]) if previous else None,
+        }
+    finally:
+        write_lock.release()
+
+
+@app.get("/api/{index}/links")
+def links(index: int):
+    item, _ = gateway(index)
+    mesh = fetch(item, "/api/v2/topology")
+    return administration.neighbor_steps(mesh, configuration(index)["neighbors"])
 
 
 @app.post("/api/{index}/preview")

@@ -41,6 +41,7 @@ const defaults = () => ({
   lon: 0,
 });
 const schedule = ref(defaults());
+const links = ref<any[]>([]);
 const group = computed(() => p.page === 3);
 const call = (path: string, body?: unknown) => p.request(p.base + path, body);
 function select() {
@@ -89,6 +90,7 @@ function open() {
     info.value = await call("admin");
     if ([3, 6].includes(p.page)) {
       mesh.value = await call("groups");
+      links.value = [];
       member.value = mesh.value.members[0];
       if (!group.value) plans.value = (await call("schedules")).items;
       select();
@@ -328,6 +330,28 @@ function toggleRole(id: number, bit: number) {
           </button>
         </template>
         <template v-if="mesh">
+          <template v-if="group"
+            ><button
+              :disabled="!!mesh.busy"
+              @click="
+                run(async () => {
+                  links = await call('links');
+                })
+              "
+            >
+              {{ t("Nachbargruppen prüfen", "Check neighbors") }}
+            </button>
+            <p v-for="link in links">
+              {{ link.origin }} → {{ link.target }} · {{ link.address }} ·
+              {{ link.state }}
+              <button
+                v-if="link.fields"
+                @click="preview('groups', link.fields)"
+              >
+                {{ t("LC-Verknüpfung prüfen", "Review LC link") }}
+              </button>
+            </p></template
+          >
           <label v-if="page === 6"
             ><input
               type="checkbox"

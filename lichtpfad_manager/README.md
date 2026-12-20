@@ -1,6 +1,6 @@
 # Lichtpfad Manager
 
-Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.18 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 3.2.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
+Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.19 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 3.2.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
 
 For an existing installation, [export the previous manager configuration](../docs/migration.md) before changing the add-on ID.
 
@@ -20,7 +20,7 @@ Open **Projects and networks → Manage gateway** to rename a gateway without ch
 
 A daily backup is opt-in. The last seven successful snapshots contain the existing encrypted LPCFG, editor records and local profiles and neighbor edges. The local restore button replaces profiles and neighbors only after checking the device and network. Download the LPCFG for the portable backup workflow and editor JSON for the gateway editor. Treat downloaded JSON as sensitive. Keep protected HA backups including the add-on data and management.key. Losing that key makes local snapshots and saved pairing records unreadable. Keep the archive password separately. Sender identity recovery still requires the offline snapshot procedure.
 
-In **Groups** or **Scenes and schedules**, scan members, wait until idle and reload. Select the slot, review changes and confirm within 60 seconds. Save roles first, then apply each publication or subscription independently. Review any existing publication before replacing it. Neighbor edges remain local. Reload after submission to verify asynchronous results. Schedule coordinates use thousandths of a degree. In **Firmware**, the gateway update preview uses the latest stable GitHub asset for this board and checks size, URL and SHA-256. Change the factory password first. Lamp firmware installation is disabled.
+In **Groups** or **Scenes and schedules**, scan members, wait until idle and reload. Select the slot, review changes and confirm within 60 seconds. Save roles first, then apply each publication or subscription independently. Review any existing publication before replacing it. Neighbor definitions are local until individual LC subscriptions are confirmed. Reload after submission to verify asynchronous results. Schedule coordinates use thousandths of a degree. In **Firmware**, the gateway update preview uses the latest stable GitHub asset for this board and checks size, URL and SHA-256. Change the factory password first. Lamp firmware installation is disabled.
 
 ## Operator workflow
 
@@ -499,3 +499,9 @@ checks the network identity and compares the embedded Steinel files byte
 for byte. The result shows revision numbers and counts of differences
 without returning key material. JSON formatting alone can change the bytes
 while leaving the field count at zero. Neither file is replaced.
+
+### Lamp audit and directed links (alpha.19)
+
+Under Light profiles, compare the 18 standard LC properties of a selected lamp. Each successful read replaces the previous sample for that UUID, element and property. Missing samples stay unknown. Four regulator coefficients are read-only. For the other 14 fields review the raw value and confirm the individual write. A fresh observation and the existing LC proof are required.
+
+For a saved directed neighbor edge, scan in Groups, reload, then check neighbors. The source must have a verified sensor publishing to its group. Review the LC role for each receiving light, reload and review the subscription separately. Rescan to verify membership. This routes standard LC events and may activate lights. It does not configure proprietary neighbor brightness or automatically remove existing subscriptions.
