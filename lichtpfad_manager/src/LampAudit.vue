@@ -21,20 +21,35 @@ function cancel() {
   stopped.value = true;
 }
 onBeforeUnmount(cancel);
-const vendorFields = new Map([
-  [1, "Conditional lux"],
-  [2, "CL deactivate"],
-  [5, "Eco"],
-  [6, "Neighbour groups"],
-  [7, "Neighbour brightness"],
-  [9, "Backlight run-on"],
-  [10, "Base backlight"],
-  [11, "Neighbour backlight"],
-  [12, "Base light"],
-  [17, "Brightness switch-off"],
-  [23, "Hysteresis"],
-  [24, "DC lightness"],
-] as [number, string][]);
+const vendorFields = ref(new Map<number, string>());
+const single = ref(0);
+async function catalog() {
+  cancel();
+  rows.value = [];
+  single.value = 0;
+  status.value = "";
+  if (!vendor.value) return;
+  busy.value = true;
+  try {
+    const result = await p.request(p.base + "properties");
+    const fields = new Map<number, string>();
+    for (const entry of result.properties) {
+      if (
+        Number.isInteger(entry.id) &&
+        ((entry.id >= 1 && entry.id <= 35) ||
+          (entry.id >= 39 && entry.id <= 55))
+      )
+        fields.set(entry.id, entry.name);
+    }
+    if (!fields.size) throw Error();
+    vendorFields.value = fields;
+  } catch {
+    vendorFields.value.clear();
+    status.value = t("Read again");
+  } finally {
+    busy.value = false;
+  }
+}
 const vendor = ref(false);
 async function pin(row: any) {
   if (!confirm(t("pin") + " · " + row.label + " · " + row.actual + "?")) return;
@@ -83,7 +98,9 @@ async function scan(device: any, repeat = false) {
   try {
     const model = vendor.value ? "vendor" : "lc";
     const entries = vendor.value
-      ? [...vendorFields]
+      ? [...vendorFields.value].filter(
+          ([id]) => !single.value || single.value === id,
+        )
       : p.labels.map((label, i) => [i + 43, label] as const);
     for (const [i, [field, label]] of entries.entries()) {
       if (i) await new Promise((r) => setTimeout(r, 5100));
@@ -179,13 +196,24 @@ async function send(row: any) {
         type="checkbox"
         v-model="vendor"
         :disabled="busy"
-        @change="
-          cancel();
-          rows = [];
-        "
+        @change="catalog"
       />
       Steinel 0x1001 · HEX</label
     >
+    <select
+      v-if="vendor"
+      v-model="single"
+      :disabled="busy"
+      @change="
+        cancel();
+        rows = [];
+      "
+    >
+      <option :value="0">{{ t("allVendor") }} ({{ vendorFields.size }})</option>
+      <option v-for="[id, name] in vendorFields" :value="id">
+        {{ id }} · {{ name }}
+      </option>
+    </select>
     <label
       ><input
         type="checkbox"
@@ -196,7 +224,13 @@ async function send(row: any) {
     >
     <button
       v-for="d in devices"
-      :disabled="busy || !d.selected || !d.verified || !d.available"
+      :disabled="
+        busy ||
+        (vendor && !vendorFields.size) ||
+        !d.selected ||
+        !d.verified ||
+        !d.available
+      "
       @click="scan(d)"
     >
       {{ d.name }} · {{ d.address }}
@@ -204,7 +238,8 @@ async function send(row: any) {
     <button :disabled="busy" @click="discover">{{ t("discover") }}</button>
     <button v-if="busy" @click="cancel">Stop</button>
     <p aria-live="polite">
-      {{ rows.length }} / {{ vendor ? vendorFields.size : labels.length }}
+      {{ rows.length }} /
+      {{ vendor ? (single ? 1 : vendorFields.size) : labels.length }}
       {{ status }}
     </p>
     <article v-for="r in rows">

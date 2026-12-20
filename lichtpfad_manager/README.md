@@ -1,6 +1,6 @@
 # Lichtpfad Manager
 
-Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.1-alpha.27 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 3.2.0. This restricted beta covers existing networks. Direct commissioning, physical reset and lamp firmware installation are disabled in the add-on. Do not rely on the add-on for recovery of Mesh keys.
+Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.1-alpha.28 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 3.2.0. This restricted alpha covers existing networks. Direct commissioning, physical reset and lamp firmware installation are disabled in the add-on. Do not rely on the add-on for recovery of Mesh keys.
 
 For an existing installation, [export the previous manager configuration](../docs/migration.md) before changing the add-on ID.
 
@@ -332,7 +332,7 @@ must stay within its maximum. The editor preserves unknown fields.
 
 ### Recover the original after editing
 
-Starting with 2.0.1-alpha.27 a new edited LPCFG includes the first input
+Starting with 2.0.1-alpha.28 a new edited LPCFG includes the first input
 file as an encrypted, compressed original. Further edits retain that
 original. **Download original** returns those exact bytes. Under
 **Differences from original**, the Manager shows the number of structural
@@ -557,7 +557,7 @@ element and property. Subsequent scans compare against this target even
 if the previous reading changed. Optional recheck runs once, five minutes
 after a scan, while the view stays open. Use Preview and confirm each LC
 restore separately. Unsupported properties, missing model bindings and
-ambiguous elements cannot be restored. The twelve Steinel diagnostics
+ambiguous elements cannot be restored. The 52 Steinel diagnostics
 include neighbour brightness in raw hex. Its wire width is unresolved.
 
 ## Recovery checks

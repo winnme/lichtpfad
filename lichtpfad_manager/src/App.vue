@@ -648,7 +648,7 @@ onMounted(() => load(0));
             :index="index"
             :lang="lang"
           />
-          <p v-if="!data.lab">{{ translate(lang, "betaScope") }}</p>
+          <p v-if="!data.lab">{{ translate(lang, "alphaScope") }}</p>
           <template v-else>
             <button
               v-if="data.mode === 'empty'"

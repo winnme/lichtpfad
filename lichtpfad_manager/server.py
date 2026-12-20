@@ -527,7 +527,7 @@ def lc_maximum(field):
 
 
 def lc_job(item, element, field, write=None, *, vendor=False):
-    if vendor and (write or field not in {1, 2, 5, 6, 7, 9, 10, 11, 12, 17, 23, 24}):
+    if vendor and (write or not (1 <= field <= 35 or 39 <= field <= 55)):
         raise HTTPException(422)
     model = "1001" if vendor else "1310"
     command = {"model": model, "address": element, "property": field}
@@ -554,7 +554,7 @@ def lc_job(item, element, field, write=None, *, vendor=False):
         except (ValueError, TypeError):
             raise HTTPException(502) from None
         if vendor:
-            if not 1 <= len(raw) <= 16:
+            if not 1 <= len(raw) <= 32:
                 raise HTTPException(409)
             return raw.hex(), status["id"]
         if 50 <= field <= 53 and not write:

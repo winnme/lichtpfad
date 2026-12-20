@@ -422,7 +422,7 @@ def test_vendor_drift_raw_read_and_stale_pin(tmp_path, monkeypatch):
     with pytest.raises(HTTPException):
         server.vendor_read(0, 2, 7)
     with pytest.raises(HTTPException):
-        server.vendor_read(0, 2, 8)
+        server.vendor_read(0, 2, 36)
     with pytest.raises(HTTPException):
         server.lc_job({}, 3, 7, {"value": 1}, vendor=True)
 
@@ -465,3 +465,33 @@ def test_live_binding_precedes_import():
     assert not server.bound({"live_bound": False, "imported_app_key": 0})
     assert server.bound({"imported_app_key": 0})
     assert not server.bound({})
+
+
+def test_complete_property_catalog_validates_width_and_job(monkeypatch):
+    monkeypatch.setattr(server.time, "sleep", lambda _: None)
+    command = {}
+
+    def fetch(item, path, values=None):
+        if values:
+            assert path == "/api/v2/properties/read"
+            command.update(values)
+            return {"id": 5}
+        field = command["property"]
+        width = (
+            32
+            if command["model"] == "1001"
+            else 4
+            if field in range(50, 54)
+            else (server.lc_maximum(field).bit_length() + 7) // 8
+        )
+        return command | {"id": 5, "state": "value", "raw": "00" * width}
+
+    monkeypatch.setattr(server, "fetch", fetch)
+    for field in range(43, 61):
+        assert server.lc_job({}, 3, field)[0] == 0
+    for field in range(1, 56):
+        if 36 <= field <= 38:
+            with pytest.raises(HTTPException):
+                server.lc_job({}, 3, field, vendor=True)
+        else:
+            assert server.lc_job({}, 3, field, vendor=True)[0] == "00" * 32

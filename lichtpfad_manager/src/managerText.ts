@@ -1,9 +1,9 @@
 export const messages: Record<string, [string, string, string, string]> = {
-  betaScope: [
-    "Beta für bestehende Netze. Provisionierung, Geräte-Reset und Lampen-DFU sind gesperrt.",
-    "Existing networks beta. Provisioning, device reset and lamp DFU are disabled.",
-    "Bêta pour réseaux existants. Ajout, réinitialisation et DFU des lampes désactivés.",
-    "Beta dla istniejących sieci. Dodawanie, reset i DFU lamp są wyłączone.",
+  alphaScope: [
+    "Alpha für bestehende Netze. Provisionierung, Geräte-Reset und Lampen-DFU sind gesperrt.",
+    "Existing networks alpha. Provisioning, device reset and lamp DFU are disabled.",
+    "Alpha pour réseaux existants. Ajout, réinitialisation et DFU des lampes désactivés.",
+    "Alpha dla istniejących sieci. Dodawanie, reset i DFU lamp są wyłączone.",
   ],
   discover: [
     "Modellbindungen abfragen",
@@ -16,6 +16,12 @@ export const messages: Record<string, [string, string, string, string]> = {
     "Group scan started. Refresh after completion.",
     "Analyse lancée. Actualisez ensuite.",
     "Rozpoczęto skanowanie. Odśwież po zakończeniu.",
+  ],
+  allVendor: [
+    "Alle Herstellerparameter",
+    "All vendor properties",
+    "Tous les paramètres fabricant",
+    "Wszystkie parametry producenta",
   ],
   noBinding: [
     "Keine eindeutige Modellbindung",
