@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { retryMissing } from "./scanRetry";
 import { computed, ref, onBeforeUnmount, watch } from "vue";
 const p = defineProps<{
   labels: string[];
@@ -67,9 +68,14 @@ async function pin(row: any) {
     busy.value = false;
   }
 }
-async function discover() {
+async function discover(retry = false) {
+  cancel();
   busy.value = true;
   try {
+    if (retry) {
+      status.value = await retryMissing(p, t);
+      return;
+    }
     await p.request(p.base + "scan", {});
     status.value = t("scanSent");
   } catch {
@@ -303,7 +309,10 @@ async function send(row: any) {
     >
       {{ d.name }} · {{ d.address }}
     </button>
-    <button :disabled="busy" @click="discover">{{ t("discover") }}</button>
+    <button :disabled="busy" @click="discover()">{{ t("discover") }}</button>
+    <button :disabled="busy" @click="discover(true)">
+      {{ t("retryMissing") }}
+    </button>
     <button v-if="busy" @click="cancel">Stop</button>
     <p aria-live="polite">
       {{ rows.length }} /

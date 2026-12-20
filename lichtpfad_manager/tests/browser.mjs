@@ -13,6 +13,7 @@ try {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   const base = "http://localhost/api/hassio_ingress/test/";
+  let retries = 0;
   let checks = 0,
     simulations = 0;
   let archiveOnly = false;
@@ -35,6 +36,11 @@ try {
       return route.fulfill({ path: resolve("dist", path || "index.html") });
     if (request.method() === "POST") {
       assert.equal(request.headers()["x-steinel"], "1");
+      if (path === "api/0/scan/retry") {
+        assert.deepEqual(request.postDataJSON(), { revision: 9 });
+        retries++;
+        return route.fulfill({ json: { revision: 9, submitted: true } });
+      }
       if (path === "api/0/edit") {
         assert.equal(request.postDataJSON().fields.roles, "1000000000000000");
         return route.fulfill({
@@ -327,6 +333,8 @@ try {
         groups: [],
         definitions: [],
         revision: 9,
+        busy: 0,
+        retry: 1,
         members: [{ id: 0, address: 12 }],
       },
       "api/0/schedules": [],
@@ -606,6 +614,13 @@ try {
   await page.getByText("f".repeat(64) + ".lpcfg", { exact: true }).waitFor();
   await tabs.nth(3).click();
   await page.getByText("Manage gateway").click();
+  const retry = page.getByRole("button", { name: "Retry missing replies" });
+  await retry.click();
+  await page
+    .getByText("Retry submitted. Reload to check the result.")
+    .waitFor();
+  assert.equal(retries, 1);
+  assert.ok(await retry.isDisabled());
   await page.getByLabel("Motion", { exact: true }).check();
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Preview", exact: true }).click();

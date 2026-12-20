@@ -1,6 +1,6 @@
 # Lichtpfad Manager
 
-Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.1-alpha.33 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 3.2.0. This restricted alpha covers existing networks. Direct commissioning, physical reset and lamp firmware installation are disabled in the add-on. Do not rely on the add-on for recovery of Mesh keys.
+Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.1-alpha.34 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 3.2.1. This restricted alpha covers existing networks. Direct commissioning, physical reset and lamp firmware installation are disabled in the add-on. Do not rely on the add-on for recovery of Mesh keys.
 
 For an existing installation, [export the previous manager configuration](../docs/migration.md) before changing the add-on ID.
 
@@ -643,3 +643,20 @@ match finishes successfully. The physical installation path stays
 disabled. A real device must separately prove bootloader identity,
 compatibility, behavior after interrupted writes, and the post-update
 application version.
+
+### Retry missing scan replies (alpha.34)
+
+After **Scan members** or **Scan model bindings**, reload the gateway
+status. Within five minutes of finishing the original scan, an administrator
+or operator can choose **Retry missing replies** in gateway management
+or the LC comparison. The gateway skips scan steps with known replies,
+including confirmed binding denials. A retry leaves the original deadline
+unchanged. Check the refreshed device list and bindings after completion.
+Start a new scan if the deadline has expired.
+
+A single `POST /api/{index}/scan/retry` takes only the current positive
+32-bit integer `revision` in JSON. The Manager rereads the gateway state
+before submitting the fixed retry action. The gateway checks mesh readiness,
+restart state, scan freshness, availability and revision under its lock.
+A submission acknowledgement confirms only that the request was accepted.
+There is no automatic resubmission. A timeout may leave the scan running.

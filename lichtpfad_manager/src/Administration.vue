@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { retryMissing, canRetry } from "./scanRetry";
 import Recovery from "./Recovery.vue";
 import { checkEdit, hhmm } from "./editorCheck";
 import { ref, computed, onBeforeUnmount } from "vue";
@@ -343,6 +344,18 @@ function toggleRole(id: number, bit: number) {
         {{ info.transport === "https" ? "HTTPS" : "HTTP" }} ·
         {{ info.release?.version }}
       </p>
+      <button
+        v-if="mesh && ['operator', 'admin'].includes(info.role)"
+        :disabled="busy || !canRetry(mesh)"
+        @click="
+          run(async () => {
+            status = await retryMissing(p, t, mesh);
+            mesh.retry = 0;
+          })
+        "
+      >
+        {{ t("retryMissing") }}
+      </button>
       <fieldset :disabled="busy || info.role !== 'admin'">
         <template v-if="page === 1">
           <button

@@ -146,7 +146,7 @@ async def authorized(request, call_next):
         and not (
             request.state.role == "operator"
             and re.fullmatch(
-                r"/api/[0-9]+/(read|(?:lc|vendor)/[0-9]+/[0-9]+|journal|scan|profile-review|profile-confirm|preview|confirm/[a-zA-Z0-9_-]+)",
+                r"/api/[0-9]+/(read|(?:lc|vendor)/[0-9]+/[0-9]+|journal|scan(?:/retry)?|profile-review|profile-confirm|preview|confirm/[a-zA-Z0-9_-]+)",
                 request.url.path,
             )
         )
@@ -1822,6 +1822,41 @@ def restore(index: int, name: str):
 @app.post("/api/{index}/scan")
 def scan(index: int):
     return fetch(gateway(index)[0], "/api/groups", {"action": "scan"})
+
+
+class ScanRetry(BaseModel, extra="forbid"):
+    revision: int = Field(strict=True, ge=1, le=0xFFFFFFFF)
+
+
+@app.post("/api/{index}/scan/retry")
+def retry_scan(index: int, command: ScanRetry):
+    item, _ = gateway(index)
+    with administration.LOCK:
+        state = fetch(item, "/api/groups")
+        administration.require(
+            isinstance(state, dict)
+            and type(state.get("revision")) is int
+            and state["revision"] == command.revision
+            and type(state.get("busy")) in (bool, int)
+            and state["busy"] == 0
+            and type(state.get("retry")) in (bool, int)
+            and state["retry"] == 1,
+            "No matching fresh idle scan",
+        )
+        # Firmware rechecks freshness and revision under its own mutex.
+        try:
+            with gateway_config.client_connection(item, 8) as client:
+                response = client.post(
+                    "/api/groups",
+                    params={"action": "retry", "revision": command.revision},
+                )
+                if response.status_code == 409:
+                    raise HTTPException(409, "Scan changed or unavailable")
+                if response.status_code != 200 or response.json() != {}:
+                    raise HTTPException(502, "Unexpected scan acknowledgement")
+        except (httpx.HTTPError, ValueError):
+            raise HTTPException(502, "Scan retry unconfirmed") from None
+    return {"submitted": True, "revision": command.revision}
 
 
 @app.post("/api/{index}/edit")

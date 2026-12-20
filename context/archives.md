@@ -82,3 +82,16 @@ Matching model names can hide missing bindings on both devices. Require
 a shared LC binding before copying an individual lighting profile. Exercise
 every data object in the virtual receiver after losing uncommitted bytes.
 That replay policy still needs independent validation on physical lamps.
+
+## Keep missing binding replies distinct from negative replies
+
+**Id:** 2076ffef-038a-4a5b-a6b6-201cbd2d5c17
+**Type:** decision
+**Status:** active
+**Evidence:** confirmed
+**Revisit when:** the gateway exposes per-model read retries
+
+A new scan clears prior positive evidence. An explicit retry resumes
+the recent scan and skips known answers, including denials. Tie each
+request to the revision the operator checked. A lost acknowledgement
+does not justify sending another request without fresh operator intent.

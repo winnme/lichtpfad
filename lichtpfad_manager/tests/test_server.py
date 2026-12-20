@@ -683,3 +683,95 @@ async def test_beta_refuses_physical_changes_before_radio_access(setup, monkeypa
                 "/api/0/edit", json={"resource": "remove", "fields": {"address": 2}}
             )
         ).status_code == 409
+
+
+@pytest.mark.anyio
+async def test_scan_retry_is_one_read_only_action_for_authorized_users(
+    setup, monkeypatch
+):
+    (server.DATA / "options.json").write_text(
+        json.dumps(
+            {
+                "gateways": setup,
+                "roles": [
+                    {"user_id": r, "role": r} for r in ("admin", "operator", "viewer")
+                ],
+            }
+        )
+    )
+    state = {"revision": 0xFFFFFFFF, "busy": 0, "retry": 1}
+    calls = []
+    responses = [
+        (200, {}),
+        (200, {}),
+        (409, {}),
+        (200, {"token": 4}),
+        (202, {}),
+        (200, None),
+    ]
+
+    def route(request):
+        assert request.url.path == "/api/groups"
+        calls.append(request.method)
+        if request.method == "GET":
+            assert not request.url.query
+            return httpx.Response(200, json=state)
+        assert request.method == "POST"
+        assert request.url.params.multi_items() == [
+            ("action", "retry"),
+            ("revision", "4294967295"),
+        ]
+        assert request.content == b""
+        code, data = responses.pop(0)
+        return httpx.Response(code, json=data)
+
+    monkeypatch.setattr(
+        server.gateway_config,
+        "client_connection",
+        lambda *_: httpx.Client(
+            base_url="https://test", transport=httpx.MockTransport(route)
+        ),
+    )
+    path = "/api/0/scan/retry"
+    body = {"revision": state["revision"]}
+    async with client() as c:
+        c.headers["x-remote-user-id"] = "admin"
+        assert (await c.post(path, json=body)).status_code == 403
+        c.headers["x-steinel"] = "1"
+        for user in ("viewer", "unknown"):
+            c.headers["x-remote-user-id"] = user
+            assert (await c.post(path, json=body)).status_code == 403
+        c.headers["x-remote-user-id"] = "operator"
+        assert (await c.post(path + "/apply", json=body)).status_code == 403
+        for invalid in (
+            {},
+            body | {"action": "apply"},
+            *({"revision": v} for v in [True, 0, -1, 2**32, "9", 1.0]),
+        ):
+            assert (await c.post(path, json=invalid)).status_code == 422
+        assert calls == []
+        for field, value in (
+            ("revision", 42),
+            ("busy", 1),
+            ("retry", 0),
+            ("busy", None),
+            ("retry", "1"),
+            ("revision", None),
+        ):
+            original = state[field]
+            state[field] = value
+            assert (await c.post(path, json=body)).status_code == 409
+            state[field] = original
+            assert calls == ["GET"]
+            calls.clear()
+        for user in ("operator", "admin"):
+            c.headers["x-remote-user-id"] = user
+            result = await c.post(path, json=body)
+            assert result.json() == body | {"submitted": True}
+            assert calls == ["GET", "POST"]
+            calls.clear()
+        for code in (409, 502, 502, 502):
+            assert (await c.post(path, json=body)).status_code == code
+            assert calls == ["GET", "POST"]
+            calls.clear()
+        assert not responses

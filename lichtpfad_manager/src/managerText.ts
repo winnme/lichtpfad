@@ -6,6 +6,24 @@ export const messages: Record<string, [string, string, string, string]> = {
     "Alpha pour réseaux existants. Ajout, réinitialisation et DFU des lampes désactivés.",
     "Alpha dla istniejących sieci. Dodawanie, reset i DFU lamp są wyłączone.",
   ],
+  retryMissing: [
+    "Fehlende Antworten nachholen",
+    "Retry missing replies",
+    "Relancer les réponses manquantes",
+    "Ponów brakujące odpowiedzi",
+  ],
+  retryBlocked: [
+    "Kein aktueller, abgeschlossener Scan. Status neu laden.",
+    "No recent idle scan. Reload status.",
+    "Aucune analyse récente terminée. Actualisez.",
+    "Brak aktualnego zakończonego skanowania. Odśwież stan.",
+  ],
+  retryStarted: [
+    "Nachfrage gestartet. Für das Ergebnis erneut laden.",
+    "Retry submitted. Reload to check the result.",
+    "Relance envoyée. Actualisez pour vérifier le résultat.",
+    "Wysłano ponowienie. Odśwież, aby sprawdzić wynik.",
+  ],
   discover: [
     "Modellbindungen abfragen",
     "Scan model bindings",
