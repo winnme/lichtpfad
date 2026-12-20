@@ -1193,3 +1193,58 @@ def test_bindings_preserve_key_zero_and_omit_key_material(network):
     model["bind"] = ["bad"]
     with pytest.raises(ValueError):
         portable.bindings(network)
+
+
+def test_directed_neighbors_and_brightness_roundtrip(network):
+    import json
+    from uuid import UUID
+
+    import editor
+    import lpcfg
+
+    vendor = network["steinel"]
+    vendor["groupInfos"].append({"groupAddress": 49154})
+    for g in vendor["groupInfos"]:
+        g.update(
+            networkUuid=network["meshUUID"],
+            brightnessIndependentNeighborGroupFunction=False,
+        )
+    vendor["profiles"] = [{"id": "p", "name": "Day", "sceneNumber": 1}]
+    vendor["addressProfiles"] = [{"profileId": "p", "address": 2}]
+    vendor["neighborSettings"] = [
+        {"profileId": "p", "neighborLevel": 0, "neighborBacklight": False}
+    ]
+
+    def change(data, values):
+        raw = json.dumps(data).encode()
+        model = editor.model(raw, 1)
+        fields = model.pop("fields")
+        changes = []
+        for key, value in values.items():
+            i = next(i for i, f in enumerate(fields) if f["field"] == key)
+            changes.append({"index": i, "before": fields[i]["value"], "after": value})
+        return editor.apply(raw, 1, model | {"changes": changes})
+
+    raw = change(
+        network,
+        {
+            "neighbor": True,
+            "independent": True,
+            "neighborLevel": 45,
+            "neighborBacklight": True,
+        },
+    )
+    password = os.urandom(24)
+    result = steinel.parse(lpcfg.decode(lpcfg.encode(raw, password), password)[0])
+    (edge,) = result["steinel"]["neighbors"]
+    assert UUID(edge["id"]).version == 4 and edge["networkUuid"] == network["meshUUID"]
+    assert steinel.project(result)["neighbors"] == [{"source": 49152, "target": 49154}]
+    assert result["steinel"]["neighborSettings"][0]["neighborLevel"] == 45
+    assert result["steinel"]["groupInfos"][0][
+        "brightnessIndependentNeighborGroupFunction"
+    ]
+    assert not steinel.parse(change(result, {"neighbor": False}))["steinel"][
+        "neighbors"
+    ]
+    with pytest.raises(ValueError):
+        change(network, {"neighborLevel": 101})

@@ -23,6 +23,18 @@ export const messages: Record<string, [string, string, string, string]> = {
     "Tous les paramètres fabricant",
     "Wszystkie parametry producenta",
   ],
+  neighbor: [
+    "Gerichtete Nachbargruppe",
+    "Directed neighbour group",
+    "Groupe voisin orienté",
+    "Kierunkowa grupa sąsiednia",
+  ],
+  independent: [
+    "Nachbarlicht unabhängig von Helligkeit",
+    "Brightness-independent neighbour lighting",
+    "Éclairage voisin indépendant de la luminosité",
+    "Światło sąsiada niezależne od jasności",
+  ],
   noBinding: [
     "Keine eindeutige Modellbindung",
     "No unique model binding",

@@ -112,3 +112,17 @@ Simulator results do not prove physical recovery from reset or interrupted
 firmware transfer. Keep lab commissioning and reset unavailable on the
 installed add-on, including direct API calls. Keep offline comparison
 available without requiring a second lamp.
+
+## Distinguish imported model bindings from live device evidence
+
+**Id:** cab62307-da52-4ae7-96f2-945eab21e15e
+**Type:** decision
+**Status:** active
+**Evidence:** confirmed
+**Revisit when:** legacy catalogs can be upgraded without replacing sender state
+
+The original export retains AppKey indices for models that older catalogs
+omit. A confirmed live binding permits a diagnostic read. An explicit
+negative overrides stale catalog data. Keep writes gated by the imported
+model, matching UUID and a fresh observation. Preserve directed neighbour
+edges in offline copies and keep unknown manufacturer values as raw bytes.

@@ -3,6 +3,7 @@
 import hashlib
 import json
 import re
+from uuid import uuid4
 
 import gateway_config
 import lpcfg
@@ -205,6 +206,50 @@ def fields(data):
     for fields_for_profile in extra:
         yield from fields_for_profile
 
+    groups = steinel.indexed(vendor.get("groupInfos", []), "groupAddress")
+    edges = {(r["source"], r["target"]) for r in view["neighbors"]}
+    for origin, info in groups.items():
+        key = "brightnessIndependentNeighborGroupFunction"
+        if type(info.get(key)) is bool:
+            yield (
+                {
+                    "kind": "group",
+                    "field": "independent",
+                    "label": f"{origin:04X}",
+                    "options": [True, False],
+                    "value": info[key],
+                },
+                info,
+                key,
+            )
+        if not (
+            0xC000 <= origin <= 0xFEFF and info.get("networkUuid") == data["meshUUID"]
+        ):
+            continue
+        for target, other in groups.items():
+            if (
+                origin == target
+                or not 0xC000 <= target <= 0xFEFF
+                or other.get("networkUuid") != data["meshUUID"]
+            ):
+                continue
+            edge = (origin, target)
+            # Bound the matrix for large imports while keeping existing edges editable.
+            if len(groups) > 32 and edge not in edges:
+                continue
+            yield (
+                {
+                    "kind": "group",
+                    "field": "neighbor",
+                    "label": f"{origin:04X} → {target:04X}",
+                    "targets": [origin, target],
+                    "options": [True, False],
+                    "value": edge in edges,
+                },
+                vendor,
+                edge,
+            )
+
 
 def same(a, b):
     return type(a) is type(b) and a == b
@@ -252,7 +297,25 @@ def apply(raw, revision, patch):
             )
         else:
             require(type(new) is int and 0 <= new <= field["maximum"])
-        if target is None:
+        if field["field"] == "neighbor":
+            rows = target.setdefault("neighbors", [])
+            origin, destination = key
+            if new:
+                rows.append(
+                    {
+                        "id": str(uuid4()),
+                        "networkUuid": data["meshUUID"],
+                        "groupAddress": origin,
+                        "neighborAddress": destination,
+                    }
+                )
+            else:
+                rows[:] = [
+                    row
+                    for row in rows
+                    if (row["groupAddress"], row["neighborAddress"]) != key
+                ]
+        elif target is None:
             steinel.change_leader(data, new)
         else:
             target[key] = new
