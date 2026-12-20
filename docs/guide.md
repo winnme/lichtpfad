@@ -71,6 +71,8 @@ New installations use `winnme.lichtpfad`. For an existing installation, read the
 
 ## Operate and maintain
 
+[Compare confirmed lamp settings](lamp-profiles.md) or save a reusable lighting profile.
+
 See [signed releases and encrypted editor backups](guarded-updates.md) for the optional command-line workflow.
 
 - **One light** — Open **Devices**, use the switch or move the brightness slider. A pending command still needs confirmation. Open the device name to check readings, controls and diagnostic information.
