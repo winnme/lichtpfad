@@ -74,6 +74,25 @@ int main() {
   assert(read_active() == previous);
   assert(store.begin(input.size()));
   auto bytes = reinterpret_cast<const uint8_t *>(input.data());
+  // Boot a new reader after each persisted block, including a short final block.
+  for (size_t pos = 0; pos < input.size(); pos += LpcfgStore::BLOCK) {
+    const size_t count = std::min(LpcfgStore::BLOCK, input.size() - pos);
+    assert(store.append(pos, bytes + pos, count));
+    assert(read_active() == previous);
+  }
+  store.discard();
+  // Lose the acknowledgement of each block in turn. No partial candidate
+  // may become visible and an explicit new upload must still be possible.
+  for (size_t pos = 0; pos < input.size(); pos += LpcfgStore::BLOCK) {
+    assert(store.begin(input.size()));
+    if (pos) assert(store.append(0, bytes, pos));
+    fail_commit = true;
+    assert(!store.append(pos, bytes + pos, std::min(LpcfgStore::BLOCK, input.size() - pos)));
+    fail_commit = false;
+    assert(!store.commit() && read_active() == previous);
+    store.discard();
+  }
+  assert(store.begin(input.size()));
   assert(store.append(0, bytes, input.size() - 1));
   assert(read_active() == previous);
   assert(!store.append(0, bytes, 1) && !store.commit());

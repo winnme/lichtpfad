@@ -59,7 +59,8 @@ def history(directory, action, password, payload):
             return sorted(
                 entries, key=lambda item: (item["time"], item["id"]), reverse=True
             )
-        digest = payload.decode("ascii")
+        comparing = action == "compare-copy"
+        digest = (payload[:64] if comparing else payload).decode("ascii")
         steinel.require(re.fullmatch("[a-f0-9]{64}", digest))
         path = folder / (digest + ".lpcfg")
         steinel.require(not path.is_symlink() and path.is_file())
@@ -68,8 +69,24 @@ def history(directory, action, password, payload):
         steinel.require(
             len(blob) <= lpcfg.LIMIT and hashlib.sha256(blob).hexdigest() == digest
         )
-        lpcfg.decode(blob, password)
-        return download(digest + ".lpcfg", blob)
+    saved, revision, _ = lpcfg.decode(blob, password)
+    if comparing:
+        current = payload[64:]
+        steinel.require(0 < len(current) <= lpcfg.LIMIT)
+        raw, selected, _ = (
+            lpcfg.decode(current, password)
+            if current.startswith(b"LPCF")
+            else (current, None, [])
+        )
+        diff = editor.differences(saved, raw)
+        return {
+            "saved": revision,
+            "selected": selected,
+            "identical": saved == raw,
+            "count": diff["count"] if diff else 0,
+            "editable": len(diff["fields"]) if diff else 0,
+        }
+    return download(digest + ".lpcfg", blob)
 
 
 def convert(action, password, body, rows):
@@ -209,6 +226,8 @@ async def handle(action, request: Request, directory, rows=None, peer=None):
         if action in ("login", "networks", "network", "logout")
         else lpcfg.LIMIT + 514
     )
+    if action == "compare-copy" and not peer:
+        limit += 64
     if action == "revise" and not peer:
         limit += editor.MAX_PATCH + 4
     body = bytearray()
@@ -248,7 +267,7 @@ async def handle(action, request: Request, directory, rows=None, peer=None):
         if action == "revise":
             draft = await run_in_threadpool(editor.revise, directory, password, payload)
             return download("lichtpfad-draft.lpcfg", draft)
-        if action in ("history", "recall"):
+        if action in ("history", "recall", "compare-copy"):
             return await run_in_threadpool(
                 history, directory, action, password, payload
             )

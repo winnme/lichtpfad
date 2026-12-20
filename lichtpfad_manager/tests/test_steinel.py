@@ -186,6 +186,20 @@ async def test_ingress_portable_export_and_restore(network, tmp_path, monkeypatc
         digest = entry["id"].encode()
         assert entry["bytes"] == len(blob)
         assert (await request("recall", digest)).content == blob
+        for selected, rev in ((raw, None), (blob, 1)):
+            assert (await request("compare-copy", digest + selected)).json() == {
+                "saved": 1,
+                "selected": rev,
+                "identical": True,
+                "editable": 0,
+                "count": 0,
+            }
+        changed = json.dumps(network | {"opaque": "private"}).encode()
+        response = await request("compare-copy", digest + changed)
+        assert response.json()["count"] == 1 and b"private" not in response.content
+        foreign = json.dumps(network | {"meshUUID": "aa" * 16}).encode()
+        for bad in (foreign, b"", blob[:-1]):
+            assert (await request("compare-copy", digest + bad)).status_code == 422
         assert (await request("recall", b"../cloud.enc")).status_code == 422
         prefix = prefix[:-1] + bytes([prefix[-1] ^ 1])
         assert (await request("recall", digest)).status_code == 422

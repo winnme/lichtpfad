@@ -65,6 +65,16 @@ try {
         return route.fulfill({
           json: [{ id: "f".repeat(64), bytes: 8807, time: 1 }],
         });
+      if (path === "api/portable/compare-copy")
+        return route.fulfill({
+          json: {
+            saved: 2,
+            selected: null,
+            identical: true,
+            count: 0,
+            editable: 0,
+          },
+        });
       if (path === "api/portable/recall")
         return route.fulfill({ body: "LPCF" });
       if (path === "api/portable/gateway/0/compare") {
@@ -430,6 +440,11 @@ try {
     .filter({ hasText: "Local copies including drafts" })
     .getByRole("button", { name: "Check status" })
     .click();
+  await page.getByRole("button", { name: "Compare with open file" }).click();
+  await page
+    .locator("[data-copy-check]")
+    .filter({ hasText: "identical byte for byte" })
+    .waitFor();
   await page.getByRole("button", { name: /8807 B/ }).click();
   await page.getByText("f".repeat(64) + ".lpcfg", { exact: true }).waitFor();
   // Playwright's clock exercises rollover to stale, refresh failure and recovery

@@ -265,6 +265,27 @@ function select(next?: File) {
   failed.value = false;
 }
 const history = ref<{ id: string; time: number; bytes: number }[]>();
+const copyCheck = ref<{
+  id: string;
+  saved: number;
+  selected: number | null;
+  identical: boolean;
+  count: number;
+  editable: number;
+}>();
+watch([file, pass], () => {
+  copyCheck.value = undefined;
+});
+const copyLabels = computed(() =>
+  (
+    ({
+      de: "Mit offener Datei vergleichen|Steinel-Dateien bytegleich|Abweichungen|Davon bearbeitbar",
+      en: "Compare with open file|Steinel files identical byte for byte|Differences|Editable differences",
+      fr: "Comparer au fichier ouvert|Fichiers Steinel identiques octet par octet|Différences|Différences modifiables",
+      pl: "Porównaj z otwartym plikiem|Pliki Steinel identyczne bajt po bajcie|Różnice|Różnice edytowalne",
+    })[props.lang] ?? "Compare|Identical|Differences|Editable"
+  ).split("|"),
+);
 const historyLabel = computed(
   () =>
     ({
@@ -279,6 +300,8 @@ async function run(action: string, id = "") {
   failed.value = false;
   try {
     if (action === "rehearse") rehearsal.value = undefined;
+    if (action === "compare-copy" || action === "history")
+      copyCheck.value = undefined;
     const cloud = ["login", "logout", "networks", "network"].includes(action);
     const secret = new TextEncoder().encode(
       action === "history" ? "" : cloud ? vault.value : pass.value,
@@ -309,6 +332,7 @@ async function run(action: string, id = "") {
           new Uint8Array([secret.length & 255, secret.length >> 8]),
           secret,
           ...(action === "revise" ? [size, edits] : []),
+          ...(action === "compare-copy" ? [edits] : []),
           payload,
         ]),
       },
@@ -316,6 +340,10 @@ async function run(action: string, id = "") {
     if (!response.ok) throw Error();
     if (action === "rehearse") {
       rehearsal.value = await response.json();
+      return;
+    }
+    if (action === "compare-copy") {
+      copyCheck.value = { id, ...(await response.json()) };
       return;
     }
     if (action === "history") {
@@ -428,6 +456,27 @@ async function run(action: string, id = "") {
             {{ new Date(entry.time).toLocaleString(lang) }} ·
             {{ entry.bytes }} B · {{ entry.id.slice(0, 12) }}
           </button>
+          <button
+            :disabled="!pass || !file || busy"
+            @click="run('compare-copy', entry.id)"
+          >
+            {{ copyLabels[0] }}
+          </button>
+          <p v-if="copyCheck?.id === entry.id" data-copy-check>
+            Revision {{ copyCheck.saved }} →
+            {{ copyCheck.selected ?? "JSON" }} ·
+            {{
+              copyCheck.identical
+                ? copyLabels[1]
+                : copyLabels[2] +
+                  " " +
+                  copyCheck.count +
+                  " · " +
+                  copyLabels[3] +
+                  " " +
+                  copyCheck.editable
+            }}
+          </p>
         </div>
       </details>
       <button

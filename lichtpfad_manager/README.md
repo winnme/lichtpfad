@@ -1,6 +1,6 @@
 # Lichtpfad Manager
 
-Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.13 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 2.10.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
+Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.14 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 2.10.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
 
 For an existing installation, [export the previous manager configuration](../docs/migration.md) before changing the add-on ID.
 
@@ -462,3 +462,13 @@ replace an existing installation. No erasure is part of this procedure.
 This pairs archive access only. Commissioning and sender migration remain
 separate. Existing installations without a pairing record continue to
 use the original authentication path. See the [format](../docs/lpcfg.md#usb-archive-pairing-in-300-rc5).
+
+### Compare a local copy
+
+Open a JSON or LPCFG file, enter the backup password and expand **Local
+copies including drafts**. Refresh the list and choose **Compare with open
+file**. Both encrypted files must use the same password. The comparison
+checks the network identity and compares the embedded Steinel files byte
+for byte. The result shows revision numbers and counts of differences
+without returning key material. JSON formatting alone can change the bytes
+while leaving the field count at zero. Neither file is replaced.
