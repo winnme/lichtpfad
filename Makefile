@@ -1,7 +1,7 @@
 ESPHOME ?= esphome
 .PHONY: help lint test check build size-report
 help:
-	@echo 'make lint | test | check | build | release | size-report | dfu-test SFU=path | manager-check | manager-audit | manager-image | manager-recovery-check | manager-demo | manager-demo-check | manager-demo-stop | manager-live | manager-live-check | manager-live-stop (ESPHome 2026.12.1, Node 24, npm ci in tests/)'
+	@echo 'make lint | test | check | build | release | size-report | dfu-test SFU=path | manager-check | manager-audit | manager-image | manager-example | manager-recovery-check | manager-demo | manager-demo-check | manager-demo-stop | manager-live | manager-live-check | manager-live-stop (ESPHome 2026.12.1, Node 24, npm ci in tests/)'
 lint:
 	ESPHOME="$(ESPHOME)" scripts/03_validate_all.sh
 test:
@@ -23,7 +23,7 @@ size-report: build
 .PHONY: manager-check manager-audit
 manager-check:
 	cd lichtpfad_manager && ruff check ../scripts/manager_recovery.py server.py dfu.py bluez_probe.py steinel.py lpcfg.py portable.py editor.py journal.py gateway_config.py live_reference.py tests && ruff format --check ../scripts/manager_recovery.py server.py dfu.py bluez_probe.py steinel.py lpcfg.py portable.py editor.py journal.py gateway_config.py live_reference.py tests
-	cd lichtpfad_manager && npm exec -- prettier --check src tests/browser.mjs tests/demo.mjs tests/live.mjs tests/readings.mjs index.html vite.config.ts tsconfig.json package.json
+	cd lichtpfad_manager && npm exec -- prettier --check src tests/browser.mjs tests/demo.mjs tests/example.mjs tests/live.mjs tests/readings.mjs index.html vite.config.ts tsconfig.json package.json
 	node --test lichtpfad_manager/tests/readings.mjs
 	npm --prefix lichtpfad_manager run build
 	cd lichtpfad_manager && python3 -m pytest -q tests
@@ -70,3 +70,9 @@ manager-live-stop:
 .PHONY: manager-recovery-check
 manager-recovery-check:
 	python3 scripts/manager_recovery.py "$(DOCKER)" "lichtpfad-manager:$(MANAGER_VERSION)"
+
+.PHONY: manager-example
+manager-example:
+	@mkdir -p output
+	@umask 077; if [ ! -e output/manager-example.json ]; then node lichtpfad_manager/tests/example.mjs > output/manager-example.json; fi
+	@echo "Offline example at output/manager-example.json"

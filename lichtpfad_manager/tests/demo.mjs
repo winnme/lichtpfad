@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
+import { example } from "./example.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 
@@ -61,11 +62,16 @@ try {
     );
   }
   assert.deepEqual(errors, []);
-  if (process.env.LICHTPFAD_REFERENCE) {
+  const samples = [example()];
+  if (process.env.LICHTPFAD_REFERENCE)
+    samples.push(await readFile(process.env.LICHTPFAD_REFERENCE));
+  for (const sample of samples) {
     await tabs.nth(9).click();
-    await page
-      .locator('input[accept=".json,.lpcfg"]')
-      .setInputFiles(process.env.LICHTPFAD_REFERENCE);
+    await page.locator('input[accept=".json,.lpcfg"]').setInputFiles({
+      name: "simulation.json",
+      mimeType: "application/json",
+      buffer: sample,
+    });
     await page
       .getByPlaceholder("Backup passphrase", { exact: false })
       .fill(randomBytes(24).toString("hex"));
@@ -129,7 +135,7 @@ try {
       .getByRole("button", { name: "Download original (contains keys)" })
       .click();
     const bytes = await readFile(await (await source).path());
-    assert.ok(bytes.equals(await readFile(process.env.LICHTPFAD_REFERENCE)));
+    assert.ok(bytes.equals(sample));
     const edited = page.waitForEvent("download");
     await delta.locator("button").click();
     assert.equal((await edited).suggestedFilename(), "steinel-draft.json");

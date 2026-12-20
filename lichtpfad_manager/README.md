@@ -345,3 +345,15 @@ The check starts a fresh, read-only container without network, mounts or
 Docker logging. It exercises the Ingress application in process, passes the
 backup and password over stdin, and compares the returned bytes on the
 host. Only byte counts reach the console. It does not activate a gateway.
+
+### Practice without a private installation
+
+Run `make manager-example` with Node 24. It generates
+`output/manager-example.json` with two fictitious products, distinct light
+and motion elements, three profiles and random test keys. It leaves an
+existing example in place. In the [offline demo](http://127.0.0.1:18099/)
+open **Backup and diagnostics**, select that file, supply a new test
+passphrase and select **Preview**. Only use this example in simulation.
+
+The Docker demo browser test always covers this sample. With
+`LICHTPFAD_REFERENCE` set it also checks the private reference installation.
