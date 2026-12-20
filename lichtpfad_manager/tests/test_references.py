@@ -75,3 +75,17 @@ def test_sources_match_catalog_and_translation():
         assert columns
         for column in columns:
             assert f"`S.{name}.{column}`" in matrix
+
+
+def test_public_vendor_matrix_matches_verified_catalog():
+    """Catch catalog drift even without the private source bundle."""
+    catalog = (ROOT / "esphome/components/steinel_mesh/vendor_catalog.h").read_text()
+    matrix = (ROOT / "docs/mesh-matrix.md").read_text()
+    entries = re.findall(r'\{(0x[\dA-F]{4}), "(\w+)", "([\w.]+)"\}', catalog)
+    documented = re.findall(
+        r"^\|\s*(0x[\dA-F]{4})\s*\|\s*(\w+)\s*\|\s*([\w.]+)\s*\|",
+        matrix,
+        re.MULTILINE,
+    )
+    assert len(entries) == len({row[0] for row in entries}) == 52
+    assert sorted(entries) == sorted(documented)

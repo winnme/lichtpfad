@@ -52,6 +52,8 @@
 
 ## M
 
+- [mesh-monitoring.md](mesh-monitoring.md) — Readback evidence for gateway acceptance
+
 ## N
 
 ## O

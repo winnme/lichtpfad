@@ -143,3 +143,31 @@ Evidence for 0563:1001 comes from vs5, iq3.o, ws5 and bt5. GET uses C4 63 05 and
 |0x0035|PB_IGNORE_MIN_MAX_LIGHTNESS_ENABLE|iq3.f|first byte equals 1|diagnostic only|verify length, scaling and support|
 |0x0036|BRIGHTNESS_INDEPENDENT_NEIGHBOR_GROUP_FUNCTION_ENABLE|iq3.f|first byte equals 1|diagnostic only|verify length, scaling and support|
 |0x0037|BASELIGHT_AFTER_SUBSCENE_END_ENABLE|iq3.f|first byte equals 1|diagnostic only|verify length, scaling and support|
+
+## Reproducing the Connect 4.2.3-101 comparison
+
+Run `LICHTPFAD_SOURCES=/private/connect make manager-check` with the original
+XAPK, schema JSON and property CSV in that directory. The XAPK SHA-256 is
+`a93a6349cbc1e3257a7b6efc74e210fad4ec390ee16cb1eea7cde05ec01ba778`.
+The test checks the embedded APK against the schema digest, five German UI
+terms, 52 property IDs with names and decoders, and the documented fields
+for 36 of the 38 Steinel sections. Location and version have no table
+comparison. The public test compares all 52 rows here with the C++ catalog.
+
+### Neighbour group example
+
+For property 0x0007, the Access GET is `C4 63 05 07 00`. A status of
+`C7 63 05 07 00` alone means no value. Preserve that distinction from zero.
+The app's profile path adjusts brightness for the product before rounding
+a percentage onto 0–65535. Its separate backlight path uses 0 or 65535
+for 0x000B. The registered 0x0007 status decoder tests a single byte.
+These observations do not establish a reversible encoding. Keep writes
+disabled until readback is verified per element, product and firmware.
+
+### Product firmware
+
+Join product records through product-firmware associations to candidate
+firmware records. Check target dependencies in `minVersions` before selecting
+a candidate. The observed comparison logic is incomplete. A higher version
+or reachable download alone cannot establish compatibility. Keep Nordic
+BLE DFU separate from Mesh configuration and gateway OTA.

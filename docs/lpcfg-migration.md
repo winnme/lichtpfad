@@ -1,5 +1,7 @@
 # LPCFG migration status, 2026-12-20
 
+For the latest results, see [final rc.9 acceptance](#final-rc9-acceptance-on-2026-12-20).
+
 Manager 2.0.0-alpha.15 supports offline editing and recovery. Gateway 2.12.1 at
 `a4d8b97` is the development baseline and still has the legacy import paths.
 Keep the installed firmware image and existing gateway recovery material.
@@ -440,3 +442,83 @@ Wi-Fi authentication timeouts before Mesh startup. After repositioning
 the board, Wi-Fi connected before Mesh startup. The encrypted archive,
 selection, 61 native object IDs and keys, and Home Assistant registry
 digest matched the spare's rc.8 baseline.
+
+### Parallel WROOM-32 field check on rc.7 and rc.9
+
+After a power cycle the rc.9 spare rejoined Wi-Fi and confirmed both lamp
+compositions and the IV index. Both encrypted archives matched their
+respective saved copies. The gateways selected the same two device UUIDs.
+All 61 native entities matched the baseline. An isolated Home Assistant
+Core instance matched the spare's registry digest with 59 enabled entities
+available.
+
+At 18:00 CET the spare reported both lamps off at zero brightness, the
+first in manual mode and the second in automatic mode. Each lamp had at
+least one successful read in each of the three categories since boot.
+The test included two manual state refreshes on the spare. No lamp writes
+were issued. During a client-only Wi-Fi interruption, five consecutive
+two-second TCP probes failed. The spare reconnected without an uptime
+reset and the Mesh receive counter advanced. Archive and selection checks
+passed again.
+
+The original stayed reachable over HTTP throughout the ten-minute sample.
+It reported Mesh ready even as the receive counter stalled at 2887 and
+both lamps became unavailable. In consecutive samples spanning 179.882
+seconds, transmit attempts increased without a single new receive. The
+timing coincided with the spare joining. This alone does not establish
+the cause. Defer production migration pending sustained readback.
+
+The last rc.9 sample at 18:01:11 CET recorded the following successful
+reads and misses since boot. The two refresh requests are part of the
+observation window, so these numbers do not represent idle traffic.
+
+| Lamp address | On/off (ok/missed) | Brightness (ok/missed) | Mode (ok/missed) |
+| --- | --- | --- | --- |
+| 2 | 32/34 | 8/7 | 1/5 |
+| 6 | 54/8 | 2/4 | 4/1 |
+
+A status refresh on the original at 18:02:25 and removal of power from
+the spare occurred within seconds of each other. By 18:02:56 both lamps
+were available again on the original with output off and zero brightness.
+The first lamp's mode remained unknown at that point. A second refresh
+followed at 18:03:45. Neither device received a lamp control command or a
+firmware update during this comparison. The close timing prevents isolating
+the effect of removing the second sender.
+
+From 18:03:38 through 18:09:38 CET with only the original powered, the
+first lamp answered 1 of 13 on/off reads, 0 of 13 brightness reads and
+0 of 8 mode reads. The second answered 10 of 34, 4 of 19 and 4 of 8
+respectively. This interval included repositioning and manual refreshes.
+Poor readback therefore also occurred with the spare off. Compare placement
+and reception before attributing the difference to either firmware version.
+
+By 18:11:27 CET both lamps again had known output, brightness and mode
+values without a gateway restart. The first eight minutes of the original
+gateway's solo log included only one successful mode read in eleven attempts
+for lamp 2. A later on/off transition on lamp 6 had no simultaneous brightness
+read. Treat the measurements as independent observations. A single complete
+snapshot does not establish reliable readback.
+
+At 18:11:38 CET lamp 6 reported on while its last brightness was still
+zero. At 18:12:18 a new successful brightness read showed 65535. This
+roughly 40-second observation gap measures readback, not physical fade time.
+
+## Final rc.9 acceptance on 2026-12-20
+
+The original WROOM-32 confirmed the guarded rc.9 update. A follow-up read
+after a dropped HTTP connection verified the editor, original archive,
+selected devices and sender identity. All 61 native keys matched the
+baseline. See the [two-controller check](ha-live-check.md).
+
+Before resetting the spare's Mesh configuration, we verified a complete
+4 MiB image against flash and tested encrypted backup recovery. The test
+kept Wi-Fi and USB pairing. Manager rejected a reserved sender and accepted
+a fresh one. Finishing the import triggered a restart. The next boot
+reported revision 1 with Mesh disabled and no selected devices. Archive
+recovery reproduced all 55,118 source bytes. Restoring the original NVS
+returned the entire flash image to its saved digest before restart. Both
+controllers then returned their own saved selections and archives.
+
+Weak reception at the installed position is an accepted constraint until
+the antenna change. These results cover rc.9 on WROOM-32. The final 3.0.0
+artifacts were built locally and have not been installed on either board.

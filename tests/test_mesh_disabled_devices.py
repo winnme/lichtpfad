@@ -1,4 +1,4 @@
-"""Keep selected devices registered while Mesh is disabled or updating."""
+"""Exercise device registration and Mesh startup across BLE and Wi-Fi delays."""
 
 import os
 import subprocess
@@ -133,6 +133,30 @@ int main() {
   delayed.advance_mesh_start_();
   delayed.advance_mesh_start_();
   assert(delayed.starts==1 && !delayed.mesh_start_pending_);
+  // Wi-Fi can associate on either side of the offline startup deadline.
+  for (bool early : {true,false}) {
+    now=0xfffffff0;
+    network::online=false;
+    SteinelMesh gateway;
+    gateway.config_.flags |= SteinelMesh::FLAG_ENABLED;
+    gateway.setup();
+    now+=11998;
+    gateway.advance_mesh_start_();
+    assert(!gateway.starts && gateway.mesh_start_pending_);
+    ++now;
+    network::online=early;
+    gateway.advance_mesh_start_();
+    assert(gateway.starts==unsigned(early) && gateway.mesh_start_pending_==!early);
+    ++now;
+    gateway.advance_mesh_start_();
+    assert(gateway.starts==1 && !gateway.mesh_start_pending_);
+    for (bool connected : {true,false,true}) {
+      ++now;
+      network::online=connected;
+      gateway.advance_mesh_start_();
+      assert(gateway.starts==1 && !gateway.mesh_start_pending_);
+    }
+  }
   network::online=false;
   for(bool ready : {false,true}) {
     now=0xfffffff0;

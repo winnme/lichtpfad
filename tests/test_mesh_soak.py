@@ -93,10 +93,31 @@ class SoakTest(unittest.TestCase):
         self.assertEqual(result["tx_per_minute"], 20)
         self.assertEqual(result["max_gap_s"], 120)
         self.assertEqual(result["excluded_intervals"], 1)
+        # The failed sample breaks the first interval despite identical RX.
+        self.assertEqual(result["longest_tx_without_rx_ms"], 60000)
         self.assertEqual(
             result["devices"][6],
             {"excluded": 1, "reads": {"onoff": {"ok": 5, "failed": 2}}},
         )
+
+    def test_longest_tx_without_rx_wrap_and_recovery_counts_only_active_intervals(self):
+        def row(ms, tx, rx=10, version="a"):
+            return {"uptimeMs": ms, "tx": tx, "rx": rx, "version": version}
+
+        rows = [row(0xFFFFFF00, 1), row(0, 2), row(1000, 3), row(2000, 4, 11)]
+        self.assertEqual(mesh_soak.longest_tx_without_rx(rows), 1256)
+        for interruption in (
+            {"error": "Timeout"},
+            row(2000, 2),
+            row(2000, 3, 11),
+            row(2000, 3, 10, "b"),
+            row(10, 0, 0),
+        ):
+            with self.subTest(interruption=interruption):
+                samples = [row(0, 1), row(1000, 2), interruption, row(3000, 4)]
+                self.assertEqual(mesh_soak.longest_tx_without_rx(samples), 1000)
+        reboot = [row(0, 1), row(1000, 2), row(10, 0, 0), row(3000, 4, 0)]
+        self.assertEqual(mesh_soak.longest_tx_without_rx(reboot), 2990)
 
     def test_gateway(self):
         with (

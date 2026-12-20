@@ -4,7 +4,7 @@ Run the following commands in the ESPHome Python environment with Requests insta
 
 ```sh
 mkdir -p output/validation
-python3 scripts/mesh_soak.py output/validation/mesh.jsonl --gateway http://gateway.local --hours 72
+python3 scripts/mesh_soak.py output/validation/mesh.jsonl --gateway http://gateway.local --hours 0.25
 python3 scripts/mesh_soak.py output/validation/mesh.jsonl
 ```
 
@@ -13,6 +13,13 @@ The first command samples status, health and selected devices every 60 seconds. 
 Check the duration, failed requests, firmware versions and restart count before interpreting heap changes. A single heap delta does not establish a leak. Offline samples can overlap with updates. The counters describe read responses, not physical lamp switching. The recorder sends no commands to lamps.
 
 The summary shows the longest gap between valid samples in seconds and the number of samples awaiting boot confirmation. For traffic comparisons, use matching idle periods with the same device selection. `tx_per_minute` divides the change in gateway transmit attempts by elapsed uptime in minutes. The report excludes detected restarts, version changes, decreasing transmit counts and zero-length intervals. Per-device read totals start at the first shared observation of each address. If either counter decreases, the report skips that pair for that interval and increments the device's `excluded` count. Short gaps may hide a restart or counter change. A missing read category has no measured attempts.
+
+`longest_tx_without_rx_ms` measures the longest consecutive period in
+which transmit attempts increased at every sample while the receive
+counter stayed unchanged. Idle intervals, failed samples, detected
+restarts and version changes break the sequence. A gateway can report
+`mesh_ready` throughout such a gap. Check individual read counters to
+distinguish a missing lamp response from a gateway-wide receive gap.
 
 ## Optional Home Assistant diagnostics
 

@@ -107,6 +107,28 @@ def traffic(rows):
     }
 
 
+def longest_tx_without_rx(rows):
+    """Count only adjacent observations with traffic in the same boot."""
+    longest = current = 0
+    for before, after in itertools.pairwise(rows):
+        if "uptimeMs" not in before or "uptimeMs" not in after:
+            current = 0
+            continue
+        dt = (after["uptimeMs"] - before["uptimeMs"]) & 0xFFFFFFFF
+        if (
+            0 < dt <= 0x7FFFFFFF
+            and before["version"] == after["version"]
+            and before["tx"] < after["tx"]
+            and before.get("rx") is not None
+            and before["rx"] == after.get("rx")
+        ):
+            current += dt
+            longest = max(longest, current)
+        else:
+            current = 0
+    return longest
+
+
 def summarize(rows):
     good = [row for row in rows if "uptimeMs" in row]
     if not good:
@@ -120,6 +142,7 @@ def summarize(rows):
         "samples": len(rows),
         "errors": len(rows) - len(good),
         "restarts": resets,
+        "longest_tx_without_rx_ms": longest_tx_without_rx(rows),
         "max_gap_s": max(
             (b["time"] - a["time"] for a, b in itertools.pairwise(good)), default=None
         ),
