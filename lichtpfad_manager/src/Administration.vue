@@ -44,6 +44,7 @@ const defaults = () => ({
   lon: 0,
 });
 const schedule = ref(defaults());
+const report = ref<any>();
 const audit = ref<any[][]>([]);
 const links = ref<any[]>([]);
 const group = computed(() => p.page === 3);
@@ -349,6 +350,30 @@ function toggleRole(id: number, bit: number) {
           >
             {{ t("audit") }} · UTC
           </button>
+          <button
+            @click="
+              run(async () => {
+                report = await call('resilience');
+              })
+            "
+          >
+            {{ t("resilience") }}
+          </button>
+          <article v-if="report">
+            <p>
+              {{ t("samples") }} {{ report.samples }} · Offline
+              {{ report.offline }} · {{ t("restarts") }} {{ report.restarts }}
+            </p>
+            <p>
+              Heap min {{ report.heap ?? "—" }} B · HTTP stack min
+              {{ report.stack ?? "—" }} B · {{ t("alloc") }}
+              {{ report.failures ?? "—" }}
+            </p>
+            <p v-for="(ok, id) in report.copies">
+              {{ new Date(Number(id) / 1e6).toLocaleString() }} ·
+              {{ ok ? "✓" : "✗" }}
+            </p>
+          </article>
           <details v-if="audit.length" open>
             <summary>{{ audit.length }}</summary>
             <p v-for="row in audit">{{ row.join(" · ") }}</p>

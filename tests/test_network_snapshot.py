@@ -18,6 +18,19 @@ sys.path.pop(0)
 
 
 class Snapshot(unittest.TestCase):
+    def test_offline_inspection_checks_integrity_and_handover(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "copy"
+            password = os.urandom(18).hex()
+            blob = s.seal(password, b"source", os.urandom(32), bytes(s.SIZE))
+            path.write_bytes(blob)
+            self.assertIn("Full NVS", s.inspect_snapshot(path, password))
+            path.with_suffix(".handover").touch()
+            self.assertIn("Handover attempted", s.inspect_snapshot(path, password))
+            path.write_bytes(blob[:-1] + bytes([blob[-1] ^ 1]))
+            with self.assertRaises(s.InvalidTag):
+                s.inspect_snapshot(path, password)
+
     def test_roundtrip(self):
         password = "synthetic fixture only"
         data = bytes(range(256)) * (s.SIZE // 256)

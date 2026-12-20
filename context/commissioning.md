@@ -87,3 +87,15 @@ Repeated reads must preserve the baseline. Bind targets to the hardware,
 element and model so replacements cannot inherit a write. Vendor status
 and profile widths disagree, so preserve raw bytes and limit restoration
 to validated LC properties after a new preview.
+
+## Authenticate recovery media before choosing a restore procedure
+
+**Id:** 874e0665-c267-4f05-b069-ad3fd16bb4ea
+**Type:** decision
+**Status:** active
+**Evidence:** confirmed
+**Revisit when:** recovery media use a single restore policy
+
+Pairing media and full NVS have the same size. Authenticate the envelope
+before classifying either, and check handover evidence offline. A successful
+Manager envelope check alone cannot prove the nested LPCFG password.

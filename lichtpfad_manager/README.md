@@ -1,6 +1,6 @@
 # Lichtpfad Manager
 
-Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.25 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 3.2.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
+Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.26 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 3.2.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
 
 For an existing installation, [export the previous manager configuration](../docs/migration.md) before changing the add-on ID.
 
@@ -557,3 +557,19 @@ after a scan, while the view stays open. Use Preview and confirm each LC
 restore separately. Unsupported properties, missing model bindings and
 ambiguous elements cannot be restored. The twelve Steinel diagnostics
 include neighbour brightness in raw hex. Its wire width is unresolved.
+
+## Recovery checks
+
+The admin panel checks the authenticated local snapshot envelope, archive
+signature bytes and presence of editor records. Verify the archive password
+and network separately with Portable recovery. Every five minutes, the
+scheduler samples uptime, minimum heap, HTTP stack and allocation failures
+for up to 288 samples per gateway. Offline samples include malformed replies.
+A decrease in uptime can indicate a restart. Short outages can be missed.
+
+To identify a USB copy without opening a serial port, run
+`python3 scripts/network_snapshot.py inspect FILE` with the snapshot
+dependencies. A pairing copy cannot restore the network. A full NVS copy
+includes sender state. Never start both copies or restore an old sender
+counter after the source has run again. Prefer portable recovery to a
+separately paired controller with a fresh sender.

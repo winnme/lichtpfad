@@ -1,4 +1,23 @@
 export const messages: Record<string, [string, string, string, string]> = {
+  resilience: [
+    "Betrieb und Sicherungen prüfen",
+    "Check operation and backups",
+    "Vérifier le fonctionnement et les sauvegardes",
+    "Sprawdź działanie i kopie",
+  ],
+  samples: ["Messungen", "Samples", "Mesures", "Pomiary"],
+  restarts: [
+    "Erkannte Neustarts",
+    "Detected restarts",
+    "Redémarrages détectés",
+    "Wykryte restarty",
+  ],
+  alloc: [
+    "Speicherfehler",
+    "Allocation failures",
+    "Échecs d’allocation",
+    "Błędy alokacji",
+  ],
   repeatScan: [
     "Nach 5 Minuten einmal erneut prüfen",
     "Recheck once after 5 minutes",

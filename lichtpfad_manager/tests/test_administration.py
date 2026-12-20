@@ -425,3 +425,36 @@ def test_vendor_drift_raw_read_and_stale_pin(tmp_path, monkeypatch):
         server.vendor_read(0, 2, 8)
     with pytest.raises(HTTPException):
         server.lc_job({}, 3, 7, {"value": 1}, vendor=True)
+
+
+def test_monitor_outage_rollover_restart_and_damaged_backup(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(server, "DATA", tmp_path)
+    item = ITEM | {"net": "net"}
+    monkeypatch.setattr(server, "selected", lambda _: item)
+    health = {
+        "uptimeMs": 0xFFFFFF00,
+        "heapFreeMin": 24000,
+        "httpStackFreeMin": 2100,
+        "allocationFailures": 0,
+    }
+    monkeypatch.setattr(server, "fetch", lambda *_: health)
+    server.monitor(item, 0)
+    server.monitor(item, 30)
+    server.monitor(item | {"host": ""}, 300)
+    health["uptimeMs"] = 599744
+    server.monitor(item, 600)
+    health["uptimeMs"] = 1000
+    server.monitor(item, 900)
+    folder = a.backup_folder(tmp_path, "net")
+    folder.mkdir(parents=True)
+    name = "1" * 19
+    (folder / name).write_bytes(a.protect(tmp_path, "snapshot/net", raw=b"{}")[:-1])
+    request = SimpleNamespace(state=SimpleNamespace(role="admin"))
+    report = server.resilience(0, request)
+    assert report["samples"] == 4 and report["offline"] == report["restarts"] == 1
+    assert report["copies"] == {name: False}
+    request.state.role = "viewer"
+    with pytest.raises(HTTPException):
+        server.resilience(0, request)

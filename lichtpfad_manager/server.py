@@ -2,6 +2,7 @@
 
 import asyncio
 import hashlib
+import itertools
 import json
 import logging
 import math
@@ -19,6 +20,7 @@ from typing import Literal
 from uuid import UUID
 
 import httpx
+from cryptography.exceptions import InvalidTag
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.staticfiles import StaticFiles
@@ -1271,6 +1273,73 @@ def daily_slot(now):
     return (now.date() - timedelta(days=int(now.hour < 3))).isoformat()
 
 
+def monitor(item, now):
+    net = item["net"]
+    key = "monitor/" + net
+    with database() as db:
+        row = db.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+    history = json.loads(row[0]) if row else []
+    if history and 0 <= now - history[-1][0] < 300:
+        return
+    try:
+        if not item.get("host") or not discovery.private(item["host"]):
+            raise HTTPException(503)
+        health = fetch(item, "/api/health")
+        metrics = [
+            health[k]
+            for k in (
+                "uptimeMs",
+                "heapFreeMin",
+                "httpStackFreeMin",
+                "allocationFailures",
+            )
+        ]
+        if not all(type(v) is int and 0 <= v <= 0xFFFFFFFF for v in metrics):
+            raise ValueError
+    except (HTTPException, ValueError, TypeError, KeyError):
+        metrics = None
+    history.append([now, metrics])
+    with database() as db:
+        db.execute(
+            "INSERT OR REPLACE INTO settings VALUES(?,?)",
+            (key, json.dumps(history[-288:])),
+        )
+
+
+@app.get("/api/{index}/resilience")
+def resilience(index: int, request: Request):
+    if request.state.role != "admin":
+        raise HTTPException(403)
+    net = selected(index)["net"]
+    with database() as db:
+        row = db.execute(
+            "SELECT value FROM settings WHERE key=?", ("monitor/" + net,)
+        ).fetchone()
+    history = json.loads(row[0]) if row else []
+    good = [v for _, v in history if v]
+    copies = {}
+    for name in administration.backups(DATA, net):
+        try:
+            copy = administration.snapshot(DATA, net, name)
+            copies[name] = bytes.fromhex(copy["archive"]).startswith(b"LPCF") and bool(
+                copy["editor"]["records"]
+            )
+        except (InvalidTag, HTTPException, OSError, ValueError, TypeError, KeyError):
+            copies[name] = False
+    return {
+        "samples": len(history),
+        "offline": len(history) - len(good),
+        "restarts": sum(
+            ((b[0] - a[0]) & 0xFFFFFFFF) > 0x7FFFFFFF
+            for a, b in itertools.pairwise(good)
+        ),
+        "heap": min((r[1] for r in good), default=None),
+        "stack": min((r[2] for r in good), default=None),
+        "failures": max((r[3] for r in good), default=None),
+        "copies": copies,
+    }
+
+
 def schedule(stop):
     attempted = None
     retry = 0
@@ -1284,6 +1353,8 @@ def schedule(stop):
             configured = gateways()
             count = len(configured)
             for index, item in enumerate(configured):
+                if not stop.is_set() and "net" in item:
+                    monitor(item, int(time.time()))
                 if item.get("automatic_backup") and item["host"] and not stop.is_set():
                     names = administration.backups(DATA, item["net"])
                     if not names or time.time_ns() - int(names[0]) >= 86400 * 10**9:

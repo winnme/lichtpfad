@@ -169,12 +169,33 @@ def reserve(path, destination):
         os.close(parent)
 
 
+def inspect_snapshot(path, password):
+    """Authenticate and classify a copy without connecting to a board."""
+    with path.open("rb") as stream:
+        blob = stream.read(SIZE + 128)
+    pairing = blob.startswith(PAIR_MAGIC)
+    source, firmware, data = unseal(password, blob, pairing=pairing)
+    require(any(source) and any(firmware) and data != EMPTY, "Incomplete snapshot")
+    if pairing:
+        record = bytes.fromhex(password)
+        require(
+            len(record) == 42
+            and record[:4] == b"LPP1"
+            and record[4:10] == source
+            and data.count(record) == 1,
+            "Invalid pairing record",
+        )
+        return "Pairing only. No Mesh recovery. Use pair on the matching blank board."
+    if path.with_suffix(path.suffix + ".handover").exists():
+        return "Handover attempted. Keep both boards offline and inspect before continuing."
+    return "Full NVS authenticated. Keep source offline. Compare source and firmware, use only a blank target and retire the original before startup."
+
+
 def main():
-    import esptool
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["backup", "restore", "pair"])
-    parser.add_argument("port")
+    parser.add_argument("action", choices=["backup", "restore", "pair", "inspect"])
+    parser.add_argument("port", nargs="?")
     parser.add_argument("file", type=Path)
     parser.add_argument(
         "--source-port",
@@ -186,6 +207,17 @@ def main():
         or (args.action == "restore" and args.source_port != args.port),
         "Invalid source port",
     )
+    if args.action == "inspect":
+        require(not args.port, "Inspection takes only a file")
+        print(
+            inspect_snapshot(
+                args.file, getpass.getpass("Snapshot passphrase or pairing value: ")
+            )
+        )
+        return
+    require(args.port, "Missing serial port")
+    import esptool
+
     receipt = args.file.with_suffix(args.file.suffix + ".handover")
     if args.action == "restore":
         require(
