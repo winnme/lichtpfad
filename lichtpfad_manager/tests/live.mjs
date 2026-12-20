@@ -26,6 +26,20 @@ try {
   const initial = await health();
   await page.goto(baseURL);
   await page.getByText("Live · Nur lesen", { exact: true }).waitFor();
+  const product = page.locator("[data-product]").first();
+  await product.waitFor();
+  const stamp = await page.locator(".summary").first().innerText();
+  const refreshed = page.waitForResponse(
+    (r) => r.url().endsWith("/api/0/devices"),
+    { timeout: 45000 },
+  );
+  assert.ok((await refreshed).ok());
+  await page.waitForFunction(
+    (old) => document.querySelector(".summary")?.innerText !== old,
+    stamp,
+  );
+  await product.waitFor();
+  assert.equal(await page.getByRole("status").count(), 0);
   const tabs = page.locator("nav button");
   assert.equal(await tabs.count(), 11);
   for (let i = 0; i < 11; i++) {

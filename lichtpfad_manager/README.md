@@ -1,6 +1,6 @@
 # Lichtpfad Manager
 
-Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.3 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 2.10.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
+Lichtpfad Manager is the optional Home Assistant add-on for [Lichtpfad Gateway](../README.md). Version 2.0.0-alpha.4 targets the [Mesh API](../docs/mesh-api-v2.md) of firmware 2.10.0. Use an isolated test network. Device installation, production changes and manufacturer firmware updates have no approval in this build. Do not rely on the add-on for recovery of Mesh keys.
 
 For an existing installation, [export the previous manager configuration](../docs/migration.md) before changing the add-on ID.
 
@@ -194,10 +194,26 @@ settings from the firmware configuration on a gateway that still uses them.
 Credentials are sent over stdin into a temporary file in a memory-backed
 volume. They are absent from the Compose file and command line.
 
-Open [the live view](http://127.0.0.1:18100/) on the Docker host. Use
-**Refresh** to request current gateway data. A reachable device can still
-have old property readings. Check the last observation timestamps before
-using a value. The local database disappears when the container stops.
+Open [the live view](http://127.0.0.1:18100/) on the Docker host. Overview,
+Devices and Sensors refresh every 30 seconds in the visible live view.
+Use **Refresh** to request current gateway data on demand. A refresh reads
+the gateway cache and does not request new measurements from lamps. The
+local database disappears when the container stops.
+
+### Reading the device cards
+
+The overview counts selected, reachable and verified products. Other
+devices remain available under Devices. Sensor addresses identify individual
+elements. A reading on a secondary element does not establish that it is
+the group reference. See Details for the underlying gateway response.
+
+Each reading ages independently. The display caps freshness at three
+minutes or the shorter device lifetime. Stale values show the previous
+reading and its age. Pending settings, unverified identities, unknown
+values and malformed sensor records do not produce a current value.
+The signal indicator uses the last available RSSI sample. Timeouts are
+cumulative since gateway startup. A failed refresh clears the old display
+and the live view retries on the next interval.
 
 The dedicated Manager profile disables the scheduler and rejects non-GET
 requests. The Manager has no default route. A separate proxy exposes

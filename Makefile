@@ -23,7 +23,8 @@ size-report: build
 .PHONY: manager-check manager-audit
 manager-check:
 	cd lichtpfad_manager && ruff check server.py dfu.py bluez_probe.py steinel.py lpcfg.py portable.py gateway_config.py tests && ruff format --check server.py dfu.py bluez_probe.py steinel.py lpcfg.py portable.py gateway_config.py tests
-	cd lichtpfad_manager && npm exec -- prettier --check src tests/browser.mjs tests/demo.mjs tests/live.mjs index.html vite.config.ts tsconfig.json package.json
+	cd lichtpfad_manager && npm exec -- prettier --check src tests/browser.mjs tests/demo.mjs tests/live.mjs tests/readings.mjs index.html vite.config.ts tsconfig.json package.json
+	node --test lichtpfad_manager/tests/readings.mjs
 	npm --prefix lichtpfad_manager run build
 	cd lichtpfad_manager && python3 -m pytest -q tests
 	npm --prefix lichtpfad_manager run browser

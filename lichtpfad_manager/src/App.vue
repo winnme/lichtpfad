@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import Overview from "./Overview.vue";
 import Portable from "./Portable.vue";
 import logo from "./lichtpfad.svg";
-import { ref, computed, onMounted } from "vue";
+import { ref, computed, onMounted, onUnmounted } from "vue";
 const labels: Record<string, string[]> = {
   de: "Übersicht|Projekte und Netze|Geräte|Gruppen|Lichtprofile|Sensoren|Szenen und Zeitpläne|Inbetriebnahme|Produkte|Sicherung und Diagnose|Aktualisieren|Gateway in den Add-on-Optionen einrichten|Abfrage fehlgeschlagen|Nur lokal speichern|Name|Export|Import|Lesen|Gespeichert|Nur Diagnose. Keine Provisionierung verfügbar.|Lokale Konfiguration ersetzen?|Nachbargruppen|Keine Daten|Entfernen|Hinzufügen|Gerät|Wert|Bereit|Vorschau|Auf Geräte schreiben?|Vorherigen Wert wiederherstellen|Verlauf|Lokales Netz erstellen|Gerät aufnehmen|Einrichtung fortsetzen|Nur im separaten Testnetz. PB-ADV ohne OOB. Noch keine Schlüsselsicherung. Fortfahren?|Auftrag angenommen. Bitte aktualisieren.".split(
     "|",
@@ -220,11 +221,60 @@ function selectAdapter(event: Event) {
       encodeURIComponent((event.target as HTMLSelectElement).value),
   );
 }
+const received = ref(0);
+const dashboard = (page: number) => [0, 2, 5].includes(page);
+async function snapshot(page: number) {
+  const result = await request(api("devices"));
+  const when = Date.now();
+  const health = page === 0 ? await request(api("health")) : undefined;
+  return { devices: result, health, when };
+}
+let refreshing = false;
+let generation = 0;
+async function refreshLive() {
+  const page = section.value;
+  if (
+    !readOnly.value ||
+    !dashboard(page) ||
+    !projects.value.length ||
+    busy.value ||
+    refreshing ||
+    document.hidden ||
+    Date.now() - received.value < 30000
+  )
+    return;
+  const token = generation;
+  refreshing = true;
+  try {
+    const next = await snapshot(page);
+    if (token !== generation) return;
+    data.value = next;
+    received.value = next.when;
+    message.value = 0;
+  } catch {
+    if (token === generation) {
+      data.value = null;
+      message.value = 12;
+      received.value = Date.now();
+    }
+  } finally {
+    refreshing = false;
+  }
+}
+let poll: number;
+onMounted(() => {
+  poll = window.setInterval(refreshLive, 1000);
+});
+onUnmounted(() => {
+  generation++;
+  window.clearInterval(poll);
+});
 function load(page: number) {
   run(async () => {
     labFile.value = undefined;
     labResult.value = undefined;
     labError.value = false;
+    generation++;
     section.value = page;
     data.value = null;
     targets.value = [];
@@ -232,6 +282,12 @@ function load(page: number) {
     config.value = { profiles: [], neighbors: [] };
     projects.value = await request("api/projects");
     if (!projects.value.length) return;
+    if (dashboard(page)) {
+      received.value = Date.now();
+      data.value = await snapshot(page);
+      received.value = data.value.when;
+      return;
+    }
     config.value = await request(api("configuration"));
     if (page === 4) {
       history.value = await request(api("history"));
@@ -247,28 +303,19 @@ function load(page: number) {
       return;
     }
     if (page === 1) return;
-    const key = [
-      "health",
-      "",
-      "devices",
-      "groups",
-      "",
-      "devices",
-      "groups",
-      "commission",
-      "devices",
-      "jobs",
-    ][page];
+    const key = (
+      { 3: "groups", 6: "groups", 7: "commission", 9: "jobs" } as Record<
+        number,
+        string
+      >
+    )[page];
+    if (!key) throw Error();
     const result = await request(api(key));
     if (page === 6)
       data.value = {
         scenes: result.definitions,
         schedules: await request(api("schedules")),
       };
-    else if (page === 5)
-      data.value = result.flatMap((d: any) =>
-        d.sensors.map((s: any) => ({ ...s, node: d.name })),
-      );
     else if (page === 9)
       data.value = {
         job: result,
@@ -665,6 +712,15 @@ onMounted(() => load(0));
             <pre>{{ data.job }}</pre>
           </article></template
         >
+        <Overview
+          v-else-if="dashboard(section) && data"
+          :devices="data.devices"
+          :health="data.health"
+          :received="received"
+          :lang="lang"
+          :section="section"
+          :live="readOnly"
+        />
         <template v-else-if="Array.isArray(data)">
           <p v-if="!data.length">{{ t[22] }}</p>
           <article v-for="d in data">

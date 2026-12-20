@@ -215,7 +215,7 @@ try {
   });
   await page.goto(base);
   const tabs = page.locator("nav button");
-  await page.getByText("timeouts").waitFor();
+  await page.getByText("Timeouts", { exact: false }).first().waitFor();
   assert.equal(await tabs.count(), 11);
   for (const language of ["de", "pl", "fr", "en"]) {
     await page.locator("header select").last().selectOption(language);
@@ -335,9 +335,89 @@ try {
     .click();
   await page.getByRole("button", { name: /8807 B/ }).click();
   await page.getByText("f".repeat(64) + ".lpcfg", { exact: true }).waitFor();
+  // Playwright's clock exercises rollover to stale, refresh failure and recovery
+  // without waiting on the physical gateway or issuing any Mesh writes.
+  const live = await browser.newPage({
+    locale: "en",
+    viewport: { width: 390, height: 844 },
+  });
+  live.setDefaultTimeout(5000);
+  live.on("pageerror", (error) => errors.push(error.message));
+  await live.clock.install();
+  let snapshots = 0;
+  await live.route("**/*", (route) => {
+    const req = route.request();
+    assert.equal(req.method(), "GET");
+    assert.ok(req.url().startsWith(base));
+    const path = req.url().slice(base.length);
+    if (!path || path.startsWith("assets/"))
+      return route.fulfill({ path: resolve("dist", path || "index.html") });
+    if (path === "api/projects")
+      return route.fulfill({
+        headers: { "X-Lichtpfad-Read-Only": "1" },
+        json: [{ project: "Test", network: "East" }],
+      });
+    if (path === "api/0/health")
+      return route.fulfill({
+        json: { uptimeMs: 123000, heap: 81920, timeouts: 4 },
+      });
+    assert.equal(path, "api/0/devices");
+    if (++snapshots === 2) return route.fulfill({ status: 502 });
+    return route.fulfill({
+      json: [
+        {
+          ...device,
+          uptime_ms: 200000,
+          stale_after_ms: 180000,
+          threshold: 2000,
+          threshold_seen_ms: 25000,
+          run_time: 120000,
+          run_time_seen_ms: 190000,
+          sensors: [
+            {
+              property: 78,
+              address: 15,
+              raw: "A08601",
+              length: 3,
+              available: true,
+              truncated: false,
+              age_seconds: 20,
+            },
+          ],
+        },
+        { ...device, address: 1, selected: false },
+      ],
+    });
+  });
+  await live.goto(base);
+  const card = live.locator('[data-product="000C"]');
+  await card.waitFor();
+  assert.equal(await live.locator("[data-product]").count(), 1);
+  assert.equal(await card.locator('[data-state="fresh"]').count(), 3);
+  assert.ok((await card.innerText()).includes("1,000 lx"));
+  assert.ok(
+    await live.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  await live.clock.fastForward(7000);
+  await card.locator('[data-state="stale"]').waitFor();
+  assert.match(
+    await card.locator('[data-state="stale"]').innerText(),
+    /Stale · 3 min/,
+  );
+  assert.equal(snapshots, 1);
+  await live.clock.fastForward(25000);
+  await live.getByRole("status").waitFor();
+  assert.equal(await card.count(), 0);
+  await live.clock.fastForward(32000);
+  await card.waitFor();
+  assert.equal(await live.getByRole("status").count(), 0);
+  assert.equal(snapshots, 3);
+  await live.close();
   assert.deepEqual(errors, []);
   console.log(
-    "Manager browser passed for 44 Ingress views and local profile save",
+    "Manager browser passed for 44 Ingress views, local profile save and live refresh recovery",
   );
 } finally {
   await browser.close();
